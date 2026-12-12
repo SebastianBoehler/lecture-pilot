@@ -2,7 +2,7 @@
 
 from contextlib import contextmanager
 
-from lecturepilot.authoring.authoring_limits import authoring_budget
+from lecturepilot.llm.model_budget import authoring_budget
 
 EXAM_REQUEST_LIMIT = 24
 EXAM_INPUT_TOKEN_LIMIT = 500_000

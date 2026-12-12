@@ -22,8 +22,8 @@ from pydantic_ai.exceptions import UsageLimitExceeded, UnexpectedModelBehavior
 from lecturepilot.tutor.agent_response_schema import lecturepilot_response_format
 from lecturepilot.tutor.agent_tool_instructions import _with_tool_instruction, _tool_activity
 from lecturepilot.tutor.agent_tool_schemas import agent_tool_schemas
-from lecturepilot.authoring.authoring_provider import authoring_model
-from lecturepilot.authoring.authoring_limits import authoring_budget
+from lecturepilot.llm.native_provider import authoring_model
+from lecturepilot.llm.model_budget import authoring_budget
 from lecturepilot.core.metadata_events import emit_metadata_event
 from lecturepilot.llm.model_client import ModelExecutionError
 from lecturepilot.llm.model_payload import agent_result_from_content

@@ -14,7 +14,7 @@ from lecturepilot.exams.exam_answer_evaluation import (
     _evaluation_messages,
     open_answer_evaluation_response_format,
 )
-from lecturepilot.authoring.authoring_limits import authoring_budget
+from lecturepilot.llm.model_budget import authoring_budget
 from lecturepilot.llm.model_client import ModelExecutionError
 from lecturepilot.llm.model_usage import model_usage_scope
 from lecturepilot.llm.model_usage_total import model_usage_total

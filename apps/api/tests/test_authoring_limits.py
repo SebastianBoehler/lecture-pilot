@@ -4,8 +4,8 @@ import pytest
 from pydantic_ai.models.function import FunctionModel
 
 from lecturepilot.authoring.authoring_job import run_authoring_job
-from lecturepilot.authoring.authoring_limits import AuthoringBudgetExceeded, authoring_budget
-from lecturepilot.authoring.authoring_provider import MeteredAuthoringModel
+from lecturepilot.llm.model_budget import AuthoringBudgetExceeded, authoring_budget
+from lecturepilot.llm.native_provider import MeteredAuthoringModel
 from lecturepilot.authoring.authoring_state import load_state
 from authoring_test_helpers import markdown
 from test_authoring_job import authoring_job

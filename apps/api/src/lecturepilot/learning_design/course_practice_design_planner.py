@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from lecturepilot.canvas.canvas_models import CanvasDocument
 from pydantic_ai.models import Model
-from lecturepilot.authoring.authoring_provider import authoring_model
+from lecturepilot.llm.native_provider import authoring_model
 from lecturepilot.llm.model_usage import ModelUsageRecorder
 from lecturepilot.learning_design.course_practice_design_models import PracticeDesignProposal
 from lecturepilot.learning_design.course_practice_design_validation import (

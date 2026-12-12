@@ -4,7 +4,7 @@ import asyncio
 import hashlib
 import json
 
-from lecturepilot.authoring.authoring_limits import (
+from lecturepilot.llm.model_budget import (
     AUTHORING_DEADLINE_SECONDS,
     AuthoringBudgetExceeded,
     authoring_budget,

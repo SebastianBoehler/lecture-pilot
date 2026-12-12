@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from pydantic_ai import Agent, ModelRetry, NativeOutput, StructuredDict
 from pydantic_ai.exceptions import UnexpectedModelBehavior
 
-from lecturepilot.authoring.authoring_provider import authoring_model
+from lecturepilot.llm.native_provider import authoring_model
 from lecturepilot.learning_design.course_practice_design_review_prompt import (
     practice_design_review_response_format,
 )

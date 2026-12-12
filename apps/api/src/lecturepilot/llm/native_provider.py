@@ -15,7 +15,7 @@ from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.providers.openrouter import OpenRouterProvider
 
 from lecturepilot.llm.model_client import ModelExecutionError
-from lecturepilot.authoring.authoring_limits import current_authoring_budget
+from lecturepilot.llm.model_budget import current_authoring_budget
 from lecturepilot.llm.model_provider_errors import model_provider_error_message
 from lecturepilot.llm.model_request_options import CANVAS_PLAN_REQUEST_TIMEOUT_SECONDS
 from lecturepilot.llm.model_usage import ModelUsageRecorder, complete_with_usage

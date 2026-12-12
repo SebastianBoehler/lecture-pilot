@@ -3,7 +3,7 @@
 import asyncio
 from functools import wraps
 
-from lecturepilot.authoring.authoring_limits import (
+from lecturepilot.llm.model_budget import (
     authoring_budget,
     AuthoringBudgetExceeded,
     AUTHORING_DEADLINE_SECONDS,

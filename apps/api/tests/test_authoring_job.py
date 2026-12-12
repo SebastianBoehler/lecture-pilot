@@ -1,6 +1,6 @@
 from pydantic_ai.models.function import FunctionModel
 import pytest
-from lecturepilot.authoring.authoring_provider import MeteredAuthoringModel
+from lecturepilot.llm.native_provider import MeteredAuthoringModel
 
 from lecturepilot.authoring.authoring_job import AuthoringJob, run_authoring_job
 from lecturepilot.canvas.canvas_models import CanvasBlock, CanvasDocument, CanvasSection

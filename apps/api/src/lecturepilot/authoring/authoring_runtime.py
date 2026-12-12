@@ -8,7 +8,7 @@ from pathlib import Path
 
 from lecturepilot.authoring.authoring_job import AuthoringJob, run_authoring_job
 from lecturepilot.authoring.authoring_models import AuthoringMetrics
-from lecturepilot.authoring.authoring_provider import authoring_model
+from lecturepilot.llm.native_provider import authoring_model
 from lecturepilot.authoring.canvas_change_authoring import CanvasChangeResult, run_change_job
 from lecturepilot.canvas.canvas_models import CanvasDocument
 from lecturepilot.authoring.course_canvas_quality import (

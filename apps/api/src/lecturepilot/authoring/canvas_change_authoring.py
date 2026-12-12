@@ -21,7 +21,7 @@ from pydantic_ai.exceptions import UsageLimitExceeded
 
 from lecturepilot.authoring.authoring_critique import critique_document, critique_warnings
 from lecturepilot.authoring.authoring_job import AuthoringJob, SectionAuthor
-from lecturepilot.authoring.authoring_limits import (
+from lecturepilot.llm.model_budget import (
     AUTHORING_DEADLINE_SECONDS,
     AuthoringBudgetExceeded,
     authoring_budget,

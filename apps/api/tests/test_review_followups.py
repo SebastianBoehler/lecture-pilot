@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from lecturepilot.tutor.agent_side_effect_tools import _explicit_memory_request
-from lecturepilot.authoring.authoring_limits import AuthoringBudgetExceeded
+from lecturepilot.llm.model_budget import AuthoringBudgetExceeded
 from lecturepilot.llm.model_usage import complete_with_usage
 from lecturepilot.llm.model_usage_total import model_usage_total
 from lecturepilot.exams.readiness_progress import ReadinessProgressStore

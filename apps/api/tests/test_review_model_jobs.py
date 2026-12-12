@@ -3,7 +3,7 @@ import asyncio
 import pytest
 from pydantic_ai.models.function import FunctionModel
 
-from lecturepilot.authoring.authoring_limits import (
+from lecturepilot.llm.model_budget import (
     AuthoringBudgetExceeded,
     authoring_budget,
     current_authoring_budget,

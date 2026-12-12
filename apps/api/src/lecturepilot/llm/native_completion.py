@@ -8,7 +8,7 @@ from openai import APIError
 from pydantic_ai import Agent, ModelRetry, NativeOutput, StructuredDict
 from pydantic_ai.exceptions import UnexpectedModelBehavior, ModelAPIError
 
-from lecturepilot.authoring.authoring_provider import authoring_model
+from lecturepilot.llm.native_provider import authoring_model
 from lecturepilot.llm.model_client import ModelExecutionError
 from lecturepilot.llm.model_provider_errors import model_provider_error_message
 from lecturepilot.llm.providers import ProviderConfigurationError, workload_settings

@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from lecturepilot.authoring.authoring_limits import (
+from lecturepilot.llm.model_budget import (
     AuthoringBudgetExceeded,
     current_authoring_budget,
 )
