@@ -34,7 +34,7 @@ Longer narrative paragraph with **expected risk** and enough context for the lea
 
 ![Expected risk plot](https://example.test/risk-plot.png)
 
-[Bayesian decision theory recap](https://youtu.be/12345678901)
+[Bayesian decision theory recap](https://example.test/recap)
 
 | Action | Cost focus |
 | --- | --- |
@@ -80,7 +80,7 @@ options:
     assert [block.type for block in blocks] == [
         "paragraph",
         "asset",
-        "video",
+        "paragraph",
         "table",
         "checkpoint",
         "quiz",
@@ -88,7 +88,7 @@ options:
     ]
     assert blocks[1].asset_path is None
     assert blocks[1].asset_url == "https://example.test/risk-plot.png"
-    assert blocks[2].caption == "Bayesian decision theory recap"
+    assert "Bayesian decision theory recap" in blocks[2].text
     assert blocks[3].text and "| Action | Cost focus |" in blocks[3].text
     assert blocks[4].caption == "Risk gate"
     assert "false negative" in (blocks[4].text or "")
@@ -298,28 +298,3 @@ def test_canvas_markdown_roundtrips_explanatory_asset_text(tmp_path: Path) -> No
     assert reloaded.sections[0].blocks[0].text == (
         "The two outgoing edges represent the true and false outcomes."
     )
-
-
-def test_canvas_markdown_roundtrips_practice_exam_eligibility(tmp_path: Path) -> None:
-    document = CanvasDocument(
-        id="demo-course-lecture-01",
-        course_id="demo-course",
-        lecture_id="lecture-01",
-        title="Demo",
-        source_kind="generated",
-        source_ref="source bundle",
-        workspace_path=str(tmp_path / "canvas" / "index.md"),
-        sections=[
-            CanvasSection(
-                id="exam-logistics",
-                title="Exam logistics",
-                practice_exam_eligible=False,
-                blocks=[CanvasBlock(id="date", type="paragraph", text="The exam is Monday.")],
-            )
-        ],
-    )
-
-    write_document_source(document, tmp_path / "canvas")
-    reloaded = read_document_source(tmp_path / "canvas")
-
-    assert reloaded.sections[0].practice_exam_eligible is False

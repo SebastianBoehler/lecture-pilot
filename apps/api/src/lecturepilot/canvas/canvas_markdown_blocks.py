@@ -195,8 +195,6 @@ def _infer_block_type(chunk: str) -> str:
         return "math"
     if _is_markdown_table(chunk):
         return "table"
-    if _youtube_link(chunk):
-        return "video"
     if all(line.startswith("- ") for line in chunk.splitlines()):
         return "list"
     if all(line.startswith(">") for line in chunk.splitlines()):
@@ -258,12 +256,6 @@ def _read_video(chunk: str) -> tuple[str, str, str | None]:
     caption = match.group("caption") if match and match.group("caption") else "Course video"
     detail = chunk.replace(match.group(0), "").strip() if match else None
     return caption, url, detail or None
-
-
-def _youtube_link(chunk: str) -> bool:
-    match = _LINK_RE.search(chunk)
-    target = _matched_url(match)
-    return "youtube.com/" in target or "youtu.be/" in target
 
 
 def _matched_url(match: re.Match[str] | None) -> str:
