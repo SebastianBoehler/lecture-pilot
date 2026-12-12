@@ -16,8 +16,8 @@
     "lint:api": "python -m ruff check apps/api/src apps/api/tests apps/latex-compiler/src apps/latex-compiler/tests apps/document-converter/src apps/document-converter/tests",
     "format": "npm run format:web && npm run format:api",
     "format:check": "npm run format:web:check && npm run format:api:check",
-    "format:web": "prettier --write \"apps/web/src/**/*.{ts,tsx,css}\" \"*.{json,md}\" \"docs/**/*.md\" \"apps/*/README.md\" \"integrations/*/README.md\"",
-    "format:web:check": "prettier --check \"apps/web/src/**/*.{ts,tsx,css}\" \"*.{json,md}\" \"docs/**/*.md\" \"apps/*/README.md\" \"integrations/*/README.md\"",
+    "format:web": "prettier --write \"apps/web/src/**/*.{ts,tsx,css}\" \"*.{json,md}\" \"docs/**/*.md\" \"apps/*/README.md\"",
+    "format:web:check": "prettier --check \"apps/web/src/**/*.{ts,tsx,css}\" \"*.{json,md}\" \"docs/**/*.md\" \"apps/*/README.md\"",
     "format:api": "python -m ruff format apps/api/src apps/api/tests apps/latex-compiler/src apps/latex-compiler/tests apps/document-converter/src apps/document-converter/tests",
     "format:api:check": "python -m ruff format --check apps/api/src apps/api/tests apps/latex-compiler/src apps/latex-compiler/tests apps/document-converter/src apps/document-converter/tests",
     "dead-code": "knip --no-config-hints",
@@ -31,9 +31,9 @@
     "changelog:check": "node scripts/changelog.mjs check",
     "docs:check": "node scripts/check-docs.mjs",
     "changelog:render": "node scripts/changelog.mjs write",
-    "dev:demo": "scripts/dev-demo.sh",
+    "start": "scripts/start-local.sh",
     "dev:web": "npm run dev --workspace apps/web",
-    "dev:api": "uvicorn lecturepilot.app:app --app-dir apps/api/src --reload"
+    "dev:api": "uvicorn lecturepilot.app:app --app-dir apps/api/src --no-proxy-headers --reload"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",

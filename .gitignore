@@ -2,7 +2,6 @@
 .env
 .env.*
 !.env.local.example
-!.env.production.example
 .venv/
 __pycache__/
 *.egg-info/
@@ -23,7 +22,7 @@ tmp/
 .lecturepilot/
 apps/web/public/speech/whistle-*/
 
-# Private/local course material. Keep professor files, licensed PDFs,
+# Private/local course material. Keep course files, licensed PDFs,
 # lecture source drops, and learner workspace data out of git.
 local-course-materials/
 course-materials/
