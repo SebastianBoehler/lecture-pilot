@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 import os
@@ -15,31 +15,27 @@ from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.providers.openrouter import OpenRouterProvider
 
 from lecturepilot.llm.model_client import ModelExecutionError
-from lecturepilot.llm.model_budget import current_authoring_budget
+from lecturepilot.llm.model_budget import current_model_budget
 from lecturepilot.llm.model_provider_errors import model_provider_error_message
-from lecturepilot.llm.model_request_options import CANVAS_PLAN_REQUEST_TIMEOUT_SECONDS
+from lecturepilot.llm.model_request_options import NATIVE_REQUEST_TIMEOUT_SECONDS
 from lecturepilot.llm.model_usage import ModelUsageRecorder, complete_with_usage
 from lecturepilot.llm.model_usage_total import provider_usage_pair
 from lecturepilot.core.models import ProviderSettings
 from lecturepilot.llm.providers import ProviderConfigurationError
 
 
-class MeteredAuthoringModel(WrapperModel):
-    """Keep application-wide provider quotas, retries and usage accounting."""
+class MeteredModel(WrapperModel):
+    """Keep application-wide provider budgets, retries and usage accounting."""
 
-    def __init__(
-        self, model, settings, recorder, authorize, response_usage=None, stage="canvas_authoring"
-    ):
+    def __init__(self, model, settings, recorder, response_usage=None, stage="completion"):
         super().__init__(model)
         self.provider_settings, self.recorder = settings, recorder
-        self.authorize = authorize
         self.response_usage = response_usage
         self.stage = stage
 
     async def request(self, messages, model_settings, model_request_parameters):
         def before_request():
-            self.authorize()
-            budget = current_authoring_budget()
+            budget = current_model_budget()
             if budget is not None:
                 budget.reserve_request()
 
@@ -85,7 +81,7 @@ class MeteredAuthoringModel(WrapperModel):
                 invoke,
                 usage_stage=self.stage,
                 model=self.provider_settings.model,
-                timeout=CANVAS_PLAN_REQUEST_TIMEOUT_SECONDS,
+                timeout=NATIVE_REQUEST_TIMEOUT_SECONDS,
                 before_request=before_request,
             )
         except (ModelAPIError, APIError, httpx.HTTPError, TimeoutError) as exc:
@@ -95,41 +91,24 @@ class MeteredAuthoringModel(WrapperModel):
                     provider=self.provider_settings.provider,
                 )
             ) from exc
-        budget = current_authoring_budget()
+        budget = current_model_budget()
         if budget is not None:
             budget.record_tokens(envelope["response"].usage)
         return envelope["response"]
 
 
-_provider_session: ContextVar[tuple | None] = ContextVar("native_provider_session", default=None)
-
-
 @asynccontextmanager
-async def _pooled_model(model, settings, recorder, authorize, response_usage, stage):
-    token = _provider_session.set((settings, model, response_usage))
-    try:
-        yield MeteredAuthoringModel(model, settings, recorder, authorize, response_usage, stage)
-    finally:
-        _provider_session.reset(token)
-
-
-@asynccontextmanager
-async def authoring_model(
+async def native_model(
     settings: ProviderSettings,
     recorder: ModelUsageRecorder | None,
-    authorize: Callable[[], None],
     *,
-    stage: str = "canvas_authoring",
-) -> AsyncIterator[MeteredAuthoringModel]:
-    session = _provider_session.get()
-    if session is not None and session[0] == settings:
-        yield MeteredAuthoringModel(session[1], settings, recorder, authorize, session[2], stage)
-        return
+    stage: str,
+) -> AsyncIterator[MeteredModel]:
     model_id = settings.model.partition("/")[2]
     api_key = os.environ.get(settings.api_key_env)
     if not api_key:
         raise ProviderConfigurationError(f"{settings.api_key_env} is required.")
-    response_usage: ContextVar[dict | None] = ContextVar("authoring_provider_usage", default=None)
+    response_usage: ContextVar[dict | None] = ContextVar("native_provider_usage", default=None)
 
     async def observe_response(response: httpx.Response):
         from lecturepilot.llm.model_rate_limits import observe_provider_response
@@ -157,10 +136,7 @@ async def authoring_model(
                         model_id, provider=OpenRouterProvider(openai_client=client)
                     )
                 )
-                async with _pooled_model(
-                    model, settings, recorder, authorize, response_usage, stage
-                ) as gateway:
-                    yield gateway
+                yield MeteredModel(model, settings, recorder, response_usage, stage)
     elif settings.provider in {"google", "gemini"}:
         from google import genai
         from google.genai.types import HttpOptions, HttpRetryOptions
@@ -170,16 +146,15 @@ async def authoring_model(
         client = genai.Client(
             api_key=api_key,
             http_options=HttpOptions(
-                timeout=CANVAS_PLAN_REQUEST_TIMEOUT_SECONDS * 1000,
+                timeout=NATIVE_REQUEST_TIMEOUT_SECONDS * 1000,
                 retry_options=HttpRetryOptions(attempts=1),
             ),
         )
         try:
             model = GoogleModel(model_id, provider=GoogleProvider(client=client))
-            async with _pooled_model(model, settings, recorder, authorize, None, stage) as gateway:
-                yield gateway
+            yield MeteredModel(model, settings, recorder, None, stage)
         finally:
             await client.aio.aclose()
             client.close()
     else:
-        raise ProviderConfigurationError("Unsupported authoring provider.")
+        raise ProviderConfigurationError("Unsupported model provider.")

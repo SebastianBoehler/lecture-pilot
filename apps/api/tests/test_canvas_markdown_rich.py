@@ -12,9 +12,9 @@ def test_canvas_markdown_parses_rich_learning_blocks(tmp_path: Path) -> None:
     components_dir.mkdir()
     (canvas_dir / "index.md").write_text(
         """---
-id: "martius-ml-lecture-03"
+id: "statistics-lecture-03"
 import_version: 3
-course_id: "martius-ml"
+course_id: "statistics"
 lecture_id: "lecture-03"
 title: "Bayesian Decision Theory"
 source_kind: "generated"
@@ -203,7 +203,7 @@ def test_canvas_markdown_roundtrips_local_video_assets(tmp_path: Path) -> None:
                         type="video",
                         asset_path="videos/prof-risk.mp4",
                         asset_url="/course-assets/demo-course/lecture-01/videos/prof-risk.mp4",
-                        caption="Professor risk walkthrough",
+                        caption="Lesson risk walkthrough",
                         text="Uploaded local video.",
                     )
                 ],
@@ -218,7 +218,7 @@ def test_canvas_markdown_roundtrips_local_video_assets(tmp_path: Path) -> None:
     assert block.type == "video"
     assert block.asset_path == "videos/prof-risk.mp4"
     assert block.asset_url == "/course-assets/demo-course/lecture-01/videos/prof-risk.mp4"
-    assert block.caption == "Professor risk walkthrough"
+    assert block.caption == "Lesson risk walkthrough"
 
 
 def test_canvas_markdown_roundtrips_assessments_without_captions(tmp_path: Path) -> None:

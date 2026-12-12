@@ -1,15 +1,15 @@
 from lecturepilot.tutor.agent_tool_executor import AgentToolExecutor
 from lecturepilot.canvas.canvas_markdown import read_section_frontmatter
-from test_canvas_api import _workspace
+from canvas_workspace_fixtures import canvas_workspace as _workspace
 
 
 def test_contextual_insert_preserves_order_on_reload_and_rewrite(tmp_path):
     workspace = _workspace(tmp_path)
-    document = workspace.read_document(course_id="martius-ml", lecture_id="lecture-03", user_id="u")
+    document = workspace.read_document(course_id="statistics", lecture_id="lecture-03", user_id="u")
     anchor = document.sections[0].id
     executor = AgentToolExecutor(
         canvas_workspace=workspace,
-        course_id="martius-ml",
+        course_id="statistics",
         lecture_id="lecture-03",
         user_id="u",
         initial_focus_section_id=anchor,
@@ -24,7 +24,7 @@ def test_contextual_insert_preserves_order_on_reload_and_rewrite(tmp_path):
     assert result["ok"], result
     second = write("another", "# Another\n\nAnother example.")
     assert second["ok"], second
-    saved = workspace.read_document(course_id="martius-ml", lecture_id="lecture-03", user_id="u")
+    saved = workspace.read_document(course_id="statistics", lecture_id="lecture-03", user_id="u")
     assert [s.id for s in saved.sections][:3] == [
         anchor,
         result["section_id"],
@@ -42,9 +42,9 @@ def test_contextual_insert_preserves_order_on_reload_and_rewrite(tmp_path):
 
 def test_explicit_placement_rejects_unknown_anchor_and_supports_before(tmp_path):
     workspace = _workspace(tmp_path)
-    document = workspace.read_document(course_id="martius-ml", lecture_id="lecture-03", user_id="u")
+    document = workspace.read_document(course_id="statistics", lecture_id="lecture-03", user_id="u")
     executor = AgentToolExecutor(
-        canvas_workspace=workspace, course_id="martius-ml", lecture_id="lecture-03", user_id="u"
+        canvas_workspace=workspace, course_id="statistics", lecture_id="lecture-03", user_id="u"
     )
 
     def write(anchor):
@@ -60,6 +60,6 @@ def test_explicit_placement_rejects_unknown_anchor_and_supports_before(tmp_path)
     assert write("missing")["ok"] is False
     assert write("intro")["ok"] is False
     assert write(document.sections[0].id)["ok"] is True
-    saved = workspace.read_document(course_id="martius-ml", lecture_id="lecture-03", user_id="u")
+    saved = workspace.read_document(course_id="statistics", lecture_id="lecture-03", user_id="u")
     assert saved.sections[0].id == "intro"
     assert executor.canvas_update_commands()[0].placement.mode == "before_section"

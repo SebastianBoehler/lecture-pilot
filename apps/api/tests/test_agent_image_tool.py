@@ -2,17 +2,17 @@ from __future__ import annotations
 
 import pytest
 
-from canvas_workspace_fixtures import published_martius_workspace
+from canvas_workspace_fixtures import canvas_workspace
 from lecturepilot.tutor.agent_tool_executor import AgentToolExecutor
 from lecturepilot.llm.image_generation import GeneratedImage
 
 
 def test_generate_image_does_not_append_a_generic_section_without_a_target(tmp_path) -> None:
-    workspace = published_martius_workspace(tmp_path)
-    workspace.read_document(course_id="martius-ml", lecture_id="lecture-03", user_id="u1")
+    workspace = canvas_workspace(tmp_path)
+    workspace.read_document(course_id="statistics", lecture_id="lecture-03", user_id="u1")
     executor = AgentToolExecutor(
         canvas_workspace=workspace,
-        course_id="martius-ml",
+        course_id="statistics",
         lecture_id="lecture-03",
         user_id="u1",
         image_generator=_FakeImageGenerator(),
@@ -31,20 +31,20 @@ def test_generate_image_does_not_append_a_generic_section_without_a_target(tmp_p
     assert result["ok"] is False
     assert "existing learner section" in result["error"]
     document = workspace.read_document(
-        course_id="martius-ml", lecture_id="lecture-03", user_id="u1"
+        course_id="statistics", lecture_id="lecture-03", user_id="u1"
     )
     assert all(section.title != "Generated infographic" for section in document.sections)
     assert not (
-        workspace.layout.user_canvas_dir("u1", "martius-ml", "lecture-03") / "student-assets"
+        workspace.layout.user_canvas_dir("u1", "statistics", "lecture-03") / "student-assets"
     ).exists()
 
 
 def test_generate_image_semantically_targets_an_existing_learner_section(tmp_path) -> None:
-    workspace = published_martius_workspace(tmp_path)
-    workspace.read_document(course_id="martius-ml", lecture_id="lecture-03", user_id="u1")
+    workspace = canvas_workspace(tmp_path)
+    workspace.read_document(course_id="statistics", lecture_id="lecture-03", user_id="u1")
     setup = AgentToolExecutor(
         canvas_workspace=workspace,
-        course_id="martius-ml",
+        course_id="statistics",
         lecture_id="lecture-03",
         user_id="u1",
     )
@@ -60,7 +60,7 @@ def test_generate_image_semantically_targets_an_existing_learner_section(tmp_pat
     )
     executor = AgentToolExecutor(
         canvas_workspace=workspace,
-        course_id="martius-ml",
+        course_id="statistics",
         lecture_id="lecture-03",
         user_id="u1",
         image_generator=_FakeImageGenerator(),
@@ -93,7 +93,7 @@ def test_generate_image_semantically_targets_an_existing_learner_section(tmp_pat
     )
     assert edit["ok"] is True
     document = workspace.read_document(
-        course_id="martius-ml", lecture_id="lecture-03", user_id="u1"
+        course_id="statistics", lecture_id="lecture-03", user_id="u1"
     )
     student_sections = [
         section for section in document.sections if section.source_ref == "student workspace"
@@ -103,11 +103,11 @@ def test_generate_image_semantically_targets_an_existing_learner_section(tmp_pat
 
 
 def test_generate_image_targets_existing_section_for_explicit_edit(tmp_path) -> None:
-    workspace = published_martius_workspace(tmp_path)
-    workspace.read_document(course_id="martius-ml", lecture_id="lecture-03", user_id="u1")
+    workspace = canvas_workspace(tmp_path)
+    workspace.read_document(course_id="statistics", lecture_id="lecture-03", user_id="u1")
     setup = AgentToolExecutor(
         canvas_workspace=workspace,
-        course_id="martius-ml",
+        course_id="statistics",
         lecture_id="lecture-03",
         user_id="u1",
     )
@@ -123,10 +123,10 @@ def test_generate_image_targets_existing_section_for_explicit_edit(tmp_path) -> 
         },
     )
     section_id = written["section_id"]
-    before = workspace.read_document(course_id="martius-ml", lecture_id="lecture-03", user_id="u1")
+    before = workspace.read_document(course_id="statistics", lecture_id="lecture-03", user_id="u1")
     executor = AgentToolExecutor(
         canvas_workspace=workspace,
-        course_id="martius-ml",
+        course_id="statistics",
         lecture_id="lecture-03",
         user_id="u1",
         image_generator=_FakeImageGenerator(),
@@ -147,7 +147,7 @@ def test_generate_image_targets_existing_section_for_explicit_edit(tmp_path) -> 
     assert result["target_path"] == written["path"]
     assert "Use edit, not write" in executor.pending_canvas_edit_instruction()
     after_generate = workspace.read_document(
-        course_id="martius-ml", lecture_id="lecture-03", user_id="u1"
+        course_id="statistics", lecture_id="lecture-03", user_id="u1"
     )
     assert [section.id for section in after_generate.sections] == [
         section.id for section in before.sections
@@ -166,7 +166,7 @@ def test_generate_image_targets_existing_section_for_explicit_edit(tmp_path) -> 
     assert edit["ok"] is True
     assert executor.pending_canvas_edit_instruction() is None
     document = workspace.read_document(
-        course_id="martius-ml", lecture_id="lecture-03", user_id="u1"
+        course_id="statistics", lecture_id="lecture-03", user_id="u1"
     )
     section = next(section for section in document.sections if section.id == section_id)
     assert section.blocks[1].type == "asset"
@@ -174,11 +174,11 @@ def test_generate_image_targets_existing_section_for_explicit_edit(tmp_path) -> 
 
 
 def test_pending_image_requires_edit_and_dedupes_insert(tmp_path) -> None:
-    workspace = published_martius_workspace(tmp_path)
-    workspace.read_document(course_id="martius-ml", lecture_id="lecture-03", user_id="u1")
+    workspace = canvas_workspace(tmp_path)
+    workspace.read_document(course_id="statistics", lecture_id="lecture-03", user_id="u1")
     setup = AgentToolExecutor(
         canvas_workspace=workspace,
-        course_id="martius-ml",
+        course_id="statistics",
         lecture_id="lecture-03",
         user_id="u1",
     )
@@ -191,7 +191,7 @@ def test_pending_image_requires_edit_and_dedupes_insert(tmp_path) -> None:
     )
     executor = AgentToolExecutor(
         canvas_workspace=workspace,
-        course_id="martius-ml",
+        course_id="statistics",
         lecture_id="lecture-03",
         user_id="u1",
         image_generator=_FakeImageGenerator(),
@@ -233,7 +233,7 @@ def test_pending_image_requires_edit_and_dedupes_insert(tmp_path) -> None:
     assert edit["ok"] is True
     assert executor.pending_canvas_edit_instruction() is None
     raw = (
-        workspace.layout.user_canvas_dir("u1", "martius-ml", "lecture-03")
+        workspace.layout.user_canvas_dir("u1", "statistics", "lecture-03")
         / "student"
         / "90-prior-explanation.md"
     ).read_text()
@@ -246,11 +246,11 @@ def test_pending_image_requires_edit_and_dedupes_insert(tmp_path) -> None:
     ["Generate a chart of PNG compression ratios.", None],
 )
 def test_generate_image_rejects_without_explicit_raster_intent(tmp_path, user_message) -> None:
-    workspace = published_martius_workspace(tmp_path)
-    workspace.read_document(course_id="martius-ml", lecture_id="lecture-03", user_id="u1")
+    workspace = canvas_workspace(tmp_path)
+    workspace.read_document(course_id="statistics", lecture_id="lecture-03", user_id="u1")
     setup = AgentToolExecutor(
         canvas_workspace=workspace,
-        course_id="martius-ml",
+        course_id="statistics",
         lecture_id="lecture-03",
         user_id="u1",
     )
@@ -263,7 +263,7 @@ def test_generate_image_rejects_without_explicit_raster_intent(tmp_path, user_me
     )
     executor = AgentToolExecutor(
         canvas_workspace=workspace,
-        course_id="martius-ml",
+        course_id="statistics",
         lecture_id="lecture-03",
         user_id="u1",
         image_generator=_FakeImageGenerator(),
@@ -281,7 +281,7 @@ def test_generate_image_rejects_without_explicit_raster_intent(tmp_path, user_me
     assert result["ok"] is False
     assert "explicit raster" in result["error"]
     assert not (
-        workspace.layout.user_canvas_dir("u1", "martius-ml", "lecture-03") / "student-assets"
+        workspace.layout.user_canvas_dir("u1", "statistics", "lecture-03") / "student-assets"
     ).exists()
 
 

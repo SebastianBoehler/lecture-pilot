@@ -23,11 +23,7 @@ MAX_OCR_IMAGE_BYTES = 20 * 1024 * 1024
 MAX_OCR_RESPONSE_BYTES = 128 * 1024
 
 
-CONVERTER_UNAVAILABLE_MESSAGE = (
-    "Document conversion is unavailable: the document-converter service is not running. "
-    "An operator must start the authoring services "
-    "(docker compose --profile authoring up -d) before course materials can be processed."
-)
+CONVERTER_UNAVAILABLE_MESSAGE = "Document conversion is unavailable: the document-converter service is not running. Start it with scripts/start-local.sh."
 
 
 class DocumentConverterError(RuntimeError):
@@ -35,7 +31,7 @@ class DocumentConverterError(RuntimeError):
 
 
 class DocumentConverterUnavailable(DocumentConverterError):
-    """The optional authoring service is stopped or unreachable; never degrade silently."""
+    """The document converter is stopped or unreachable; never degrade silently."""
 
     def __init__(self) -> None:
         super().__init__(CONVERTER_UNAVAILABLE_MESSAGE)

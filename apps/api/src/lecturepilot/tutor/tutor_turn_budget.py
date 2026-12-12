@@ -54,7 +54,7 @@ def tutor_turn_budget(turn: AgentTurnInput, *, tools: bool) -> TutorTurnBudget:
     The latest learner message, or a write offer in the previous assistant reply that the
     learner is now accepting, selects writing. A false positive only raises an upper bound.
     """
-    if turn.recall_publication_version:
+    if turn.recall:
         return TutorTurnBudget("recall", 1024, 1024, request_limit=1)
     if not tools:
         return TutorTurnBudget("assessment", ASSESSMENT_MAX_TOKENS, CHAT_OUTPUT_TOKEN_LIMIT)
@@ -72,13 +72,4 @@ def canvas_write_requested(turn: AgentTurnInput) -> bool:
         _CANVAS_WRITE_REQUEST.search(text) or is_explicit_raster_request(text)
         for text in (turn.message, previous)
         if text
-    )
-
-
-def tutor_quota_reservation(turn: AgentTurnInput, *, writing_turn_reservation: int) -> int:
-    """Reserve the configured amount for writing turns and less by the smaller output cap."""
-    budget = tutor_turn_budget(turn, tools=turn.checkpoint_gate_id is None)
-    return max(
-        budget.output_tokens_limit,
-        writing_turn_reservation - (WRITING_OUTPUT_TOKEN_LIMIT - budget.output_tokens_limit),
     )

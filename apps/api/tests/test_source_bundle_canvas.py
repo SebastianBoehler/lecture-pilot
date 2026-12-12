@@ -27,7 +27,7 @@ def test_source_bundle_canvas_imports_markdown_text_pdf_and_assets(tmp_path: Pat
     _write(root / "videos" / "walkthrough.mp4", "\x00\x00\x00\x18ftypmp42", binary=True)
     _write(
         root / "videos" / "walkthrough.json",
-        '{"title":"Professor walkthrough","tags":["bayes","risk"]}',
+        '{"title":"Lesson walkthrough","tags":["bayes","risk"]}',
     )
 
     document = import_source_bundle_canvas(
@@ -65,7 +65,7 @@ def test_source_bundle_canvas_imports_markdown_text_pdf_and_assets(tmp_path: Pat
         block for section in document.sections for block in section.blocks if block.type == "video"
     ]
     assert [(video.asset_path, video.caption) for video in videos] == [
-        ("videos/walkthrough.mp4", "Professor walkthrough - bayes, risk")
+        ("videos/walkthrough.mp4", "Lesson walkthrough - bayes, risk")
     ]
 
 

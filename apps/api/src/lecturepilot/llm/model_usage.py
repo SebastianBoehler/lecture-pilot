@@ -1,135 +1,43 @@
+"""One append-only metadata record per provider attempt, including validation retries."""
+
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Iterator
-from contextlib import contextmanager
-from contextvars import ContextVar
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
+import json
 import logging
+from pathlib import Path
 from random import uniform
 from time import perf_counter
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import uuid4
 
-from lecturepilot.database import Database
-from lecturepilot.llm.model_usage_tokens import (
-    usage_tokens_from_response as usage_tokens_from_response,
-    _empty_tokens,
-)
-from lecturepilot.core.db_models import ModelUsageEventRecord
-from lecturepilot.core.logging_observability import current_operation_id
-from lecturepilot.core.metadata_events import emit_metadata_event
+from lecturepilot.core.durable_files import exclusive_file_lock
+from lecturepilot.llm.model_usage_tokens import usage_tokens_from_response
 from lecturepilot.llm.model_rate_limits import model_request_slot, observe_provider_response
 from lecturepilot.llm.model_provider_errors import is_retryable_provider_error
 from lecturepilot.llm.model_request_options import MODEL_REQUEST_TIMEOUT_SECONDS
 from lecturepilot.llm.model_usage_total import (
     accumulate_model_usage,
     mark_model_usage_unknown,
+    provider_usage_pair,
 )
 
-
 logger = logging.getLogger(__name__)
-MODEL_REQUEST_MAX_ATTEMPTS = 2
-MODEL_REQUEST_RETRY_DELAY_SECONDS = 1.0
-
-
-@dataclass(frozen=True)
-class ModelUsageScope:
-    actor_user_id: str
-    course_id: str
-    workload: str
-
-
-_scope: ContextVar[ModelUsageScope | None] = ContextVar("lecturepilot_model_usage", default=None)
-
-
-@contextmanager
-def model_usage_scope(*, actor_user_id: str, course_id: str, workload: str) -> Iterator[None]:
-    token = _scope.set(ModelUsageScope(actor_user_id, course_id, workload))
-    try:
-        yield
-    finally:
-        _scope.reset(token)
 
 
 class ModelUsageRecorder:
-    def __init__(self, database: Database, *, tenant_id: str) -> None:
-        self.database = database
-        self.tenant_id = tenant_id
+    def __init__(self, workspace_root: Path) -> None:
+        self.path = workspace_root / "model-usage.jsonl"
 
-    async def complete(
-        self,
-        completion: Callable[..., Awaitable[Any]],
-        *,
-        usage_stage: str | None = None,
-        **kwargs: Any,
-    ) -> Any:
-        return await _complete_with_attempts(self, completion, kwargs, usage_stage=usage_stage)
-
-    def record_response(
-        self,
-        response: Any,
-        *,
-        model: str,
-        request_id: str | None = None,
-        attempt: int = 1,
-    ) -> None:
-        self._record(
-            model=model,
-            request_id=request_id or uuid4().hex,
-            attempt=attempt,
-            status="succeeded",
-            tokens=usage_tokens_from_response(response),
-        )
-
-    def record_failure(self, *, model: str, request_id: str, attempt: int, error_type: str) -> None:
-        self._record(
-            model=model,
-            request_id=request_id,
-            attempt=attempt,
-            status="failed",
-            error_type=error_type,
-            tokens=_empty_tokens(),
-        )
-
-    def _record(
-        self,
-        *,
-        model: str,
-        request_id: str,
-        attempt: int,
-        status: str,
-        tokens: dict[str, int],
-        error_type: str | None = None,
-    ) -> None:
-        scope = _scope.get()
-        if scope is None or not self.database.configured:
-            return
+    def record(self, **fields: Any) -> None:
+        row = {"time": datetime.now(UTC).isoformat(), **fields}
         try:
-            actor_user_id = UUID(scope.actor_user_id)
-            course_id = UUID(scope.course_id)
-        except ValueError:
-            return
-        provider = model.split("/", 1)[0].lower() if "/" in model else "unknown"
-        try:
-            with self.database.session() as session:
-                session.add(
-                    ModelUsageEventRecord(
-                        tenant_id=self.tenant_id,
-                        course_id=course_id,
-                        actor_user_id=actor_user_id,
-                        workload=scope.workload,
-                        provider=provider,
-                        model=model,
-                        request_id=request_id,
-                        operation_id=current_operation_id(),
-                        attempt=attempt,
-                        status=status,
-                        error_type=error_type,
-                        **tokens,
-                    )
-                )
-        except Exception:  # noqa: BLE001 - telemetry must not repeat a paid provider request.
+            with exclusive_file_lock(self.path), self.path.open("a", encoding="utf-8") as log:
+                log.write(json.dumps(row) + "\n")
+        except OSError:
+            # Never repeat a paid request because recording failed.
             logger.exception("Model usage recording failed")
 
 
@@ -138,124 +46,61 @@ async def complete_with_usage(
     completion: Callable[..., Awaitable[Any]],
     *,
     usage_stage: str | None = None,
-    max_attempts: int = MODEL_REQUEST_MAX_ATTEMPTS,
+    max_attempts: int = 2,
     before_request: Callable[[], None] | None = None,
     **kwargs: Any,
-) -> Any:
-    return await _complete_with_attempts(
-        recorder,
-        completion,
-        kwargs,
-        usage_stage=usage_stage,
-        max_attempts=max(1, max_attempts),
-        before_request=before_request,
-    )
-
-
-async def _complete_with_attempts(
-    recorder: ModelUsageRecorder | None,
-    completion: Callable[..., Awaitable[Any]],
-    kwargs: dict[str, Any],
-    *,
-    usage_stage: str | None,
-    max_attempts: int = MODEL_REQUEST_MAX_ATTEMPTS,
-    before_request: Callable[[], None] | None = None,
 ) -> Any:
     request_id = uuid4().hex
     model = str(kwargs.get("model") or "unknown")
     timeout_seconds = float(kwargs.get("timeout") or MODEL_REQUEST_TIMEOUT_SECONDS)
     for attempt in range(1, max_attempts + 1):
-        started_at = perf_counter()
-        provider_started_at: float | None = None
+        started = perf_counter()
+        sent = None
+
+        async def record(**result):
+            if recorder is not None:
+                await asyncio.to_thread(
+                    recorder.record,
+                    model=model,
+                    stage=usage_stage,
+                    request_id=request_id,
+                    attempt=attempt,
+                    queue_wait_ms=round((sent - started) * 1000, 3),
+                    latency_ms=round((perf_counter() - sent) * 1000, 3),
+                    **result,
+                )
+
         try:
             async with asyncio.timeout(timeout_seconds + 5):
                 async with model_request_slot(model):
                     if before_request is not None:
                         before_request()
-                    provider_started_at = perf_counter()
+                    sent = perf_counter()
                     response = await completion(**kwargs)
-        except asyncio.CancelledError:
-            if provider_started_at is not None:
-                mark_model_usage_unknown()
-            raise
-        except Exception as exc:
-            if provider_started_at is None:
+        except (Exception, asyncio.CancelledError) as exc:
+            if sent is None:
                 raise
             mark_model_usage_unknown()
-            _emit_request_event(
-                model=model,
-                stage=usage_stage,
-                attempt=attempt,
-                started_at=started_at,
-                provider_started_at=provider_started_at,
-                error_type=type(exc).__name__[:80],
-            )
-            if recorder is not None:
-                await asyncio.to_thread(
-                    recorder.record_failure,
-                    model=model,
-                    request_id=request_id,
-                    attempt=attempt,
-                    error_type=type(exc).__name__[:80],
-                )
-            if attempt >= max_attempts or not is_retryable_provider_error(exc):
-                logger.warning(
-                    "Model request exhausted attempts model=%s attempts=%s error_type=%s status=%s",
-                    model,
-                    attempt,
-                    type(exc).__name__,
-                    getattr(exc, "status_code", None),
-                )
+            await record(status="failed", error_type=type(exc).__name__, total_tokens=None)
+            if (
+                isinstance(exc, asyncio.CancelledError)
+                or attempt >= max_attempts
+                or not is_retryable_provider_error(exc)
+            ):
                 raise
-            provider_delay = observe_provider_response(model, exc)
-            backoff = MODEL_REQUEST_RETRY_DELAY_SECONDS * (2 ** (attempt - 1))
-            await asyncio.sleep(max(backoff, provider_delay) + uniform(0.0, 0.25))
+            delay = observe_provider_response(model, exc)
+            await asyncio.sleep(max(2 ** (attempt - 1), delay) + uniform(0.0, 0.25))
             continue
         observe_provider_response(model, response)
         tokens = usage_tokens_from_response(response)
         accumulate_model_usage(response, tokens["total_tokens"])
-        _emit_request_event(
-            model=model,
-            stage=usage_stage,
-            attempt=attempt,
-            started_at=started_at,
-            provider_started_at=provider_started_at,
-            tokens=tokens,
+        usage = (
+            response.get("usage")
+            if isinstance(response, dict)
+            else getattr(response, "usage", None)
         )
-        if recorder is not None:
-            await asyncio.to_thread(
-                recorder.record_response,
-                response,
-                model=model,
-                request_id=request_id,
-                attempt=attempt,
-            )
+        await record(
+            status="succeeded", **(tokens if provider_usage_pair(usage) else {"total_tokens": None})
+        )
         return response
-    raise RuntimeError("Model request attempts were exhausted.")
-
-
-def _emit_request_event(
-    *,
-    model: str,
-    stage: str | None,
-    attempt: int,
-    started_at: float,
-    provider_started_at: float | None,
-    tokens: dict[str, int] | None = None,
-    error_type: str | None = None,
-) -> None:
-    finished_at = perf_counter()
-    provider_started_at = provider_started_at or finished_at
-    emit_metadata_event(
-        "model.request_finished",
-        error=error_type is not None,
-        model=model,
-        provider=model.split("/", 1)[0].lower() if "/" in model else "unknown",
-        stage=stage,
-        attempt=attempt,
-        status="failed" if error_type else "succeeded",
-        exception_type=error_type,
-        queue_wait_ms=round((provider_started_at - started_at) * 1000, 3),
-        latency_ms=round((finished_at - provider_started_at) * 1000, 3),
-        **(tokens or _empty_tokens()),
-    )
+    raise ValueError("At least one request attempt is required.")

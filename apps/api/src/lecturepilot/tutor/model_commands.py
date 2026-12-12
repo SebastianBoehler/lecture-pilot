@@ -3,16 +3,12 @@ from __future__ import annotations
 from lecturepilot.core.models import (
     AgentTurnInput,
     CanvasCommand,
-    QualityGateDecision,
-    QualityGateStatus,
 )
-from lecturepilot.learner.coaching_assistance import NextCheck
-from lecturepilot.learner.coaching_transitions import derive_next_transition
 from lecturepilot.llm.providers import ProviderConfigurationError
 
 
 def canvas_outline_stable(turn: AgentTurnInput) -> str:
-    """Published document-order outline, identical for every learner of one publication.
+    """Document-order outline shared across turns.
 
     Focus never reorders or expands it, and learner-owned sections are listed separately
     after the cache boundary by ``learner_sections_outline``.
@@ -82,86 +78,6 @@ def _section_lines(section, *, block_limit: int | None) -> list[str]:
         if excerpt:
             lines.append(f"  span_id={block.id}; type={block.type}; text={excerpt}")
     return lines
-
-
-def assessment_required(turn: AgentTurnInput) -> bool:
-    active_gate = turn.active_gate
-    context = turn.coaching_context
-    return (
-        active_gate is not None
-        and context.pending_check_gate_id == active_gate.id
-        and context.pending_check_gate_revision == active_gate.revision
-        and context.pending_check_issued_at is not None
-    )
-
-
-def checkpoint_assessment_required(turn: AgentTurnInput) -> bool:
-    return (
-        assessment_required(turn)
-        and turn.checkpoint_gate_id is not None
-        and turn.checkpoint_gate_id == turn.active_gate.id
-    )
-
-
-def validate_quality_gate_decision(
-    decision: QualityGateDecision | None,
-    turn: AgentTurnInput,
-) -> QualityGateDecision | None:
-    active_gate = turn.active_gate
-    bound = checkpoint_assessment_required(turn)
-    if active_gate is None:
-        if decision is not None:
-            raise ProviderConfigurationError(
-                "Model returned a quality gate without an active gate."
-            )
-        return None
-    if not bound:
-        if decision is not None:
-            raise ProviderConfigurationError("Model assessed a turn without a bound pending check.")
-        return None
-    if decision is None:
-        return None
-    if decision.gate_id != active_gate.id or decision.gate_revision != active_gate.revision:
-        raise ProviderConfigurationError("Model quality gate does not match the active contract.")
-    allowed = {criterion.id for criterion in active_gate.evidence_criteria}
-    required = [criterion.id for criterion in active_gate.evidence_criteria if criterion.required]
-    if len(set(decision.evidence_ids)) != len(decision.evidence_ids) or len(
-        set(decision.missing_evidence_ids)
-    ) != len(decision.missing_evidence_ids):
-        raise ProviderConfigurationError("Model quality-gate evidence IDs must be unique.")
-    if not set(decision.evidence_ids + decision.missing_evidence_ids) <= allowed:
-        raise ProviderConfigurationError("Model returned unknown quality-gate evidence IDs.")
-    evidence = decision.evidence_ids
-    missing = [evidence_id for evidence_id in required if evidence_id not in evidence]
-    if decision.missing_evidence_ids != missing:
-        raise ProviderConfigurationError("Model missing-evidence IDs do not match the gate rubric.")
-    if decision.status == QualityGateStatus.PASSED and missing:
-        raise ProviderConfigurationError("Model passed a gate without all required evidence.")
-    return decision
-
-
-def select_next_check(
-    turn: AgentTurnInput,
-    decision: QualityGateDecision | None,
-) -> NextCheck | None:
-    gate = turn.active_gate
-    if decision is None:
-        return None
-    if gate is None:
-        raise ProviderConfigurationError("Model returned a next check without an active gate.")
-    stage = turn.coaching_context.pending_check_stage
-    if stage is None:
-        raise ProviderConfigurationError("Assessed turn is missing its pending assessment stage.")
-    transition = derive_next_transition(
-        gate,
-        current_stage=stage,
-        status=decision.status,
-        missing_evidence_ids=decision.missing_evidence_ids,
-        exposed_hint_levels=turn.coaching_context.exposed_hint_levels,
-        exposed_task_ids=turn.coaching_context.exposed_task_ids,
-        current_task_id=turn.coaching_context.pending_check_task_id,
-    )
-    return transition.check if transition else None
 
 
 def resolve_provider_canvas_commands(

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from canvas_workspace_fixtures import published_martius_workspace
+from canvas_workspace_fixtures import canvas_workspace
 from lecturepilot.tutor.agent_tool_executor import AgentToolExecutor
 from lecturepilot.canvas.canvas_models import CanvasBlock, CanvasSection
 from lecturepilot.canvas.canvas_signatures import is_student_section
@@ -9,11 +9,11 @@ from lecturepilot.core.models import CanvasSectionPlacement
 
 
 def test_generate_image_prefers_the_focused_learner_section(tmp_path) -> None:
-    workspace = published_martius_workspace(tmp_path)
-    workspace.read_document(course_id="martius-ml", lecture_id="lecture-03", user_id="u1")
+    workspace = canvas_workspace(tmp_path)
+    workspace.read_document(course_id="statistics", lecture_id="lecture-03", user_id="u1")
     setup = AgentToolExecutor(
         canvas_workspace=workspace,
-        course_id="martius-ml",
+        course_id="statistics",
         lecture_id="lecture-03",
         user_id="u1",
     )
@@ -33,7 +33,7 @@ def test_generate_image_prefers_the_focused_learner_section(tmp_path) -> None:
     )
     executor = AgentToolExecutor(
         canvas_workspace=workspace,
-        course_id="martius-ml",
+        course_id="statistics",
         lecture_id="lecture-03",
         user_id="u1",
         image_generator=_FakeImageGenerator(),
@@ -54,8 +54,8 @@ def test_generate_image_prefers_the_focused_learner_section(tmp_path) -> None:
 def test_official_target_resolves_to_its_learner_extension_without_mutating_source(
     tmp_path,
 ) -> None:
-    workspace = published_martius_workspace(tmp_path)
-    before = workspace.read_document(course_id="martius-ml", lecture_id="lecture-03", user_id="u1")
+    workspace = canvas_workspace(tmp_path)
+    before = workspace.read_document(course_id="statistics", lecture_id="lecture-03", user_id="u1")
     official = next(section for section in before.sections if "bayes" in section.id)
     learner = CanvasSection(
         id="student-bayes-explanation",
@@ -69,10 +69,10 @@ def test_official_target_resolves_to_its_learner_extension_without_mutating_sour
             )
         ],
     )
-    workspace.apply_sections(
-        course_id="martius-ml",
-        lecture_id="lecture-03",
-        user_id="u1",
+    from lecturepilot.canvas.learner_canvas_markdown import write_student_sections
+
+    write_student_sections(
+        workspace.layout.user_canvas_dir("u1", "statistics", "lecture-03"),
         sections=[learner],
         placements={
             learner.id: CanvasSectionPlacement(mode="after_section", section_id=official.id)
@@ -80,7 +80,7 @@ def test_official_target_resolves_to_its_learner_extension_without_mutating_sour
     )
     executor = AgentToolExecutor(
         canvas_workspace=workspace,
-        course_id="martius-ml",
+        course_id="statistics",
         lecture_id="lecture-03",
         user_id="u1",
         image_generator=_FakeImageGenerator(),
@@ -99,7 +99,7 @@ def test_official_target_resolves_to_its_learner_extension_without_mutating_sour
     assert result["ok"] is True
     assert result["section_id"] == learner.id
     assert "/student/" in result["target_path"]
-    after = workspace.read_document(course_id="martius-ml", lecture_id="lecture-03", user_id="u1")
+    after = workspace.read_document(course_id="statistics", lecture_id="lecture-03", user_id="u1")
     assert _official_sections(after) == _official_sections(before)
 
 

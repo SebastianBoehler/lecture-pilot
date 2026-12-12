@@ -13,7 +13,7 @@ def test_resolver_includes_reachable_tex_theme_and_graphics_only(tmp_path: Path)
     _write(
         root / "Lecture02.tex",
         r"""
-        \usetheme{UniTuebingen}
+        \usetheme{Custom}
         \graphicspath{{images/}}
         \input{header}
         \input{sections/detail}
@@ -23,7 +23,7 @@ def test_resolver_includes_reachable_tex_theme_and_graphics_only(tmp_path: Path)
     _write(root / "header.tex", r"\input{macros}")
     _write(root / "macros.tex", r"\includegraphics{images/shared.pdf}")
     _write(root / "sections/detail.tex", r"\includegraphics{nested.png}")
-    _write(root / "beamerthemeUniTuebingen.sty", r"\ProvidesPackage{theme}")
+    _write(root / "beamerthemeCustom.sty", r"\ProvidesPackage{theme}")
     _write(root / "images/examples/plot.png", "plot")
     _write(root / "images/shared.pdf", "%PDF-shared")
     _write(root / "sections/nested.png", "nested")
@@ -38,7 +38,7 @@ def test_resolver_includes_reachable_tex_theme_and_graphics_only(tmp_path: Path)
     )
 
     assert [item.path for item in inputs] == [
-        "beamerthemeUniTuebingen.sty",
+        "beamerthemeCustom.sty",
         "header.tex",
         "images/examples/plot.png",
         "images/shared.pdf",

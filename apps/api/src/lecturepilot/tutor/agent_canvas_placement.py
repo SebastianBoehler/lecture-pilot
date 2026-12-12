@@ -3,7 +3,6 @@ import json
 from lecturepilot.canvas.canvas_markdown import CanvasMarkdownError, parse_section_frontmatter
 from lecturepilot.canvas.canvas_signatures import is_student_section
 from lecturepilot.core.models import CanvasCommand
-from lecturepilot.canvas.learner_canvas_markdown import read_student_sections
 
 
 def contextual_placement(executor, resolved, content, section_id):
@@ -28,17 +27,10 @@ def contextual_placement(executor, resolved, content, section_id):
             + content[end:]
         )
     workspace = executor.canvas_workspace
-    snapshot = workspace.course_canvas_store.read_current_published_snapshot(
-        course_id=executor.course_id, lecture_id=executor.lecture_id
+    document = workspace.read_document(
+        course_id=executor.course_id, lecture_id=executor.lecture_id, user_id=executor.user_id
     )
-    students = read_student_sections(
-        workspace.layout.user_canvas_dir(executor.user_id, executor.course_id, executor.lecture_id),
-        course_id=executor.course_id,
-        lecture_id=executor.lecture_id,
-    )
-    valid_ids = {section.id for section in students}
-    if snapshot:
-        valid_ids.update(section.id for section in snapshot.document.sections)
+    valid_ids = {section.id for section in document.sections}
     if (
         mode not in {"after_section", "before_section"}
         or anchor == section_id

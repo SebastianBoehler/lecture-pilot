@@ -40,17 +40,15 @@ class StagedCourseUpload:
         self.quarantine_path.unlink(missing_ok=True)
 
 
-async def stage_course_upload(
+def stage_course_upload(
     upload: UploadFile,
     *,
     quarantine_root: Path,
-    tenant_id: str,
     requested_path: str,
 ) -> StagedCourseUpload:
     requested_path = unicodedata.normalize("NFC", requested_path)
     policy = WorkspacePolicy()
     checked = policy.validate_course_material_upload(
-        tenant_id=tenant_id,
         path=requested_path,
         size_bytes=0,
     )
@@ -61,28 +59,25 @@ async def stage_course_upload(
     digest = hashlib.sha256()
     header = bytearray()
     try:
-        try:
-            with quarantine_path.open("xb") as handle:
-                while chunk := await upload.read(1024 * 1024):
-                    size += len(chunk)
-                    if size > checked.max_bytes:
-                        raise WorkspacePolicyError(
-                            f"{relative.suffix.lower()} files are limited to {checked.max_bytes} bytes."
-                        )
-                    if len(header) < 8192:
-                        header.extend(chunk[: 8192 - len(header)])
-                    digest.update(chunk)
-                    handle.write(chunk)
-                handle.flush()
-                os.fsync(handle.fileno())
-            _validate_content(
-                relative.suffix.lower(),
-                bytes(header),
-                upload.content_type,
-                staged_path=quarantine_path,
-            )
-        finally:
-            await upload.close()
+        with quarantine_path.open("xb") as handle:
+            while chunk := upload.file.read(1024 * 1024):
+                size += len(chunk)
+                if size > checked.max_bytes:
+                    raise WorkspacePolicyError(
+                        f"{relative.suffix.lower()} files are limited to {checked.max_bytes} bytes."
+                    )
+                if len(header) < 8192:
+                    header.extend(chunk[: 8192 - len(header)])
+                digest.update(chunk)
+                handle.write(chunk)
+            handle.flush()
+            os.fsync(handle.fileno())
+        _validate_content(
+            relative.suffix.lower(),
+            bytes(header),
+            upload.content_type,
+            staged_path=quarantine_path,
+        )
         return StagedCourseUpload(
             relative_path=relative,
             quarantine_path=quarantine_path,

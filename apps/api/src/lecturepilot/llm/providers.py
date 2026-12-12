@@ -37,7 +37,7 @@ class ProviderRegistry:
 
     @property
     def provider(self) -> str:
-        if "/" not in self.model:
+        if "/" not in self.model or not self.model.partition("/")[2].strip():
             raise ProviderConfigurationError("Model must include a provider prefix.")
         return self.model.split("/", 1)[0].lower()
 
@@ -53,7 +53,7 @@ class ProviderRegistry:
             raise ProviderConfigurationError(
                 f"Model {self.model} lacks required capabilities: {names}"
             )
-        if not os.getenv(key_env):
+        if not os.getenv(key_env, "").strip():
             raise ProviderConfigurationError(f"{key_env} is required for model {self.model}.")
         return ProviderSettings(
             provider=self.provider,

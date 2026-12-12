@@ -2,11 +2,9 @@ import asyncio
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy.dialects.postgresql import dialect
 
 from lecturepilot.llm.model_usage import complete_with_usage
 from lecturepilot.llm.model_usage_total import model_usage_total
-from test_usage_quota_accounting import quota, scope
 
 
 def response(input_tokens=100, output_tokens=20):
@@ -39,18 +37,13 @@ async def test_successful_paid_requests_sum_including_parallel_native_calls():
         {"total_tokens": float("inf")},
     ],
 )
-async def test_missing_or_invalid_usage_keeps_full_quota_reservation(usage):
+async def test_missing_or_invalid_usage_makes_total_unknown(usage):
     async def completion(**kwargs):
         return SimpleNamespace(usage=usage)
 
     with model_usage_total() as total:
         await complete_with_usage(None, completion, model="openai/test")
         assert total.total_tokens is None
-        q, database = quota()
-        q.release_turn(**scope(), actual_tokens=total.total_tokens)
-        statement = database.statements[0].compile(dialect=dialect())
-        assert "reserved_tokens" not in str(statement)
-        assert "active_turns" in str(statement)
 
 
 async def test_unknown_attempt_remains_unknown_after_successful_retry(monkeypatch):
@@ -74,7 +67,7 @@ async def test_unknown_attempt_remains_unknown_after_successful_retry(monkeypatc
         assert total.total_tokens is None
 
 
-async def test_cancelled_provider_request_keeps_reservation():
+async def test_cancelled_provider_request_makes_total_unknown():
     entered = asyncio.Event()
 
     async def completion(**kwargs):

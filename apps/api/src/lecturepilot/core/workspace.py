@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 
 from lecturepilot.sources.course_material_formats import COURSE_MATERIAL_UPLOADS
-from lecturepilot.identity.tenancy import tenant_storage_prefix
 
 
 class WorkspacePolicyError(ValueError):
@@ -42,17 +41,14 @@ class WorkspacePolicy:
     def validate_course_material_upload(
         self,
         *,
-        tenant_id: str,
         path: str,
         size_bytes: int,
     ) -> CheckedWorkspaceFile:
-        checked = self._validate_file(
+        return self._validate_file(
             path,
             size_bytes,
             allowed=self.allowed_course_material_uploads,
         )
-        storage_path = f"{tenant_storage_prefix(tenant_id)}/course-materials/{checked.path}"
-        return CheckedWorkspaceFile(storage_path, checked.kind, checked.max_bytes)
 
     def _validate_file(
         self,
@@ -61,6 +57,14 @@ class WorkspacePolicy:
         *,
         allowed: dict[str, tuple[str, int]],
     ) -> CheckedWorkspaceFile:
+        if (
+            len(path) > 500
+            or "\\" in path
+            or ":" in path
+            or not path.isprintable()
+            or any(part in {"", "."} or len(part.encode()) > 255 for part in path.split("/"))
+        ):
+            raise WorkspacePolicyError("Invalid workspace path.")
         normalized = PurePosixPath(path)
         if normalized.is_absolute() or ".." in normalized.parts:
             raise WorkspacePolicyError("Workspace paths must stay inside the workspace.")

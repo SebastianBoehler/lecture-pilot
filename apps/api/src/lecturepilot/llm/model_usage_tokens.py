@@ -25,16 +25,6 @@ def usage_tokens_from_response(response: Any) -> dict[str, int]:
     }
 
 
-def _empty_tokens() -> dict[str, int]:
-    return {
-        "input_tokens": 0,
-        "output_tokens": 0,
-        "total_tokens": 0,
-        "cached_input_tokens": 0,
-        "reasoning_tokens": 0,
-    }
-
-
 def _value(value: Any, name: str) -> Any:
     if value is None:
         return None

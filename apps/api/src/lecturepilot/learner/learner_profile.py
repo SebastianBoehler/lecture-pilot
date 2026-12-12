@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -34,17 +33,9 @@ class LearnerFile(BaseModel):
     content: str | None = None
 
 
-class LectureGateProgress(BaseModel):
-    lecture_id: str
-    passed_gates: int = Field(ge=0)
-    total_gates: int = Field(ge=0)
-
-
 class LearnerCourseProfile(BaseModel):
     course_id: str
     memory: str = ""
-    passed_lecture_ids: list[str] = Field(default_factory=list)
-    lecture_progress: list[LectureGateProgress] = Field(default_factory=list)
     files: list[LearnerFile] = Field(default_factory=list)
 
 
@@ -58,9 +49,7 @@ class LearnerProfileResponse(BaseModel):
     courses: list[LearnerCourseProfile] = Field(default_factory=list)
 
 
-def read_learner_profile(
-    store: UserMemoryStore, user_id: str, *, canvas_store
-) -> LearnerProfileResponse:
+def read_learner_profile(store: UserMemoryStore, user_id: str) -> LearnerProfileResponse:
     context = store.read_context(user_id)
     preferences = context.preferences
     raw_goal = preferences.get("learning_goal")
@@ -76,11 +65,11 @@ def read_learner_profile(
         preferences=preferences,
         global_notes=context.global_notes,
         global_files=_files(root, include=lambda path: path.parts[0] != "courses"),
-        courses=_course_profiles(courses_root, canvas_store),
+        courses=_course_profiles(courses_root),
     )
 
 
-def _course_profiles(courses_root: Path, canvas_store) -> list[LearnerCourseProfile]:
+def _course_profiles(courses_root: Path) -> list[LearnerCourseProfile]:
     if not courses_root.exists() or courses_root.is_symlink():
         return []
     profiles: list[LearnerCourseProfile] = []
@@ -88,17 +77,10 @@ def _course_profiles(courses_root: Path, canvas_store) -> list[LearnerCourseProf
         if not course_root.is_dir() or course_root.is_symlink():
             continue
         memory_path = course_root / "memories" / "course.md"
-        progress = _lecture_progress(course_root, canvas_store)
         profiles.append(
             LearnerCourseProfile(
                 course_id=course_root.name,
                 memory=_read_text(memory_path, limit=4000),
-                passed_lecture_ids=[
-                    item.lecture_id
-                    for item in progress
-                    if item.total_gates and item.passed_gates == item.total_gates
-                ],
-                lecture_progress=progress,
                 files=_files(course_root, include=_is_personal_course_file),
             )
         )
@@ -120,7 +102,7 @@ def _files(root: Path, include=None) -> list[LearnerFile]:
         return []
     files: list[LearnerFile] = []
     for path in sorted(root.rglob("*")):
-        if path.is_symlink() or not path.is_file():
+        if path.name.startswith(".") or path.is_symlink() or not path.is_file():
             continue
         relative = path.relative_to(root)
         if include and not include(relative):
@@ -133,46 +115,6 @@ def _files(root: Path, include=None) -> list[LearnerFile]:
         )
         files.append(LearnerFile(path=relative.as_posix(), size_bytes=size, content=content))
     return files
-
-
-def _lecture_progress(course_root: Path, canvas_store) -> list[LectureGateProgress]:
-    """Count current-revision passed gates per lecture the learner has a workspace for."""
-    lectures_root = course_root / "lectures"
-    if not lectures_root.exists() or lectures_root.is_symlink():
-        return []
-    progress: list[LectureGateProgress] = []
-    for lecture_root in sorted(lectures_root.iterdir()):
-        if not lecture_root.is_dir() or lecture_root.is_symlink():
-            continue
-        payload = _read_json(lecture_root / "gates.json")
-        gates = payload.get("gates") if isinstance(payload.get("gates"), dict) else {}
-        snapshot = canvas_store.read_current_published_snapshot(
-            course_id=course_root.name,
-            lecture_id=lecture_root.name,
-        )
-        required = snapshot.learning_map.gates if snapshot else []
-        if not required:
-            continue
-        passed = sum(
-            isinstance(gates.get(gate.id), dict)
-            and gates[gate.id].get("status") == "passed"
-            and gates[gate.id].get("gate_revision") == gate.revision
-            for gate in required
-        )
-        progress.append(
-            LectureGateProgress(
-                lecture_id=lecture_root.name, passed_gates=passed, total_gates=len(required)
-            )
-        )
-    return progress
-
-
-def _read_json(path: Path) -> dict[str, Any]:
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (FileNotFoundError, json.JSONDecodeError, OSError):
-        return {}
-    return payload if isinstance(payload, dict) else {}
 
 
 def _read_text(path: Path, *, limit: int) -> str:

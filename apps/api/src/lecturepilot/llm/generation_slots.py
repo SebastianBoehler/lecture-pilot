@@ -1,11 +1,4 @@
-"""One process-wide bound on concurrent background generation jobs.
-
-Canvas drafts (goal-to-teaching-to-canvas authoring and repairs) and practice exams run as
-asyncio tasks inside the API process. On a small VM their provider fan-out, source parsing
-and memory use must not grow with the number of professors or students starting jobs, so
-every kind shares the same FIFO slots. Extra jobs wait for a slot instead of failing; their
-durable leases keep renewing while they wait, so their status stays "running".
-"""
+"""Bound concurrent background generation jobs in one API process."""
 
 from __future__ import annotations
 

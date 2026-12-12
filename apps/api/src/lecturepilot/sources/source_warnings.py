@@ -1,4 +1,4 @@
-"""Compact source-processing warnings for professors."""
+"""Compact source-processing warnings."""
 
 import re
 

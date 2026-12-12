@@ -1,4 +1,4 @@
-"""Request-local usage totals for reconciling quota reservations."""
+"""Request-local usage totals across provider requests."""
 
 from contextlib import contextmanager
 from contextvars import ContextVar

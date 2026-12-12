@@ -1,10 +1,9 @@
 from __future__ import annotations
 
-from typing import Any
 from lecturepilot.tutor.agent_tool_schemas import AgentToolProfile
 
 
-def _with_tool_instruction(
+def with_tool_instruction(
     messages: list[dict[str, str]], tool_profile: AgentToolProfile
 ) -> list[dict[str, str]]:
     result = [dict(message) for message in messages]
@@ -44,19 +43,4 @@ def _with_tool_instruction(
 def _profile_instruction(tool_profile: AgentToolProfile) -> str:
     if tool_profile == "evidence":
         return "Use find/grep/read when you need exact course evidence; write/edit stay learner-owned only."
-    if tool_profile == "course_builder":
-        return "Use find/grep/read/write/edit/generate_image for course-authoring workspace tasks."
     return "Use read for known paths; write/edit stay learner-owned only. Search tools are disabled in this profile."
-
-
-def _tool_activity(name: str, args: dict[str, Any]) -> str:
-    target = (
-        args.get("path")
-        or args.get("pattern")
-        or args.get("section_id")
-        or args.get("span_id")
-        or args.get("block_id")
-        or args.get("gate_id")
-        or ""
-    )
-    return f"{name}: {str(target)[:80]}" if target else name

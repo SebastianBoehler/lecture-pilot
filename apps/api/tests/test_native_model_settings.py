@@ -29,7 +29,7 @@ def test_prompt_cache_key_is_stable_per_course_and_lecture():
         settings("openai/gpt-6"),
         course_id="course-1",
         lecture_id="lecture-1",
-        publication_version=4,
+        revision=4,
     )
     assert key == "lp:openai/gpt-6:course-1:lecture-1:4"
     assert "student" not in key
@@ -40,7 +40,7 @@ def test_prompt_cache_key_is_stable_per_course_and_lecture():
             settings("gemini/gemini-3.1-flash-lite"),
             course_id="course-1",
             lecture_id="lecture-1",
-            publication_version=4,
+            revision=4,
         )
         is None
     )
@@ -49,7 +49,7 @@ def test_prompt_cache_key_is_stable_per_course_and_lecture():
             settings("openrouter/anthropic/claude-x"),
             course_id="course-1",
             lecture_id="lecture-1",
-            publication_version=4,
+            revision=4,
         )
         == "lp:openrouter/anthropic/claude-x:course-1:lecture-1:4"
     )

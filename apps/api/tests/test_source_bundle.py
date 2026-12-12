@@ -6,7 +6,7 @@ from lecturepilot.sources.source_bundle import scan_source_bundle
 from lecturepilot.core.workspace_fs import WorkspaceFSError
 
 
-def test_source_bundle_scans_professor_material_types(tmp_path: Path) -> None:
+def test_source_bundle_scans_material_types(tmp_path: Path) -> None:
     root = tmp_path / "course"
     _write(root / "Lecture03-eng.tex")
     _write(root / "Lecture03-eng.md")
@@ -30,11 +30,13 @@ def test_source_bundle_scans_professor_material_types(tmp_path: Path) -> None:
     assert [(item.path, item.kind) for item in files] == [
         ("Lecture03-eng.md", "markdown"),
         ("Lecture03-eng.tex", "latex"),
+        ("canvas/lectures/lecture-03/index.md", "markdown"),
         ("code/analysis.R", "code"),
         ("code/demo.py", "code"),
         ("code/notebook.ipynb", "notebook"),
         ("code/solver.cpp", "code"),
         ("data/results.xlsx", "spreadsheet"),
+        ("generated-slides/lecture-03/slide-001.png", "image"),
         ("images/Ch3/diagram.pdf", "pdf"),
         ("images/Ch3/figure.png", "image"),
         ("notes/reader.docx", "document"),

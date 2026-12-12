@@ -3,7 +3,6 @@
 import re
 
 from lecturepilot.canvas.canvas_models import CanvasDocument
-from lecturepilot.authoring.course_canvas_errors import CanvasGenerationRepairableError
 from lecturepilot.canvas.katex_commands import PORTABLE_KATEX_COMMANDS
 
 _INLINE_CODE = re.compile(r"(?<!`)`([^`\n]+)`(?!`)")
@@ -13,16 +12,13 @@ _CONTROL_WORD = re.compile(r"\\([A-Za-z]+)")
 def validate_inline_code_math(document: CanvasDocument) -> None:
     for section in document.sections:
         for block in section.blocks:
-            # Code blocks hold real code; approved checkpoints are server-owned text.
-            if block.type == "code" or block.id.startswith("practice-"):
+            if block.type == "code":
                 continue
             for text in [block.text or "", *(block.items or [])]:
                 if span := latex_in_inline_code(text):
-                    raise CanvasGenerationRepairableError(
+                    raise ValueError(
                         f"Write math as $...$, not inline code: `{span}` in block {block.id} "
                         f"of {section.title}.",
-                        section_id=section.id,
-                        block_id=block.id,
                     )
 
 

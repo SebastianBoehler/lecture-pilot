@@ -1,16 +1,15 @@
 import pytest
 
 from lecturepilot.tutor.agent_context_models import AgentConversationMessage
-from lecturepilot.core.models import AgentTurnInput, AttendanceStatus
+from lecturepilot.core.models import AgentTurnInput
 from lecturepilot.tutor.tutor_turn_budget import (
     CHAT_OUTPUT_TOKEN_LIMIT,
     WRITING_OUTPUT_TOKEN_LIMIT,
-    tutor_quota_reservation,
     tutor_turn_budget,
 )
 
 
-def _turn(message: str, *, previous: str | None = None, checkpoint: bool = False):
+def _turn(message: str, *, previous: str | None = None):
     history = (
         [
             AgentConversationMessage(role="user", content="Earlier question."),
@@ -23,9 +22,7 @@ def _turn(message: str, *, previous: str | None = None, checkpoint: bool = False
         user_id="student-1",
         course_id="course-1",
         lecture_id="lecture-1",
-        attendance=AttendanceStatus.PRESENT,
         message=message,
-        checkpoint_gate_id="gate-1" if checkpoint else None,
         recent_messages=history,
     )
 
@@ -69,16 +66,5 @@ def test_accepting_a_previous_write_offer_keeps_the_writing_cap():
 
 
 def test_turns_without_tools_keep_the_assessment_cap():
-    budget = tutor_turn_budget(_turn("Add a note.", checkpoint=True), tools=False)
+    budget = tutor_turn_budget(_turn("Add a note."), tools=False)
     assert (budget.kind, budget.max_tokens) == ("assessment", 1_500)
-
-
-def test_quota_reservation_follows_the_chosen_output_cap():
-    writing = tutor_quota_reservation(_turn("Add a note."), writing_turn_reservation=16_000)
-    chat = tutor_quota_reservation(_turn("Why?"), writing_turn_reservation=16_000)
-    checkpoint = tutor_quota_reservation(
-        _turn("My answer.", checkpoint=True), writing_turn_reservation=16_000
-    )
-    assert writing == 16_000
-    assert chat == checkpoint == 16_000 - (WRITING_OUTPUT_TOKEN_LIMIT - CHAT_OUTPUT_TOKEN_LIMIT)
-    assert tutor_quota_reservation(_turn("Why?"), writing_turn_reservation=10) == 4_096

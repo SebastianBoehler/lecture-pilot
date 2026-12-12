@@ -1,13 +1,13 @@
 from lecturepilot.tutor.agent_tool_executor import AgentToolExecutor
-from test_canvas_api import _workspace
+from canvas_workspace_fixtures import canvas_workspace as _workspace
 
 
 def test_unix_named_tools_search_read_and_write_canvas(tmp_path) -> None:
     workspace = _workspace(tmp_path)
-    workspace.read_document(course_id="martius-ml", lecture_id="lecture-03", user_id="u1")
+    workspace.read_document(course_id="statistics", lecture_id="lecture-03", user_id="u1")
     executor = AgentToolExecutor(
         canvas_workspace=workspace,
-        course_id="martius-ml",
+        course_id="statistics",
         lecture_id="lecture-03",
         user_id="u1",
     )
@@ -50,7 +50,7 @@ def test_unix_named_tools_search_read_and_write_canvas(tmp_path) -> None:
     section_ids = {command.section_id for command in executor.canvas_update_commands()}
     assert "plain-threshold-note-md" in section_ids
     plain_section = workspace.read_document(
-        course_id="martius-ml", lecture_id="lecture-03", user_id="u1"
+        course_id="statistics", lecture_id="lecture-03", user_id="u1"
     ).sections[-1]
     assert plain_section.title == "Plain threshold note"
     assert "# Plain threshold note" not in plain_section.blocks[0].text
@@ -71,7 +71,7 @@ def test_unix_named_tools_search_read_and_write_canvas(tmp_path) -> None:
 def test_learner_tools_reject_external_canvas_authority_files(tmp_path) -> None:
     executor = AgentToolExecutor(
         canvas_workspace=_workspace(tmp_path),
-        course_id="martius-ml",
+        course_id="statistics",
         lecture_id="lecture-03",
         user_id="u1",
     )

@@ -74,7 +74,7 @@ def _enabled() -> bool:
     configured = os.getenv("LECTUREPILOT_BOUNDED_PROCESSING", "").strip().lower()
     if configured:
         return configured in {"1", "true", "yes", "on"}
-    return os.getenv("LECTUREPILOT_ENV", "").strip().lower() == "production"
+    return True
 
 
 def _positive_env(name: str, default: int) -> int:

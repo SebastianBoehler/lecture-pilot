@@ -132,36 +132,6 @@ class PracticeExamPublic(BaseModel):
     questions: list[PracticeExamPublicQuestion]
 
 
-class PracticeExamSolutionQuestion(BaseModel):
-    id: str
-    kind: PracticeExamQuestionKind
-    status: PracticeExamQuestionStatus = "active"
-    points: int
-    answer_index: int | None = None
-    answer_indices: list[int] = Field(default_factory=list)
-    reference_answer: str | None = None
-    rubric: list[str] = Field(default_factory=list)
-
-
-class PracticeExamSolutionSheet(BaseModel):
-    exam_id: str
-    title: str
-    total_points: int
-    questions: list[PracticeExamSolutionQuestion]
-
-
-class PracticeExamGenerationInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    question_count: int = Field(
-        default=25,
-        ge=MIN_PRACTICE_EXAM_QUESTIONS,
-        le=MAX_PRACTICE_EXAM_QUESTIONS,
-    )
-    duration_minutes: int = Field(default=90, ge=30, le=300)
-    choice_format: PracticeExamChoiceFormat = "single_answer"
-
-
 def public_practice_exam(exam: PracticeExam) -> PracticeExamPublic:
     instructions = sanitize_practice_exam_instructions(exam.instructions)
     if any(question.kind == "multiple_select" for question in exam.questions):
@@ -183,36 +153,6 @@ def public_practice_exam(exam: PracticeExam) -> PracticeExamPublic:
                 prompt=question.prompt,
                 points=question_display_points(question),
                 options=question.options,
-            )
-            for question in exam.questions
-        ],
-    )
-
-
-def practice_exam_solution_sheet(exam: PracticeExam) -> PracticeExamSolutionSheet:
-    missing = [
-        question.id
-        for question in exam.questions
-        if question.status == "active"
-        and question.kind == "open_ended"
-        and not question.reference_answer
-    ]
-    if missing:
-        raise ValueError("This practice exam predates full-credit reference answers.")
-    return PracticeExamSolutionSheet(
-        exam_id=exam.id,
-        title=f"{exam.title} — {'Lösungen' if exam.language == 'de' else 'Solutions'}",
-        total_points=sum(question_display_points(q) for q in exam.questions),
-        questions=[
-            PracticeExamSolutionQuestion(
-                id=question.id,
-                kind=question.kind,
-                status=question.status,
-                points=question_display_points(question),
-                answer_index=question.answer_index,
-                answer_indices=question.answer_indices,
-                reference_answer=question.reference_answer,
-                rubric=question.rubric,
             )
             for question in exam.questions
         ],

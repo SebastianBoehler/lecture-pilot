@@ -17,7 +17,7 @@ from lecturepilot.exams.practice_exam_models import (
 )
 
 
-def test_tex_renderer_escapes_untrusted_text_and_omits_private_authoring_data() -> None:
+def test_tex_renderer_escapes_untrusted_text_and_omits_private_answers() -> None:
     exam = _public_exam(prompt=r"Use \ { } % $ & _ # ^ ~ safely")
 
     tex = render_practice_exam_tex(exam)
@@ -163,7 +163,7 @@ def _public_exam(*, prompt: str = "Choose the correct claim.") -> PracticeExamPu
         )
     return PracticeExamPublic(
         id="a" * 32,
-        course_id="martius-ml",
+        course_id="statistics",
         title="ML & Safety",
         language="en",
         instructions=["Answer every question."],

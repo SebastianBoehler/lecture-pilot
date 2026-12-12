@@ -13,7 +13,7 @@ def tutor_prompt_cache_key(
     *,
     course_id: str,
     lecture_id: str,
-    publication_version: int | None,
+    revision: int | None,
     recall_section: str | None = None,
 ) -> str | None:
     """Stable across learners and turns. User id is omitted so shared prefixes can hit.
@@ -23,7 +23,7 @@ def tutor_prompt_cache_key(
     """
     if settings.provider not in _PROMPT_CACHE_KEY_PROVIDERS:
         return None
-    version = 0 if publication_version is None else publication_version
+    version = 0 if revision is None else revision
     lecture_key = f"lp:{settings.model}:{course_id}:{lecture_id}:{version}"
     if recall_section is not None:
         digest = sha256(f"{lecture_key}:recall:{recall_section}".encode()).hexdigest()[:40]

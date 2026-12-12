@@ -23,8 +23,6 @@ def scan_source_bundle(root: Path) -> list[SourceBundleFile]:
     files = []
     for item in sorted(workspace.files("/source"), key=lambda item: item.logical):
         path = item.path
-        if _is_hidden(path.relative_to(root)) or ".lecturepilot-previews" in path.parts:
-            continue
         kind = SOURCE_SUFFIXES.get(path.suffix.lower())
         if kind:
             files.append(
@@ -35,10 +33,3 @@ def scan_source_bundle(root: Path) -> list[SourceBundleFile]:
                 )
             )
     return files
-
-
-def _is_hidden(path: Path) -> bool:
-    derived_roots = {"canvas", "generated-slides", "normalized"}
-    return bool(path.parts[:1] and path.parts[0] in derived_roots) or any(
-        part.startswith(".") for part in path.parts
-    )

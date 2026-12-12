@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Literal
 
 
-AgentToolProfile = Literal["tutor", "evidence", "course_builder"]
+AgentToolProfile = Literal["tutor", "evidence"]
 
 _PROFILE_TOOLS: dict[AgentToolProfile, tuple[str, ...]] = {
     "tutor": (
@@ -28,16 +28,6 @@ _PROFILE_TOOLS: dict[AgentToolProfile, tuple[str, ...]] = {
         "focus",
         "highlight",
         "remember",
-        "generate_image",
-    ),
-    "course_builder": (
-        "pwd",
-        "ls",
-        "find",
-        "grep",
-        "read",
-        "write",
-        "edit",
         "generate_image",
     ),
 }
@@ -111,7 +101,7 @@ def _all_tool_schemas() -> list[dict]:
             "Create or overwrite a permitted learner file. Canvas Markdown under /lecture/canvas/student supports placement_mode and placement_section_id frontmatter for contextual insertion; returns the actual path plus section_id.",
             {
                 "path": _string(
-                    "Writable file path under /lecture/annotations, /lecture/canvas/student, or /lecture/canvas/student-assets. Memory writes require remember."
+                    "Writable file path under /lecture/canvas/student, or /lecture/canvas/student-assets. Memory writes require remember."
                 ),
                 "content": _string("Complete file content."),
             },

@@ -71,7 +71,7 @@ def _recognized_text(record: PdfPageRecord, cache_dir: Path | None) -> tuple[str
                 height=record.height,
             )
         except DocumentConverterUnavailable:
-            raise  # A stopped authoring service must fail clearly, not drop page text.
+            raise  # A stopped converter must fail clearly, not drop page text.
         except (DocumentConverterError, RuntimeError):
             return record.native_text, ocr_unavailable_warning(record.number)
         cached = {

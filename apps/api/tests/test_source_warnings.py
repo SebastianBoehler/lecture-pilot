@@ -36,24 +36,3 @@ def test_other_warnings_survive_the_limit_after_many_ocr_pages():
 @pytest.mark.parametrize("warnings", [[], ["LaTeX preview unavailable."], ["OCR required soon"]])
 def test_non_ocr_warnings_pass_through_unchanged(warnings):
     assert compact_source_warnings(warnings) == warnings
-
-
-def test_draft_save_compacts_an_overflowing_warning_list(tmp_path):
-    from lecturepilot.canvas.canvas_workspace import CanvasWorkspace
-    from test_practice_design_canvas_binding import _approved_design, _document
-
-    workspace = CanvasWorkspace(
-        workspace_root=tmp_path / "workspaces", material_root=tmp_path / "materials"
-    )
-    design = _approved_design(workspace)
-    document = _document(design).model_copy(
-        update={"warnings": [page(n) for n in range(1, 21)] + ["Quality review left 1 open note."]}
-    )
-    saved = workspace.write_course_canvas_draft(
-        document, expected_source_revision=design.source_revision, practice_design=design
-    )
-    assert saved.warnings == [
-        "OCR required but unavailable for 20 pages (1–20); "
-        "the page images were preserved and text on them was not extracted.",
-        "Quality review left 1 open note.",
-    ]

@@ -34,7 +34,7 @@ This paragraph carries additional conceptual content for the generated canvas.
     document = import_latex_canvas(
         source_path=source_path,
         material_root=material_root,
-        course_id="martius-ml",
+        course_id="statistics",
         lecture_id="lecture-03",
         workspace_path="canvas/index.md",
     )
@@ -75,7 +75,7 @@ This frame introduces conditional probability with a Venn diagram.
     document = import_latex_canvas(
         source_path=source_path,
         material_root=material_root,
-        course_id="martius-ml",
+        course_id="statistics",
         lecture_id="lecture-03",
         workspace_path="canvas/index.md",
     )
@@ -109,7 +109,7 @@ Machine learning systems improve from data and evidence.
     document = import_latex_canvas(
         source_path=source_path,
         material_root=material_root,
-        course_id="martius-ml",
+        course_id="statistics",
         lecture_id="lecture-01",
         workspace_path="canvas/index.md",
     )
@@ -196,7 +196,7 @@ ROC curves compare true-positive and false-positive rates across thresholds.
     document = import_latex_canvas(
         source_path=source_path,
         material_root=material_root,
-        course_id="martius-ml",
+        course_id="statistics",
         lecture_id="lecture-03",
         workspace_path="canvas/index.md",
     )

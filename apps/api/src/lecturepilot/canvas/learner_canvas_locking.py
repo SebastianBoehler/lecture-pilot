@@ -3,7 +3,7 @@ from __future__ import annotations
 from functools import wraps
 from typing import Callable, ParamSpec, TypeVar
 
-from lecturepilot.canvas.canvas_snapshot import locked_canvas_paths
+from lecturepilot.core.durable_files import exclusive_file_lock
 
 
 _P = ParamSpec("_P")
@@ -25,7 +25,7 @@ def serialized_canvas_write(method: Callable[_P, _R]) -> Callable[_P, _R]:
             self.course_id,
             self.lecture_id,
         )
-        with locked_canvas_paths(canvas_dir):
+        with exclusive_file_lock(canvas_dir):
             canvas_dir.mkdir(parents=True, exist_ok=True)
             return method(self, logical_path, *args, **kwargs)
 

@@ -12,23 +12,6 @@ jobs:
   api-test-suite:
     name: API test suite
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_DB: lecturepilot_pytest
-          POSTGRES_USER: lecturepilot
-          POSTGRES_PASSWORD: lecturepilot-test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U lecturepilot -d lecturepilot_pytest"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
-    env:
-      DATABASE_URL: postgresql://lecturepilot:lecturepilot-test@127.0.0.1:5432/lecturepilot_pytest
-      LECTUREPILOT_TEST_DATABASE_URL: postgresql://lecturepilot:lecturepilot-test@127.0.0.1:5432/lecturepilot_pytest
     steps:
       - uses: actions/checkout@v6
       - name: Set up Python
@@ -42,19 +25,13 @@ jobs:
       - name: Install API test dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -c apps/api/requirements.lock -e "apps/api[test,agent,tuebingen]"
+          pip install -c apps/api/requirements.lock -e "apps/api[test,agent]"
           pip install -e apps/latex-compiler
           pip install uv==0.9.5
       - name: Install document rendering dependency
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libreoffice-impress
-      - name: Verify database migrations
-        run: |
-          alembic -c apps/api/alembic.ini upgrade head
-          alembic -c apps/api/alembic.ini check
-          alembic -c apps/api/alembic.ini downgrade base
-          alembic -c apps/api/alembic.ini upgrade head
       - name: Verify API and compiler
         run: npm run verify:api
 

@@ -4,7 +4,6 @@ from fnmatch import fnmatch
 from typing import Any
 
 from lecturepilot.tutor.agent_canvas_write import prepare_student_canvas_write
-from lecturepilot.tutor.agent_annotation import write_annotation
 from lecturepilot.tutor.agent_canvas_placement import contextual_placement, learner_update_commands
 from lecturepilot.tutor.agent_image_placement import AgentImagePlacement, dedupe_markdown_image_refs
 from lecturepilot.tutor.agent_image_tool import AgentImageToolError
@@ -27,7 +26,6 @@ from lecturepilot.canvas.learner_canvas_markdown import read_student_sections
 from lecturepilot.canvas.canvas_workspace import CanvasWorkspace
 from lecturepilot.core.models import CanvasCommand
 from lecturepilot.core.storage_layout import safe_id
-from lecturepilot.llm.usage_quota import UsageQuota, UsageQuotaExceeded
 from lecturepilot.core.workspace import WorkspacePolicy, WorkspacePolicyError
 from lecturepilot.core.workspace_capability import learner_workspace_capability
 from lecturepilot.core.workspace_fs import WorkspaceFS, WorkspaceFSError
@@ -45,10 +43,7 @@ class AgentToolExecutor(AgentSideEffectTools):
         course_id: str,
         lecture_id: str,
         user_id: str,
-        quota_user_id: str | None = None,
         image_generator: Any | None = None,
-        usage_quota: UsageQuota | None = None,
-        tenant_id: str | None = None,
         user_message: str | None = None,
         initial_focus_section_id: str | None = None,
     ) -> None:
@@ -56,10 +51,7 @@ class AgentToolExecutor(AgentSideEffectTools):
         self.course_id = course_id
         self.lecture_id = lecture_id
         self.user_id = user_id
-        self.quota_user_id = quota_user_id or user_id
         self.image_generator = image_generator
-        self.usage_quota = usage_quota
-        self.tenant_id = tenant_id
         self.user_message = user_message
         self.initial_focus_section_id = initial_focus_section_id
         self.workspace_fs = WorkspaceFS(
@@ -80,9 +72,7 @@ class AgentToolExecutor(AgentSideEffectTools):
     def execute(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         try:
             validate_tool_arguments(name, args)
-            if name in {"read", "ls", "find", "grep"}:
-                with self.workspace_fs.operation(args.get("path", "/")):
-                    return {"ok": True, **self._execute(name, args)}
+
             return {"ok": True, **self._execute(name, args)}
         except (
             AgentToolError,
@@ -91,7 +81,6 @@ class AgentToolExecutor(AgentSideEffectTools):
             AgentImageToolError,
             AgentToolArgumentError,
             WorkspaceFSError,
-            UsageQuotaExceeded,
             AgentSideEffectError,
         ) as exc:
             return {"ok": False, "error": str(exc)}
@@ -207,8 +196,6 @@ class AgentToolExecutor(AgentSideEffectTools):
     @serialized_canvas_write
     def _write(self, logical_path: str, content: str) -> dict[str, Any]:
         resolved = self._resolve(logical_path, for_write=True)
-        if resolved.logical.startswith("/lecture/annotations/"):
-            return write_annotation(self, resolved.logical, content)
         path, content, section_id = prepare_student_canvas_write(
             resolved.logical, resolved.path, content
         )
@@ -242,8 +229,6 @@ class AgentToolExecutor(AgentSideEffectTools):
         if not old_text or current.count(old_text) != 1:
             raise AgentToolError("old_text was not found exactly once.")
         updated = current.replace(old_text, new_text, 1)
-        if resolved.logical.startswith("/lecture/annotations/"):
-            return write_annotation(self, resolved.logical, updated, expected_text=current)
         updated = dedupe_markdown_image_refs(updated)
         self.policy.validate_write(
             relative_write_path(resolved.logical), len(updated.encode("utf-8"))

@@ -8,7 +8,9 @@ from openai import APIError
 from pydantic_ai import Agent, ModelRetry, NativeOutput, StructuredDict
 from pydantic_ai.exceptions import UnexpectedModelBehavior, ModelAPIError
 
-from lecturepilot.llm.native_provider import authoring_model
+from lecturepilot.llm.native_provider import native_model, MeteredModel
+from lecturepilot.llm.model_usage import ModelUsageRecorder
+from lecturepilot.core.local_workspace import workspace_root
 from lecturepilot.llm.model_client import ModelExecutionError
 from lecturepilot.llm.model_provider_errors import model_provider_error_message
 from lecturepilot.llm.providers import ProviderConfigurationError, workload_settings
@@ -38,9 +40,11 @@ async def native_completion(
     @asynccontextmanager
     async def provider():
         if model is not None:
-            yield model
+            yield MeteredModel(model, settings, recorder, stage=stage)
         else:
-            async with authoring_model(settings, recorder, lambda: None, stage=stage) as gateway:
+            async with native_model(
+                settings, recorder or ModelUsageRecorder(workspace_root()), stage=stage
+            ) as gateway:
                 yield gateway
 
     async with provider() as gateway:
