@@ -16,11 +16,6 @@ Point the API process at the compiler before starting Uvicorn:
 export LECTUREPILOT_LATEX_COMPILER_URL=http://127.0.0.1:8081
 ```
 
-A matching uploaded PDF, including a numbered handout such as
-`Lecture02-handout.pdf`, remains authoritative and skips compilation. If the
-service or a dependency is unavailable, generation continues from parsed TeX
-and asks the professor to fix the source or upload the PDF.
-
 The image pins Tectonic 0.16.9 and the `tlextras-2022.0r0` bundle. Its build
 compiles representative Beamer, article, report, book, and BibTeX documents,
 then proves the same documents compile with `--only-cached`. Runtime compilation
@@ -48,11 +43,9 @@ python scripts/verify_tectonic_compatibility.py \
   --compiler-url http://127.0.0.1:8081
 ```
 
-For a private professor corpus, use `scripts/benchmark_latex_compiler_corpus.py`.
+For a private course corpus, use `scripts/benchmark_latex_compiler_corpus.py`.
 It reports paths, dependency counts, page geometry, output size, and timing, but
 does not record source contents. See [tectonic-parity.md](tectonic-parity.md) for
 the migration evidence and remaining compatibility boundary.
 
-Production uses the internal-only compiler service defined in
-`deploy/compose.yml`; see [self-hosting.md](self-hosting.md) for its isolation
-and resource boundaries.
+The [local stack](../deploy/compose.yml) runs the compiler on a private network with a read-only filesystem and bounded temporary storage.

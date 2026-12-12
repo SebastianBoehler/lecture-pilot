@@ -20,7 +20,7 @@ Closing the composer, hiding the page or starting a pending tutor turn cancels
 capture and discards the result. The browser cache contains public model files,
 never recordings. Transcripts remain drafts until the student sends them; normal
 tutor storage and provider processing then apply. The tutor backend remains the
-authority for assessment, gates and model requests.
+authority for model requests.
 
 ## Assets and deployment
 
@@ -42,8 +42,7 @@ LecturePilot's own origin, with immutable caching on the pinned directory.
 The web CSP permits same-origin workers and WebAssembly compilation through
 `wasm-unsafe-eval`. It still restricts connections to the application origin.
 Microphone permission is limited to that origin with `microphone=(self)`.
-The API's own restrictive microphone policy remains unchanged. Production needs
-HTTPS; localhost is suitable for development. Browsers need AudioWorklet,
+The API's own restrictive microphone policy remains unchanged. Run the local app on loopback. Browsers need AudioWorklet,
 WebAssembly SIMD and module workers. Unsupported browsers report a visible error.
 
 Whistle's model weighs about 17 MB; runtime, working memory and cached downloads

@@ -1,5 +1,7 @@
 # SCALE papers compared with current LecturePilot
 
+> Historical review. The workflows and code references below predate the standalone version.
+
 17 October 2026. Seven papers selected from the SCALE map for direct relevance
 to tutoring, independent learning, feedback, authoring and assessment validity.
 We read their full-text methods, results, relevant tables and limitations.
@@ -60,10 +62,10 @@ Full texts are archived locally under ignored `docs/research/full-texts/`.
 
 ### Reviewed practice targets have the intended separation
 
-[`learning_map.py`](../../apps/api/src/lecturepilot/learning_design/learning_map.py)
+`learning_map.py`
 copies reviewed baseline, independent exit, delayed task, hints and supplemental
 tasks into `practice-*` gates. In
-[`coaching_transitions.py`](../../apps/api/src/lecturepilot/learner/coaching_transitions.py),
+`coaching_transitions.py`,
 diagnostic success still requires an independent exit. Supported success uses a
 fresh unexposed reviewed task; exhaustion stays explicit. A diagnostic or
 supported response cannot simply become independent evidence.
@@ -71,7 +73,7 @@ supported response cannot simply become independent evidence.
 After failure, hint selection matches missing rubric evidence where bindings
 exist and does not substitute unrelated bound hints. However, explicit help
 before an assessed answer selects the first approved hint in
-[`coaching_support.py`](../../apps/api/src/lecturepilot/learner/coaching_support.py).
+`coaching_support.py`.
 We should not describe every help request as misconception-targeted adaptation.
 No paper here establishes the effectiveness of our exact selection policy.
 
@@ -80,7 +82,7 @@ No paper here establishes the effectiveness of our exact selection policy.
 [`LessonWorkspace.tsx`](../../apps/web/src/lesson/LessonWorkspace.tsx) waits for
 revision-matched learner state and replaces teaching with the focused task.
 It closes chat, files and outline during focus.
-[`independent_attempt.py`](../../apps/api/src/lecturepilot/learner/independent_attempt.py)
+`independent_attempt.py`
 also rejects chat requests during independent and delayed checks. Help requests
 persist the support transition before revealing the hint.
 
@@ -103,14 +105,14 @@ difficulty, rubric coverage and source support; changing text alone is insuffici
 
 ### Scoring is constrained, but semantic accuracy remains an empirical question
 
-[`checkpoint_assessment_prompt.py`](../../apps/api/src/lecturepilot/learner/checkpoint_assessment_prompt.py)
+`checkpoint_assessment_prompt.py`
 isolates the issued answer, task, rubric and bounded teaching excerpt. It excludes
 chat history, learner memory and future tasks. Claimed criteria need verbatim
 answer anchors, checked by
-[`checkpoint_evidence_audit.py`](../../apps/api/src/lecturepilot/learner/checkpoint_evidence_audit.py).
+`checkpoint_evidence_audit.py`.
 These checks verify the quotation exists, not that it proves the criterion.
 
-[`calibrate_gate_assessments.py`](../../scripts/calibrate_gate_assessments.py)
+`calibrate_gate_assessments.py`
 already accepts two human ratings plus adjudicated labels. We found tooling and
 the documented ten-case synthetic benchmark, not evidence of completed genuine
 learner calibration in the inspected artifacts. Its earlier 10/10 result must
@@ -119,17 +121,17 @@ false rejections and criterion errors, and rate feedback usefulness separately.
 
 ### Later reviews and analytics support evaluation, not a causal conclusion
 
-[`coaching_review_schedule.py`](../../apps/api/src/lecturepilot/learner/coaching_review_schedule.py)
+`coaching_review_schedule.py`
 uses fresh tasks for later reviews and expands intervals after success.
-[`coaching_goal_evidence.py`](../../apps/api/src/lecturepilot/learner/coaching_goal_evidence.py)
+`coaching_goal_evidence.py`
 clears current independent/delayed evidence after an independent failure while
 retaining history. The selected studies do not validate our interval rule.
 
-[`analytics_outcomes.py`](../../apps/api/src/lecturepilot/analytics/analytics_outcomes.py)
+`analytics_outcomes.py`
 keeps supported, independent and delayed categories separate. These rates
 describe observed attempts. They cannot estimate an effect without a comparison
 and follow-up denominator. The
-[evaluation contract](../evaluation-contract.md) already specifies delayed
+evaluation contract already specifies delayed
 independent changed-task performance and missing follow-up, while explicitly
 excluding an implemented randomized study or research export.
 

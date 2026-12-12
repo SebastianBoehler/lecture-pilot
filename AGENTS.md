@@ -1,5 +1,8 @@
 # AGENTS.md
 
+> Standalone transition. The institutional setup, workflows, routes and storage below are obsolete.
+> Follow the [local setup](README.md) and [API contract](apps/api/README.md). The engineering standards still apply.
+
 This file is for coding agents working on LecturePilot. Keep it current when
 setup, tests, workspace layout, or module ownership changes.
 
@@ -592,7 +595,7 @@ python scripts/benchmark_gate_models.py --model gemini/gemini-3.1-flash-lite
 
 Practice-exam scope and solution-quality comparisons use
 `scripts/benchmark_practice_exams.py`; see
-[`docs/practice-exam-benchmark.md`](docs/practice-exam-benchmark.md).
+`docs/practice-exam-benchmark.md`.
 Keep human-labelled fixtures and source-bearing reports private below
 `.lecturepilot/benchmarks/`. Generated-exam acceptance is a diagnostic, not
 independent correctness or learner-efficacy evidence.

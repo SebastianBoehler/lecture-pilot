@@ -30,7 +30,7 @@ basenames containing decimal-like suffixes such as `plot_0.35_data`. Tectonic
 then compiled 25/27 documents, including the two Lecture 08 variants that had
 previously been bundled without their real `.pdf` extensions. The remaining
 two failures were already present in the TeX Live baseline and are invalid or
-missing-dependency professor sources rather than engine regressions.
+missing-dependency course sources rather than engine regressions.
 
 All 23 successful outputs have the same page count. Extracted-text similarity
 is at least 99.29% per document, with a 99.91% median. Manual inspection of
@@ -62,7 +62,7 @@ course data:
 The image also seeds 10pt, default 11pt, and 12pt Beamer resources, common
 Computer Modern font paths found by the corpus, article/report/book classes,
 BibTeX, German/English Unicode, tables, algorithms, listings, TikZ, PGFPlots,
-and the packages used by the current professor corpus. The build proves every
+and the packages used by the current course corpus. The build proves every
 seed compiles again with the network-independent `--only-cached` flag.
 
 ## Compatibility boundary

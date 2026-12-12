@@ -233,7 +233,7 @@ def _missing_package_case() -> Case:
         {
             "missing.tex": r"""
 \documentclass{article}
-\usepackage{professor-private-package}
+\usepackage{missing-private-package}
 \begin{document}Missing\end{document}
 """
         },
