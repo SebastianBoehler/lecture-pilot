@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Response
 from fastapi.concurrency import run_in_threadpool
 
+from lecturepilot.courses.course_routes import register_course_routes
 from lecturepilot.core.body_limits import RequestBodyLimitMiddleware
 from lecturepilot.core.local_guard import LocalGuard
 from lecturepilot.core.local_workspace import initialize_workspace, readiness, workspace_root
@@ -42,6 +43,7 @@ def create_app() -> FastAPI:
             response.status_code = 503
         return {"status": "ok" if all(checks.values()) else "error", "checks": checks}
 
+    register_course_routes(app)
     register_learner_profile_routes(app)
     return app
 

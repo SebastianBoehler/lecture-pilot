@@ -99,7 +99,7 @@ def promote_course_upload(staged: StagedCourseUpload, *, uploads_root: Path) -> 
                 staged.relative_path,
                 staged.quarantine_path,
             )
-        except WorkspaceFSError as exc:
+        except (WorkspaceFSError, NotADirectoryError, FileExistsError) as exc:
             raise WorkspacePolicyError("Course material path is not safe.") from exc
         return StoredUpload(
             path=target.relative_to(uploads_root).as_posix(),
@@ -120,7 +120,7 @@ def _promote_upload(root: Path, relative: PurePosixPath, source: Path) -> Path:
     if resolved.path.exists():
         raise WorkspacePolicyError("A course material file already exists at this path.")
     try:
-        # Quarantine and course uploads share the course filesystem. A rename keeps
+        # Quarantine and uploads share the workspace filesystem. A rename keeps
         # exactly one directory entry at every crash point, unlike link-then-unlink.
         os.rename(source, resolved.path)
         fsync_directory(resolved.path.parent)

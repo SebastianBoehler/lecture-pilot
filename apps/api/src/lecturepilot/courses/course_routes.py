@@ -1,0 +1,60 @@
+from fastapi import Depends, FastAPI, Request, UploadFile
+from fastapi.responses import JSONResponse
+
+from lecturepilot.core.local_owner import LocalContext, request_context
+from lecturepilot.core.workspace import WorkspacePolicyError
+from lecturepilot.core.workspace_fs import WorkspaceFSError
+from lecturepilot.courses.course_store import (
+    CourseInput,
+    CoursePatch,
+    CourseSummary,
+    create_course,
+    delete_course,
+    list_courses,
+    locked_course_state,
+    update_course,
+)
+from lecturepilot.courses.materials import (
+    Materials,
+    delete_material,
+    material_list,
+    upload_materials,
+)
+
+
+def register_course_routes(app: FastAPI) -> None:
+    layout = app.state.layout
+
+    @app.exception_handler(WorkspacePolicyError)
+    @app.exception_handler(WorkspaceFSError)
+    async def invalid_material(request: Request, exc: ValueError):
+        return JSONResponse({"detail": str(exc)}, status_code=400)
+
+    @app.get("/courses")
+    def courses() -> list[CourseSummary]:
+        return list_courses(layout)
+
+    @app.post("/courses")
+    def create(data: CourseInput) -> CourseSummary:
+        return create_course(layout, data)
+
+    @app.patch("/courses/{course_id}")
+    def edit(course_id: str, patch: CoursePatch) -> CourseSummary:
+        return update_course(layout, course_id, patch)
+
+    @app.delete("/courses/{course_id}", status_code=204)
+    def remove(course_id: str, context: LocalContext = Depends(request_context)) -> None:
+        delete_course(layout, course_id, context.user_id)
+
+    @app.get("/courses/{course_id}/materials")
+    def materials(course_id: str) -> Materials:
+        with locked_course_state(layout, course_id):
+            return material_list(layout, course_id)
+
+    @app.post("/courses/{course_id}/materials")
+    def upload(course_id: str, files: list[UploadFile]) -> Materials:
+        return upload_materials(layout, course_id, files)
+
+    @app.delete("/courses/{course_id}/materials/{path:path}", status_code=204)
+    def discard(course_id: str, path: str) -> None:
+        delete_material(layout, course_id, path)
