@@ -1,0 +1,207 @@
+"""Versioned learner events: a discriminated union persisted one JSON object per line."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Annotated, Literal, Union
+
+from pydantic import AwareDatetime, Field, TypeAdapter, model_validator
+
+from lecturepilot.study.records import NonEmpty, StrictRecord
+
+EVENT_SCHEMA_VERSION = 1
+
+IssueMode = Literal["placement", "new", "review", "probe", "mixed", "mock", "sealed_mock"]
+HelpLevel = Literal["prompt", "cue", "sibling_worked_example", "worked_step", "tutor", "solution"]
+
+
+class CriterionVerdict(StrictRecord):
+    id: NonEmpty
+    met: bool
+    quote: str | None = None
+
+
+class _EventBase(StrictRecord):
+    schema_version: Literal[1] = EVENT_SCHEMA_VERSION
+    event_id: NonEmpty
+    ts: AwareDatetime
+    course_id: NonEmpty
+    item_id: str | None = None
+    item_revision: Annotated[int, Field(ge=1)] | None = None
+    session_id: NonEmpty
+
+    def _require_item(self) -> None:
+        if self.item_id is None or self.item_revision is None:
+            raise ValueError(f"{type(self).__name__} requires item_id and item_revision")
+
+
+class ItemIssued(_EventBase):
+    """An item was shown to the learner; opens attempt `attempt_id`."""
+
+    type: Literal["item_issued"] = "item_issued"
+    attempt_id: NonEmpty
+    mode: IssueMode
+
+    @model_validator(mode="after")
+    def _item(self) -> ItemIssued:
+        self._require_item()
+        return self
+
+
+class HelpOpened(_EventBase):
+    """Help was opened. `source_item_id` names an item whose solution the help exposed."""
+
+    type: Literal["help_opened"] = "help_opened"
+    level: HelpLevel
+    before_commit: bool
+    attempt_id: str | None = None
+    source_item_id: str | None = None
+
+    @model_validator(mode="after")
+    def _attempt(self) -> HelpOpened:
+        if self.before_commit and not self.attempt_id:
+            raise ValueError("help opened before commit must name the open attempt")
+        return self
+
+
+class AnswerCommitted(_EventBase):
+    type: Literal["answer_committed"] = "answer_committed"
+    attempt_id: NonEmpty
+    answer_ref: NonEmpty
+    could_not_start: bool
+    elapsed_s: Annotated[int, Field(ge=0)]
+
+    @model_validator(mode="after")
+    def _item(self) -> AnswerCommitted:
+        self._require_item()
+        return self
+
+
+class ConfidenceRated(_EventBase):
+    type: Literal["confidence_rated"] = "confidence_rated"
+    attempt_id: NonEmpty
+    confidence: Annotated[int, Field(ge=1, le=4)]
+
+
+class ReferenceRevealed(_EventBase):
+    type: Literal["reference_revealed"] = "reference_revealed"
+    attempt_id: NonEmpty
+
+
+class SelfMarked(_EventBase):
+    type: Literal["self_marked"] = "self_marked"
+    attempt_id: NonEmpty
+    criteria_met: list[NonEmpty]
+
+
+class Graded(_EventBase):
+    type: Literal["graded"] = "graded"
+    attempt_id: NonEmpty
+    grader: Literal["deterministic", "model", "owner"]
+    model: str | None = None
+    criteria_verdicts: list[CriterionVerdict] = Field(min_length=1)
+    named_error: str | None = None
+    error_severity: Literal["minor", "major", "critical"] | None = None
+    correction_hint: str | None = None
+    score: Annotated[float, Field(ge=0)]
+    uncertain: bool
+
+    @model_validator(mode="after")
+    def _model_name(self) -> Graded:
+        if (self.grader == "model") != bool(self.model):
+            raise ValueError("model grades (and only model grades) name the model")
+        if len({v.id for v in self.criteria_verdicts}) != len(self.criteria_verdicts):
+            raise ValueError("duplicate criterion verdict")
+        return self
+
+
+class GradeDisputed(_EventBase):
+    type: Literal["grade_disputed"] = "grade_disputed"
+    attempt_id: NonEmpty
+    reason: str | None = None
+
+
+class GradeResolved(_EventBase):
+    """Explicit adjudication. `overturned` records the owner's verdict as `criteria_met`."""
+
+    type: Literal["grade_resolved"] = "grade_resolved"
+    attempt_id: NonEmpty
+    resolution: Literal["upheld", "overturned", "voided"]
+    criteria_met: list[NonEmpty] | None = None
+
+    @model_validator(mode="after")
+    def _verdict(self) -> GradeResolved:
+        if (self.resolution == "overturned") != (self.criteria_met is not None):
+            raise ValueError("criteria_met is required exactly for overturned resolutions")
+        return self
+
+
+class CorrectionSubmitted(_EventBase):
+    type: Literal["correction_submitted"] = "correction_submitted"
+    attempt_id: NonEmpty
+    success: bool | None = None
+
+
+class ItemFlagged(_EventBase):
+    type: Literal["item_flagged"] = "item_flagged"
+    reason: NonEmpty
+
+    @model_validator(mode="after")
+    def _item(self) -> ItemFlagged:
+        self._require_item()
+        return self
+
+
+class PlanOverridden(_EventBase):
+    type: Literal["plan_overridden"] = "plan_overridden"
+    action: Literal["skip_placement", "set_course_minutes", "skip_entry"]
+    minutes: Annotated[int, Field(ge=0)] | None = None
+    note: str | None = None
+
+
+class SessionStarted(_EventBase):
+    type: Literal["session_started"] = "session_started"
+
+
+class SessionEnded(_EventBase):
+    type: Literal["session_ended"] = "session_ended"
+
+
+StudyEvent = Annotated[
+    Union[
+        ItemIssued,
+        HelpOpened,
+        AnswerCommitted,
+        ConfidenceRated,
+        ReferenceRevealed,
+        SelfMarked,
+        Graded,
+        GradeDisputed,
+        GradeResolved,
+        CorrectionSubmitted,
+        ItemFlagged,
+        PlanOverridden,
+        SessionStarted,
+        SessionEnded,
+    ],
+    Field(discriminator="type"),
+]
+
+_ADAPTER: TypeAdapter[StudyEvent] = TypeAdapter(StudyEvent)
+
+
+def parse_event_json(line: str | bytes) -> StudyEvent:
+    """Strictly parse one serialised event (unknown type or schema version raises)."""
+    return _ADAPTER.validate_json(line)
+
+
+def dump_event_json(event: StudyEvent) -> str:
+    return event.model_dump_json()
+
+
+def payload_digest(event: StudyEvent) -> str:
+    """Digest of the event content without its envelope id and timestamp (retry-stable)."""
+    payload = event.model_dump(mode="json", exclude={"event_id", "ts"})
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()

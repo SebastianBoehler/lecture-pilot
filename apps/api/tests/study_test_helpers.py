@@ -1,0 +1,209 @@
+"""Builders for study-core tests: compact knowledge snapshots and event streams."""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta, timezone
+from typing import Any
+
+from lecturepilot.study.events import (
+    AnswerCommitted,
+    ConfidenceRated,
+    CriterionVerdict,
+    Graded,
+    HelpOpened,
+    ItemIssued,
+    StudyEvent,
+)
+from lecturepilot.study.knowledge import (
+    Concept,
+    Course,
+    Item,
+    ItemPrivate,
+    KnowledgeSnapshot,
+    RubricCriterion,
+)
+
+UTC = timezone.utc
+T0 = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
+COURSE = "c1"
+
+
+def concept(cid: str, weight: float = 1.0, **extra: Any) -> Concept:
+    return Concept(
+        id=cid,
+        title=cid.upper(),
+        summary=f"Summary of {cid}",
+        kind=extra.pop("kind", "procedure"),
+        exam_weight=weight,
+        weight_basis=extra.pop("weight_basis", "past_exam_points"),
+        **extra,
+    )
+
+
+def item(
+    iid: str,
+    concepts: list[str],
+    *,
+    family: str | None = None,
+    form: str = "free_response",
+    origin: str = "exercise_sheet",
+    revision: int = 1,
+    criteria: tuple[str, ...] = ("k1",),
+    est: int = 6,
+    status: str = "active",
+    **extra: Any,
+) -> Item:
+    private = ItemPrivate(
+        reference=f"SECRET-REF-{iid}",
+        criteria=[RubricCriterion(id=c, text=f"criterion {c}", points=1.0) for c in criteria],
+        criteria_source="reference",
+        worked_solution=f"SECRET-WORKED-{iid}",
+        **extra.pop("private", {}),
+    )
+    return Item(
+        id=iid,
+        revision=revision,
+        family_id=family or f"fam-{iid}",
+        concept_ids=concepts,
+        form=form,
+        origin=origin,
+        est_minutes=est,
+        stem=f"Stem of {iid}",
+        status=status,
+        private=private,
+        **extra,
+    )
+
+
+def knowledge(concepts: list[Concept], items: list[Item], **extra: Any) -> KnowledgeSnapshot:
+    return KnowledgeSnapshot(
+        course_id=COURSE, revision="k1", concepts=concepts, items=items, **extra
+    )
+
+
+def course(exam: date | None, cid: str = COURSE, **extra: Any) -> Course:
+    return Course(id=cid, title=cid, language="en", exam_date=exam, **extra)
+
+
+class Stream:
+    """Accumulates events with monotonically increasing ids."""
+
+    def __init__(self, course_id: str = COURSE) -> None:
+        self.course_id = course_id
+        self.events: list[StudyEvent] = []
+        self._n = 0
+
+    def _base(self, ts: datetime, item_id: str | None, revision: int | None) -> dict[str, Any]:
+        self._n += 1
+        return {
+            "event_id": f"e{self._n:04d}",
+            "ts": ts,
+            "course_id": self.course_id,
+            "item_id": item_id,
+            "item_revision": revision,
+            "session_id": "s1",
+        }
+
+    def attempt(
+        self,
+        attempt_id: str,
+        item_id: str,
+        ts: datetime,
+        *,
+        met: tuple[str, ...] | None = ("k1",),
+        unmet: tuple[str, ...] = (),
+        revision: int = 1,
+        mode: str = "new",
+        help_level: str | None = None,
+        help_source: str | None = None,
+        confidence: int | None = None,
+        grader: str = "model",
+        uncertain: bool = False,
+        could_not_start: bool = False,
+        named_error: str | None = None,
+    ) -> str:
+        """Issue, optionally help, commit, rate and grade one attempt."""
+        self.events.append(
+            ItemIssued(**self._base(ts, item_id, revision), attempt_id=attempt_id, mode=mode)
+        )
+        if help_level:
+            self.events.append(
+                HelpOpened(
+                    **self._base(ts + timedelta(minutes=1), item_id, revision),
+                    attempt_id=attempt_id,
+                    level=help_level,
+                    before_commit=True,
+                    source_item_id=help_source,
+                )
+            )
+        commit_ts = ts + timedelta(minutes=5)
+        self.events.append(
+            AnswerCommitted(
+                **self._base(commit_ts, item_id, revision),
+                attempt_id=attempt_id,
+                answer_ref=f"answers/{attempt_id}/answer.md",
+                could_not_start=could_not_start,
+                elapsed_s=300,
+            )
+        )
+        if confidence is not None:
+            self.events.append(
+                ConfidenceRated(
+                    **self._base(commit_ts + timedelta(seconds=10), item_id, revision),
+                    attempt_id=attempt_id,
+                    confidence=confidence,
+                )
+            )
+        if met is not None and not could_not_start:
+            self.grade(
+                attempt_id,
+                item_id,
+                commit_ts + timedelta(minutes=1),
+                met,
+                unmet,
+                revision=revision,
+                grader=grader,
+                uncertain=uncertain,
+                named_error=named_error,
+            )
+        return attempt_id
+
+    def grade(
+        self,
+        attempt_id: str,
+        item_id: str,
+        ts: datetime,
+        met: tuple[str, ...],
+        unmet: tuple[str, ...] = (),
+        *,
+        revision: int = 1,
+        grader: str = "model",
+        uncertain: bool = False,
+        named_error: str | None = None,
+    ) -> None:
+        verdicts = [CriterionVerdict(id=c, met=True) for c in met]
+        verdicts += [CriterionVerdict(id=c, met=False) for c in unmet]
+        self.events.append(
+            Graded(
+                **self._base(ts, item_id, revision),
+                attempt_id=attempt_id,
+                grader=grader,
+                model="test-model" if grader == "model" else None,
+                criteria_verdicts=verdicts,
+                named_error=named_error or ("sign error" if unmet else None),
+                error_severity="major" if unmet else None,
+                correction_hint="fix the sign" if unmet else None,
+                score=float(len(met)),
+                uncertain=uncertain,
+            )
+        )
+
+    def add(
+        self,
+        cls: type,
+        ts: datetime,
+        item_id: str | None = None,
+        revision: int | None = None,
+        **fields: Any,
+    ) -> None:
+        self.events.append(cls(**self._base(ts, item_id, revision), **fields))
