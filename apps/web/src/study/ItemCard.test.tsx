@@ -1,4 +1,4 @@
-import { it, expect } from "vitest";
+import { it, expect, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import { attempt, grade, reveal, open, root, item } from "./testStudy";
 const path = root + "/attempts/a";
@@ -166,4 +166,17 @@ it("commits with Ctrl+Enter and rates confidence with a number key", async () =>
   expect(await screen.findByText("Secret solution")).toBeVisible();
   expect(calls.filter((s) => s.endsWith("/answer"))).toHaveLength(1);
   expect(calls.filter((s) => s.endsWith("/confidence"))).toHaveLength(1);
+});
+
+it("focuses the first choice of a multiple-choice item and needs a choice to commit", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query }));
+  const { user } = open(path, () => attempt);
+  const first = await screen.findByRole("radio", { name: "Increasing" });
+  await waitFor(() => expect(first).toHaveFocus());
+  const working = screen.queryByRole("textbox");
+  if (working) await user.type(working, "some working");
+  expect(screen.getByRole("button", { name: "Commit answer" })).toBeDisabled();
+  await user.click(first);
+  expect(screen.getByRole("button", { name: "Commit answer" })).toBeEnabled();
+  vi.unstubAllGlobals();
 });

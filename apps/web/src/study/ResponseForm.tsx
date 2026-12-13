@@ -62,11 +62,19 @@ export function ResponseForm({
     // With a keyboard at hand, typing starts at once; touch screens keep their keyboard closed.
     const idle = !document.activeElement || document.activeElement === document.body;
     if (loading || !idle || !window.matchMedia?.("(hover: hover)").matches) return;
-    box.current
-      ?.querySelector<HTMLElement>("textarea, input[type=text], input:not([type])")
-      ?.focus();
+    const order = [
+      "input[type=radio]:checked",
+      "input[type=radio]",
+      "input:not([type])",
+      "textarea",
+    ];
+    for (const selector of order) {
+      const field = box.current?.querySelector<HTMLElement>(selector);
+      if (field) return field.focus(); // the answer itself first, optional working last
+    }
   }, [loading]);
-  const canCommit = hasAnswer(draft) && !ink;
+  const needsChoice = a.item.form === "mcq" && a.variant !== "without_choices";
+  const canCommit = hasAnswer(draft) && !ink && (!needsChoice || !!draft.choice);
   const send = () => commit(multipart(draft, a.attempt_id));
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
   return (
