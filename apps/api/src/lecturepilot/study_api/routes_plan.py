@@ -1,0 +1,116 @@
+"""Plan routes: settings, today's plan and owner overrides."""
+
+from __future__ import annotations
+
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from pydantic import BaseModel, ConfigDict, Field
+
+from lecturepilot.study.events import HelpOpened, PlanOverridden
+from lecturepilot.study_api.attempt_models import CriterionView
+from lecturepilot.study_api.context import study_store
+from lecturepilot.study_api.item_wire import ItemView, bank_item_view
+from lecturepilot.study_api.mock_store import require_no_exam_conditions
+from lecturepilot.study_api.plan_entries import course_plan
+from lecturepilot.study_api.settings import (
+    StudySettings,
+    read_settings,
+    valid_timezone,
+    write_settings,
+)
+from lecturepilot.study_api.store import StudyStore
+from lecturepilot.study_api.today import today_view
+from lecturepilot.study_api.today_models import TodayView
+
+router = APIRouter()
+Store = Annotated[StudyStore, Depends(study_store)]
+
+
+class OverrideBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["skip_placement", "set_course_minutes"]
+    value: int | None = Field(default=None, ge=0, le=1440)
+
+
+@router.get("/study/settings")
+def get_settings(store: Store) -> StudySettings:
+    return read_settings(store.layout)
+
+
+@router.put("/study/settings")
+def put_settings(body: StudySettings, store: Store) -> StudySettings:
+    return write_settings(store.layout, body)
+
+
+@router.get("/study/today", response_model_exclude_none=True)
+def today(
+    store: Store,
+    timezone: Annotated[str | None, Query(max_length=64)] = None,
+    locale: Annotated[str | None, Query(max_length=16)] = None,
+) -> TodayView:
+    if timezone:
+        try:
+            valid_timezone(timezone)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+    return today_view(store, timezone, locale)
+
+
+@router.post("/courses/{course_id}/study/overrides", status_code=204)
+def override(course_id: str, body: OverrideBody, store: Store) -> Response:
+    if body.kind == "set_course_minutes" and body.value is None:
+        raise HTTPException(422, "set_course_minutes needs a value in minutes.")
+    store.require_snapshot(course_id)
+    event = store.event(
+        PlanOverridden,
+        course_id,
+        action=body.kind,
+        minutes=body.value if body.kind == "set_course_minutes" else None,
+    )
+    store.append(course_id, event)
+    return Response(status_code=204)
+
+
+class WorkedExampleView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    item: ItemView
+    worked_solution_markdown: str | None
+    reference_markdown: str | None
+    criteria: list[CriterionView]
+
+
+@router.get("/courses/{course_id}/study/worked-examples/{item_id}")
+def worked_example(course_id: str, item_id: str, store: Store) -> WorkedExampleView:
+    """Today's planned worked example (or an item whose solution was already seen). Opening
+    it is logged as studied: the item is no longer fresh for practice."""
+    require_no_exam_conditions(store, course_id, "Worked examples")
+    with store.lock(course_id):
+        item = store.item(course_id, item_id)
+        if item.status == "sealed":
+            raise HTTPException(404, "Item not found.")
+        state = store.state(course_id)
+        plan = course_plan(store, course_id)
+        planned = plan is not None and any(
+            e.worked_example_item_id == item_id for e in [*plan.entries, *plan.pending]
+        )
+        seen = item_id in state.exposed_items or any(
+            a.item_id == item_id and a.revealed for a in state.attempts
+        )
+        if not (planned or seen):
+            raise HTTPException(409, "This worked example is not part of today's plan.")
+        if any(a.item_id == item_id for a in state.open_attempts()):
+            raise HTTPException(409, "Finish your open attempt on this problem first.")
+        store.append(
+            course_id,
+            store.event(HelpOpened, course_id, item, level="solution", before_commit=False),
+        )
+    private = item.private
+    return WorkedExampleView(
+        item=bank_item_view(item, store.materials(course_id)),
+        worked_solution_markdown=private.worked_solution,
+        reference_markdown=private.reference,
+        criteria=[CriterionView(id=c.id, text=c.text, points=c.points) for c in private.criteria],
+    )

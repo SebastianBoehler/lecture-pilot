@@ -44,9 +44,7 @@ def sealed_paper(ctx: CourseContext, minutes: int) -> tuple[PlanEntry | None, li
     ]
     outstanding = [i for i in items if i.id not in attempted and i.id not in flagged]
     notes = (
-        [f"Sealed item(s) {', '.join(flagged)} were flagged and are left out of the paper."]
-        if flagged
-        else []
+        [f"{len(flagged)} flagged problem(s) are left out of the sealed paper."] if flagged else []
     )
     if not outstanding:
         return None, notes

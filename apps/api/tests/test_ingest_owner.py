@@ -33,6 +33,19 @@ async def test_rename_and_merge_concepts_without_model_calls(ingested):
     assert len(model.requests) == calls
 
 
+async def test_not_examined_concepts_get_zero_weight(ingested):
+    service, course_id, model = ingested
+    calls = len(model.requests)
+    concept = (await service.knowledge_snapshot(course_id)).concepts[0]
+    await service.set_not_examined(course_id, concept.id, True)
+    changed = (await service.knowledge_snapshot(course_id)).concept(concept.id)
+    assert changed.exam_weight == 0 and "not_examined" in changed.owner_flags
+    await service.set_not_examined(course_id, concept.id, False)
+    restored = (await service.knowledge_snapshot(course_id)).concept(concept.id)
+    assert restored.exam_weight == concept.exam_weight and not restored.owner_flags
+    assert len(model.requests) == calls
+
+
 async def test_flagged_items_stay_out_of_practice(ingested):
     service, course_id, model = ingested
     item = (await service.knowledge_snapshot(course_id)).items[0]

@@ -87,9 +87,10 @@ def build_snapshot(
             anchors=c.anchors,
             prerequisites=c.prerequisites,
             confusable_with=c.confusable_with,
-            exam_weight=weights[c.id][0],
+            exam_weight=0.0 if overrides.concepts_not_examined.get(c.id) else weights[c.id][0],
             weight_basis=weights[c.id][1],
-            owner_flags=[] if c.anchors else ["no_valid_anchor"],
+            owner_flags=([] if c.anchors else ["no_valid_anchor"])
+            + (["not_examined"] if overrides.concepts_not_examined.get(c.id) else []),
         )
         for c in concepts
     ]

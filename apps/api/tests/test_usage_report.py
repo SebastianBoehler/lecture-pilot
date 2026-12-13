@@ -47,3 +47,13 @@ def test_course_context_is_scoped_to_request(client):
     assert client.get("/courses/stats/test-record").is_success
     client.app.state.model_usage.record(model="openai/test", total_tokens=None)
     assert client.get("/usage").json()["by_course"]["stats"]["calls"] == 1
+
+
+def test_usage_is_broken_down_by_stage(client):
+    usage = client.app.state.model_usage
+    usage.record(model="openai/gpt-4o", stage="study.grade", total_tokens=None)
+    usage.record(model="openai/gpt-4o", stage="study.grade", total_tokens=None)
+    usage.record(model="openai/gpt-4o", stage="study.lesson", total_tokens=None)
+    usage.record(model="openai/gpt-4o", total_tokens=None)
+    by_stage = client.get("/usage").json()["by_stage"]
+    assert {k: v["calls"] for k, v in by_stage.items()} == {"study.grade": 2, "study.lesson": 1}

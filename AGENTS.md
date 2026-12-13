@@ -59,6 +59,7 @@ core/      local owner context, local request guard, storage layout, durable fil
 courses/   courses (exam fields) and material upload/index
 study/     learner engine: records, event log, replay, evidence states, planner, shadow models
   ingest/  course ingestion workflow: extraction, roles, sealing, items, concept graph
+study_api/ study HTTP layer: attempts, grading, help, plan, mocks, worksheets, lessons, tutor
 sources/   extraction primitives (PDF, LaTeX, Office via services, OCR, normalisation)
 llm/       provider gateway, structured outputs, usage log, generation slots, images
 canvas/    Markdown canvas format, components, math/asset validators
@@ -67,7 +68,8 @@ learner/   learning profile and memory
 exams/     practice-exam LaTeX/PDF helpers
 ```
 
-The learner screens live under `apps/web/src/study/`. Use the shared TanStack Query
+The study wire contract is [docs/study-api.md](docs/study-api.md); keep it current with
+`study_api/` route and model changes. The learner screens live under `apps/web/src/study/`. Use the shared TanStack Query
 client and `useJob` for cancellable polling. See [study UI integration](docs/study-ui.md)
 for wire formats, attempt boundaries and fake-API tests.
 
@@ -84,10 +86,16 @@ courses/<course-id>/
   source/{uploads/, normalized/, source-index.json}
   knowledge/{materials.json, pages/<digest>/, concepts.json, items/<item-id>.json, revision.json,
              overrides.json, ingest/}
-  lessons/<concept-id>.md
+  lessons/<concept-id>.{md,json}
+  study-cache/hints/<item-id>@<revision>.json
 users/<user-key>/
   profile.json, memories/
-  courses/<course-id>/study/{events.jsonl, answers/<attempt-id>/}
+  study/worksheets/<worksheet-id>.json
+  courses/<course-id>/study/
+    events.jsonl
+    answers/<attempt-id>/, attempts/<attempt-id>.json
+    mocks/<mock-id>.json, mocks/<mock-id>/images/
+    pdf/<sheet-id>/, tutor/<history-id>.json
 ```
 
 Never commit `.lecturepilot/`, `local-course-materials/` or any private course material.

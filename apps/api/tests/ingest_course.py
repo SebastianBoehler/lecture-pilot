@@ -254,6 +254,7 @@ HANDLERS = {
     "gap-critic": critic,
     "gap-repair": repair,
 }
+HANDLERS |= {f"sealed-{step}": HANDLERS[step] for step in ("tasks", "solutions", "criteria", "tag")}
 
 
 def fake_model(**kwargs) -> FakeModel:

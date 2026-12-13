@@ -1,0 +1,96 @@
+"""Lesson pages on demand: generated in bounded background tasks, served from course files.
+
+`lessons/<concept>.json` holds the status (`generating | ready | failed`), and on success
+the generation time, sources, item ids and knowledge revision. A `generating` status
+without a live task (e.g. after a restart) starts the task again on the next read. A
+failure stays visible until `regenerate`. A ready lesson whose checks are no longer
+active, unflagged items is regenerated.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from dataclasses import dataclass, field
+
+from fastapi.concurrency import run_in_threadpool
+
+from lecturepilot.core.durable_files import atomic_write_text
+from lecturepilot.study_api.lessons import lesson_call, lesson_inputs
+from lecturepilot.study_api.model_seam import StudyModels
+from lecturepilot.study_api.store import StudyStore, now, read_json, write_json
+
+log = logging.getLogger(__name__)
+LESSON_CONCURRENCY = 2
+
+
+def read_status(store: StudyStore, course_id: str, concept_id: str) -> dict | None:
+    meta = read_json(store.paths(course_id).lesson_meta(concept_id))
+    return meta if isinstance(meta, dict) else None
+
+
+def is_current(store: StudyStore, course_id: str, meta: dict) -> bool:
+    """Every embedded check is still an active, unflagged item."""
+    state = store.state(course_id)
+    usable = {
+        i.id
+        for i in store.require_snapshot(course_id).items
+        if i.status == "active" and not state.is_flagged(i.id, i.revision)
+    }
+    return all(item_id in usable for item_id in meta.get("item_ids", []))
+
+
+def mark_generating(store: StudyStore, course_id: str, concept_id: str) -> None:
+    lesson_inputs(store, course_id, concept_id)  # 404/409 before anything is scheduled
+    write_json(store.paths(course_id).lesson_meta(concept_id), {"status": "generating"})
+
+
+@dataclass
+class LessonJobs:
+    tasks: dict[tuple[str, str], asyncio.Task] = field(default_factory=dict)
+    _slots: asyncio.Semaphore | None = None
+
+    def running(self, course_id: str, concept_id: str) -> bool:
+        task = self.tasks.get((course_id, concept_id))
+        return task is not None and not task.done()
+
+    def start(
+        self, models: StudyModels, store: StudyStore, course_id: str, concept_id: str
+    ) -> None:
+        if self.running(course_id, concept_id):
+            return
+        task = asyncio.create_task(self._generate(models, store, course_id, concept_id))
+        self.tasks[(course_id, concept_id)] = task
+
+    async def wait(self) -> None:
+        pending = [t for t in self.tasks.values() if not t.done()]
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+
+    async def _generate(
+        self, models: StudyModels, store: StudyStore, course_id: str, concept_id: str
+    ) -> None:
+        if self._slots is None:
+            self._slots = asyncio.Semaphore(LESSON_CONCURRENCY)
+        meta_path = store.paths(course_id).lesson_meta(concept_id)
+        async with self._slots:
+            try:
+                inputs = await run_in_threadpool(lesson_inputs, store, course_id, concept_id)
+                reply = await models.structured.complete(lesson_call(inputs))
+            except Exception as error:  # surfaced to the reader as a failed generation
+                log.warning("lesson %s/%s failed: %s", course_id, concept_id, error)
+                failed = {"status": "failed", "error": str(error)[:300] or "Generation failed."}
+                await run_in_threadpool(write_json, meta_path, failed)
+                return
+        output = reply.output
+        meta = {
+            "status": "ready",
+            "generated_at": now().isoformat(),
+            "sources": output["sources"],
+            "item_ids": output["item_ids"],
+            "knowledge_revision": inputs.revision,
+            "model": reply.model,
+        }
+        lesson_path = store.paths(course_id).lesson(concept_id)
+        await run_in_threadpool(atomic_write_text, lesson_path, output["markdown"])
+        await run_in_threadpool(write_json, meta_path, meta)

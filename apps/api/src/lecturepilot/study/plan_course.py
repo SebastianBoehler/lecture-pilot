@@ -51,8 +51,8 @@ def _fund_resumes(
         else:
             pending.append(entry)
             messages.append(
-                f"Open attempt on {entry.item_ids[0]} needs {entry.est_minutes} min beyond "
-                "today's budget: finish it when you have time"
+                f"An open attempt needs {entry.est_minutes} min beyond today's budget: "
+                "finish it when you have time."
             )
     return entries, pending
 

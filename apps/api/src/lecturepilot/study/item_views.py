@@ -1,7 +1,7 @@
 """The learner-facing payload of an issued attempt, built for its mode and variant.
 
 This is the one place that decides whether an item may be shown: sealed items only inside a
-sealed mock, active items everywhere else. Review, mixed and mock attempts never carry concept
+sealed mock, active items everywhere else. Review, mixed, worksheet and mock attempts never carry concept
 or family ids or source anchors (they can name the method), and an MCQ issued without its
 choices carries none. Resumed attempts must rebuild the view from the recorded mode and
 variant (`AttemptRecord.mode`, `AttemptRecord.variant`), never from a UI flag.
@@ -20,7 +20,7 @@ from lecturepilot.study.items import (
 )
 from lecturepilot.study.records import StrictRecord
 
-METHOD_HIDDEN_MODES = frozenset({"review", "mixed", "mock", "sealed_mock"})
+METHOD_HIDDEN_MODES = frozenset({"review", "mixed", "worksheet", "mock", "sealed_mock"})
 
 
 class IssuedItemView(StrictRecord):

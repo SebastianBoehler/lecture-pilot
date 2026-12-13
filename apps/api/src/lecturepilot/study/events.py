@@ -20,7 +20,11 @@ from lecturepilot.study.records import NonEmpty, StrictRecord
 
 EVENT_SCHEMA_VERSION = 1
 
-IssueMode = Literal["placement", "new", "review", "probe", "mixed", "mock", "sealed_mock"]
+# `lesson`: practice beside visible teaching (supported at most, never independent credit);
+# `worksheet`: today's set printed and answered on paper.
+IssueMode = Literal[
+    "placement", "new", "review", "probe", "mixed", "lesson", "worksheet", "mock", "sealed_mock"
+]
 HelpLevel = Literal["prompt", "cue", "sibling_worked_example", "worked_step", "tutor", "solution"]
 IssueVariant = Literal["standard", "without_choices"]
 
@@ -124,7 +128,7 @@ class Graded(_EventBase):
     model: str | None = None
     criteria_verdicts: list[CriterionVerdict] = Field(min_length=1)
     named_error: str | None = None
-    error_severity: Literal["minor", "major", "critical"] | None = None
+    error_severity: Literal["minor", "major", "conceptual"] | None = None
     correction_hint: str | None = None
     score: Annotated[float, Field(ge=0)]
     uncertain: bool
