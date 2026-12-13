@@ -187,7 +187,8 @@ outcome, error, dispute_allowed`. Only `dispute_allowed: true` offers **Dispute 
   with `criteria_met`. A correction posts `{markdown,choice?}` for `{success,feedback_markdown}`.
   A wrong choice requires both the right option and an explanation.
 - `GET /courses/{cid}/lessons/{concept_id}` returns `{status:"generating"}` or
-  `{concept_id,markdown,generated_at,sources}`. POST `regenerate` replaces the lesson.
+  `{concept_id,markdown,generated_at,sources}`. POST `regenerate` replaces the lesson;
+  **Explain differently** sends `{request, remember}` (remember is on by default).
   On 502 `lesson_failed` during the initial read or polling, show `error`. **Try again**
   posts to `regenerate` before polling the lesson again.
   Version 1 component fences use stable block IDs. Checks (`mcq_check`, `numeric_answer`,

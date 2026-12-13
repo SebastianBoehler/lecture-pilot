@@ -54,7 +54,8 @@ def test_call_exchanges_sdp_and_configures_the_session_server_side(study):
     assert session["audio"]["input"]["turn_detection"] is None  # push-to-talk
     assert session["audio"]["input"]["transcription"]["model"] == "gpt-live-transcribe"
     names = [t["name"] for t in session["tools"]]
-    assert names == ["search_pages", "read_page", "focus", "highlight", "open_page"] + [
+    assert names == ["search_pages", "read_page", "remember_learner", "focus", "highlight"] + [
+        "open_page",
         "show_plot",
         "open_lesson",
     ]

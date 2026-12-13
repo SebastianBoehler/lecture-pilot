@@ -226,3 +226,16 @@
     flex: 1 1 auto;
   }
 }
+.lesson-rewrite {
+  flex-basis: 100%;
+  display: grid;
+  gap: 8px;
+}
+.lesson-rewrite label:first-child {
+  font-weight: 650;
+}
+.lesson-rewrite .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

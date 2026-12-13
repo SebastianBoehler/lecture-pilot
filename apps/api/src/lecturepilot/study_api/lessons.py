@@ -25,6 +25,7 @@ from lecturepilot.llm.provider_json_schema import provider_json_schema
 from lecturepilot.study.items import Item
 from lecturepilot.study.knowledge import Concept
 from lecturepilot.study_api.help_content import leaks, private_lines
+from lecturepilot.study_api.learner_brief import learner_brief
 from lecturepilot.study_api.lesson_models import ITEM_FORMS, ComponentOut, LessonOut
 from lecturepilot.study_api.lesson_models import component_payload, fence
 from lecturepilot.study_api.model_seam import StudyCall
@@ -38,10 +39,19 @@ PAGE_CHARS = 3_500
 CHECK_FORMS = set().union(*ITEM_FORMS.values())
 _LINK = re.compile(r"\]\(\s*(?!#)[a-z][a-z0-9+.-]*:", re.IGNORECASE)
 
-INSTRUCTIONS = """You write one short interactive lesson page for a university course topic.
-- Teach only from the supplied course excerpts; explain definitions, intuition, one worked
-  illustration and common mistakes. Write in the course language, Markdown with $...$ math.
-- 2 to 5 sections, each under about 250 words. No HTML, no ':::' fences, no external links.
+INSTRUCTIONS = """You write one interactive lesson page that teaches a university course topic to
+one learner, so that afterwards they can solve exam problems on it without help.
+- Teach only from the supplied course excerpts. Write in the course language, Markdown with
+  $...$ math. No HTML, no ':::' fences, no external links.
+- Pitch it to the learner described in the prompt. Where they lack a prerequisite (in their own
+  words, or it is not practised yet or needs work), first refresh it briefly and concretely: what
+  it means, how to compute it, one tiny example. Skip what they have shown they know.
+- Build up step by step: a concrete case and the intuition first, then the definition or rule
+  with every symbol explained at first use, then at least one fully worked example with concrete
+  numbers. In a worked example every step is its own line with its reason; skip no algebra.
+  Give a second worked example when the topic has distinct cases (e.g. discrete and continuous).
+  Close with the typical mistakes and how to tell which method applies.
+- 3 to 6 sections, each up to about 400 words.
 - Add 2 to 5 components after the section they practise (after_section is the 0-based
   index: 0 = after the first section). Retrieval practice should follow the teaching it checks:
   mcq_check / numeric_answer / ordering / formula_answer: set item_id to a listed check of
@@ -56,7 +66,8 @@ INSTRUCTIONS = """You write one short interactive lesson page for a university c
   step_trace: steps of a procedure from the excerpts.
 - Only the checks listed in the context exist; each line names the component types it fits.
 - Use each check at most once; leave fields that a component does not use null or empty.
-- Never state the answer of any listed check anywhere in the lesson.
+- Never state the answer of any listed check anywhere in the lesson; worked examples use
+  other numbers than the listed checks.
 - sources: every excerpt (material_digest, page) the lesson actually relies on."""
 
 
@@ -76,6 +87,8 @@ class LessonInputs:
     candidates: dict[str, Item]
     guarded: list[Item]  # every item of the concept whose solution must not appear
     revision: str
+    learner: str = ""  # learner_brief(): after the cache boundary
+    request: str = ""  # the learner's wish for this version ("explain integrals first")
 
 
 def concept_excerpts(
@@ -107,7 +120,9 @@ def concept_excerpts(
     return out
 
 
-def lesson_inputs(store: StudyStore, course_id: str, concept_id: str) -> LessonInputs:
+def lesson_inputs(
+    store: StudyStore, course_id: str, concept_id: str, request: str = ""
+) -> LessonInputs:
     snapshot = store.require_snapshot(course_id)
     concept = snapshot.concept(concept_id)
     if concept is None:
@@ -140,6 +155,8 @@ def lesson_inputs(store: StudyStore, course_id: str, concept_id: str) -> LessonI
         candidates={i.id: i for i in usable},
         guarded=guarded,
         revision=snapshot.revision,
+        learner=learner_brief(store, course_id, concept),
+        request=request,
     )
 
 
@@ -246,6 +263,14 @@ def assemble(parsed: LessonOut, inputs: LessonInputs) -> dict:
     }
 
 
+def _prompt(inputs: LessonInputs) -> str:
+    """Learner-specific, so after the shared course context (the cache boundary)."""
+    parts = [inputs.learner]
+    if inputs.request:
+        parts.append(f"What the learner asked for in this version: {inputs.request}")
+    return "\n\n".join([*filter(None, parts), "Write the lesson."])
+
+
 def lesson_call(inputs: LessonInputs) -> StudyCall:
     def check(output: dict) -> dict:
         return assemble(LessonOut.model_validate(output), inputs)
@@ -254,8 +279,8 @@ def lesson_call(inputs: LessonInputs) -> StudyCall:
         stage="study.lesson",
         instructions=INSTRUCTIONS,
         context=_context(inputs),
-        prompt="Write the lesson.",
+        prompt=_prompt(inputs),
         schema=provider_json_schema(LessonOut),
         validate=check,
-        max_tokens=8_000,
+        max_tokens=16_000,
     )

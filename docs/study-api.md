@@ -169,6 +169,11 @@ sources:[Anchor], item_ids[]}` or 202 `{status: "generating"}`. GET starts gener
   regenerates; a generation overtaken by such a change is not saved.
   409 `{mock_id}` while a mock gates; 409 when no open course page covers the concept.
 - `POST /courses/{cid}/lessons/{concept_id}/regenerate` → 202; the next GET answers 202.
+  Optional body `{request?, remember?}`: what was hard to follow (≤ 240 chars), written into
+  this version's prompt (a retry after a failure keeps it); `remember` also saves it as a
+  course note. Every lesson prompt carries a learner brief after the cached course excerpts:
+  profile background and interests, notes, the evidence state of the topic and of what it
+  builds on, verified named errors the learner has seen, and could-not-start counts.
 - `GET /courses/{cid}/posters/{concept_id}` → 200 `{concept_id, generated_at, caption,
 visual}` or 202 `{status: "generating"}`: one utility-tier call over the concept and its open
   teaching pages (slides, script, notes, formula sheets; never exercises, sealed, solution or

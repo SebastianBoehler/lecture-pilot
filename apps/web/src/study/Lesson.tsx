@@ -13,6 +13,7 @@ import ItemCard from "./ItemCard";
 import { Conversation } from "./Session";
 import { registerTarget, focusTarget } from "./canvasTargets";
 import { Sources } from "./Tutor";
+import { LessonRewrite } from "./LessonRewrite";
 import type { Go } from "../shell/appRoute";
 import type { Lesson as Content } from "./types";
 import type { Attempt } from "./attemptTypes";
@@ -119,17 +120,8 @@ export default function Lesson({ cid, conceptId, go, activity, practice }: Props
           <button onClick={() => go({ view: "course", courseId: cid, tab: "lessons" })}>
             {c("All lessons", "Alle Lektionen")}
           </button>
-          <button
-            disabled={regenerate.isPending}
-            onClick={() => {
-              if (window.confirm(c("Replace this lesson?", "Diese Lektion ersetzen?")))
-                regenerate.mutate();
-            }}
-          >
-            {c("Regenerate lesson", "Lektion neu erstellen")}
-          </button>
+          <LessonRewrite path={path} done={() => query.refetch()} />
         </div>
-        <Problem error={regenerate.error} />
       </article>
       <aside className="study study-margin lesson-nav">
         {sections.length > 1 && (

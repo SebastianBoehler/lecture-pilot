@@ -3,7 +3,8 @@
 `lessons/<concept>.json` holds the status (`generating | ready | failed`), and on success
 the generation time, sources, item ids and knowledge revision. A `generating` status
 without a live task (e.g. after a restart) starts the task again on the next read. A
-failure stays visible until `regenerate`. A ready lesson is served only while it is current:
+failure stays visible until `regenerate`. A `request` (the learner's wish for a rewrite)
+travels in the status file from `regenerate` to the generation and stays with the result. A ready lesson is served only while it is current:
 the knowledge revision it was written from, every source page it cites still open (not
 sealed, not private), and every embedded check the same active, unflagged item revision.
 Otherwise the read regenerates it (202). A generation whose inputs changed while the model
@@ -56,9 +57,11 @@ def is_current(store: StudyStore, course_id: str, meta: dict) -> bool:
     )
 
 
-def mark_generating(store: StudyStore, course_id: str, concept_id: str) -> None:
+def mark_generating(store: StudyStore, course_id: str, concept_id: str, request: str = "") -> None:
+    """`request`: the learner's wish for the new version, kept until it is written."""
     lesson_inputs(store, course_id, concept_id)  # 404/409 before anything is scheduled
-    write_json(store.paths(course_id).lesson_meta(concept_id), {"status": "generating"})
+    meta = {"status": "generating", **({"request": request} if request else {})}
+    write_json(store.paths(course_id).lesson_meta(concept_id), meta)
 
 
 @dataclass
@@ -92,11 +95,17 @@ class LessonJobs:
         meta_path = paths.lesson_meta(concept_id)
         async with self._slots:
             try:
-                inputs = await run_in_threadpool(lesson_inputs, store, course_id, concept_id)
+                marked = await run_in_threadpool(read_status, store, course_id, concept_id)
+                request = str((marked or {}).get("request") or "")
+                inputs = await run_in_threadpool(
+                    lesson_inputs, store, course_id, concept_id, request
+                )
                 reply = await models.structured.complete(lesson_call(inputs))
             except Exception as error:  # surfaced to the reader as a failed generation
                 log.warning("lesson %s/%s failed: %s", course_id, concept_id, error)
                 failed = {"status": "failed", "error": str(error)[:300] or "Generation failed."}
+                if request:
+                    failed["request"] = request  # a retry still honours it
                 await run_in_threadpool(write_json, meta_path, failed)
                 return
         output = reply.output
@@ -113,6 +122,7 @@ class LessonJobs:
             "knowledge_revision": inputs.revision,
             "format": LESSON_FORMAT,
             "model": reply.model,
+            **({"request": request} if request else {}),
         }
         if not await run_in_threadpool(is_current, store, course_id, meta):
             log.info("lesson %s/%s: inputs changed during generation", course_id, concept_id)

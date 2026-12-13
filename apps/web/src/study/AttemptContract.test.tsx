@@ -57,6 +57,28 @@ it.each([false, true])(
   },
 );
 
+it("rewrites a lesson for what the learner found hard, remembering it by default", async () => {
+  const sent: unknown[] = [];
+  let rewritten = false;
+  const { click, user } = open(lesson, (url, method, body) => {
+    if (method === "POST") {
+      sent.push(body);
+      rewritten = true;
+      return generating();
+    }
+    const text = rewritten ? "## Integrals first" : "## Original";
+    return { markdown: text, sources: [], generated_at: rewritten ? "later" : "today" };
+  });
+  await click("Explain differently");
+  await user.type(
+    screen.getByRole("textbox", { name: "What was hard to follow?" }),
+    "No integrals yet",
+  );
+  await click("Rewrite lesson");
+  expect(await screen.findByText("Integrals first")).toBeVisible();
+  expect(sent).toEqual([{ request: "No integrals yet", remember: true }]);
+});
+
 it.each([
   [lesson, /Try this item/],
   [root, /Start practice/],

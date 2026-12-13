@@ -1,4 +1,5 @@
-"""Lesson routes: `GET` serves or starts generation (202 while generating), `regenerate`.
+"""Lesson routes: `GET` serves or starts generation (202 while generating), `regenerate`
+(optional body `{request, remember}`: what to explain differently, and whether to keep it).
 
 Both are refused under exam conditions (409 `mock_id`). A failed generation answers 502
 with the reason until `regenerate` is called.
@@ -12,9 +13,11 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
 
 from lecturepilot.study_api.context import StudyServices, services, study_store
 from lecturepilot.study_api.item_wire import AnchorView
+from lecturepilot.study_api.learner_brief import NOTE_MAX, remember
 from lecturepilot.study_api.lesson_jobs import is_current, mark_generating, read_status
 from lecturepilot.study_api.lesson_models import LessonView
 from lecturepilot.study_api.mock_store import require_no_exam_conditions
@@ -73,14 +76,38 @@ async def lesson(course_id: str, concept_id: str, store: Store, study: Services)
     return JSONResponse(GENERATING, status_code=202)
 
 
-def _restart(store: StudyStore, course_id: str, concept_id: str) -> None:
+class RegenerateBody(BaseModel):
+    """What was hard to follow; `remember` also keeps it as a course note for later lessons."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    request: str = Field(default="", max_length=NOTE_MAX)
+    remember: bool = False
+
+
+def _restart(store: StudyStore, course_id: str, concept_id: str, body: RegenerateBody) -> None:
     require_no_exam_conditions(store, course_id, "Lessons")
-    mark_generating(store, course_id, concept_id)
+    request = " ".join(body.request.split())
+    previous = read_status(store, course_id, concept_id) or {}
+    if not request and previous.get("status") == "failed":
+        request = str(previous.get("request") or "")  # a retry keeps the learner's wish
+    mark_generating(store, course_id, concept_id, request)
+    if request and body.remember:
+        try:
+            remember(store, course_id, request, f"lesson:{concept_id}")
+        except ValueError:
+            pass  # too short to be a note; the rewrite still uses it
 
 
 @router.post("/regenerate", status_code=202)
-async def regenerate(course_id: str, concept_id: str, store: Store, study: Services) -> dict:
+async def regenerate(
+    course_id: str,
+    concept_id: str,
+    store: Store,
+    study: Services,
+    body: RegenerateBody | None = None,
+) -> dict:
     if not study.lessons.running(course_id, concept_id):
-        await run_in_threadpool(_restart, store, course_id, concept_id)
+        await run_in_threadpool(_restart, store, course_id, concept_id, body or RegenerateBody())
         study.lessons.start(study.models, store, course_id, concept_id)
     return GENERATING

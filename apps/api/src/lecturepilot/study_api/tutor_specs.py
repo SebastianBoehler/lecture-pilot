@@ -82,6 +82,14 @@ SPECS = {
         {"concept_id": _TEXT},
         ["concept_id"],
     ),
+    "remember_learner": _spec(
+        "remember_learner",
+        "Save one sentence the learner told you about themselves for later lessons and tutoring: "
+        "a gap in prior knowledge, their background, or how they want things explained. Their "
+        "language, their meaning; never course content, answers or grades.",
+        {"note": _TEXT},
+        ["note"],
+    ),
 }
-PAGE_TOOLS = ("search_pages", "read_page")
+PAGE_TOOLS = ("search_pages", "read_page", "remember_learner")
 CANVAS_TOOLS = ("focus", "highlight", "open_page", "show_plot", "open_lesson")

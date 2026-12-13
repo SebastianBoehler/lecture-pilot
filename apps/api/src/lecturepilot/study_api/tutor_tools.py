@@ -1,6 +1,7 @@
 """One tool registry for the text and the voice tutor (sync; runs in worker threads).
 
-Page tools (`search_pages`, `read_page`) read only open course pages. Canvas tools (`focus`,
+Page tools (`search_pages`, `read_page`) read only open course pages; `remember_learner` saves
+one sentence about the learner as a course note (lessons and the tutor read it). Canvas tools (`focus`,
 `highlight`, `open_page`, `show_plot`, `open_lesson`) are validated here and become typed
 canvas commands; nothing the model writes reaches the web unvalidated. Outputs go only to
 the model, never to the browser. Every call is logged by name and outcome, without text.
@@ -17,6 +18,7 @@ from typing import Any
 from fastapi import HTTPException
 
 from lecturepilot.study_api.canvas_lesson import QUOTE_MAX, QUOTE_MIN, count_quote, read_lesson
+from lecturepilot.study_api.learner_brief import remember
 from lecturepilot.study_api.page_access import open_materials, page_view, read_visible
 from lecturepilot.study_api.page_access import search_pages
 from lecturepilot.study_api.plot_expression import PlotExpressionError, parameters_used
@@ -91,6 +93,10 @@ class TutorToolbox:
                 }
             )
         return text[:PAGE_CHARS]
+
+    def _remember_learner(self, note: str) -> dict:
+        remember(self.store, self.course_id, note, "tutor")
+        return {"saved": True, "note": "Later lessons and tutoring will take this into account."}
 
     def _lesson(self):
         if self.lesson_concept is None:

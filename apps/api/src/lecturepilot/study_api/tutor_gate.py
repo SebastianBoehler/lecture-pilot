@@ -31,6 +31,7 @@ from lecturepilot.study_api.attempts import require_confidence
 from lecturepilot.study_api.errors import Conflict
 from lecturepilot.study_api.mock_store import require_no_exam_conditions
 from lecturepilot.study_api.set_guard import require_released
+from lecturepilot.study_api.learner_brief import learner_notes
 from lecturepilot.study_api.store import StudyStore, new_id, now, read_json, write_json
 
 MAX_TURNS = 20
@@ -179,6 +180,9 @@ def open_scope(
             parts.append(f"Topic: {concept.title}\n{concept.summary}")
         course = store.course(course_id)
         header = f"Course: {course.title} (language: {course.language})"
+        notes = learner_notes(store, course_id)
+        if notes:  # learner-specific: after the cache boundary, with the answer and grade
+            private = "\n\n".join(p for p in (private, "About the learner:\n" + notes) if p)
         return TutorScope(history_id, history, "\n\n".join([header, *parts]), private)
 
 
