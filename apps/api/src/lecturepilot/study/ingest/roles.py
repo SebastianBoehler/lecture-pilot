@@ -13,7 +13,7 @@ from lecturepilot.study.ingest.page_store import read_page_image, read_page_text
 from lecturepilot.study.ingest.paths import KnowledgePaths
 from lecturepilot.study.ingest.records import PageManifest
 
-ROLE_PROMPT = "role-v1"
+ROLE_PROMPT = "role-v2"
 FIRST_PAGES = 2
 FIRST_PAGE_CHARS = 4_000
 _DATE = re.compile(r"^\d{4}(-\d{2}(-\d{2})?)?$")
@@ -41,6 +41,12 @@ Choose exactly one role:
 - past_exam_solution: solutions or the marking scheme of an old exam
 - formula_sheet: a formula collection or permitted exam aid
 - other: anything else
+Review questions, study or comprehension questions, recap quizzes and question lists from
+lectures or tutorials are exercise_sheet, even without points or solutions. Choose past_exam only
+when the file itself presents it as an exam (Klausur, Prüfung, exam, retake, mock exam) or shows
+exam rules such as duration, total points or permitted aids; a semester, date or lecturer header
+alone never makes a file a past exam. Files whose names differ only by a number (sheet 3, sheet
+4) normally share one role.
 If the file solves another file, set pairs_with to that file's exact path from the list of
 other files; otherwise null. Set detected_date to the date the file states for the exam or
 sheet (YYYY, YYYY-MM or YYYY-MM-DD), else null. Never guess a date. Keep reason short."""
