@@ -142,10 +142,11 @@ def test_turns_join_the_shared_history_and_the_stream_ends_once(study):
         {"type": "output_audio_buffer.stopped"},
     )  # fmt: skip
     captions = published(client, vid, "caption")
-    assert [(c["role"], c["order"], c["final"]) for c in captions] == [
-        ("user", 0, False),
-        ("user", 0, True),
-        ("assistant", 1, True),
+    assert [(c["role"], c["order"], c["final"], c["played"]) for c in captions] == [
+        ("user", 0, False, False),
+        ("user", 0, True, False),
+        ("assistant", 1, True, False),
+        ("assistant", 1, True, True),  # confirmed as heard: the web may keep it
     ]
     assert client.delete(voice_url(course_id, vid)).json() == {"ended": "hangup"}
     assert fake.hung_up == ["rtc_test1"] and fake.sideband.closed

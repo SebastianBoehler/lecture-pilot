@@ -1,8 +1,8 @@
 """Live voice tutor (`/courses/{course_id}/study/voice`), see docs/voice.md.
 
 - `GET status`: whether voice can start here (key and model), without side effects.
-- `POST calls {sdp, attempt_id | concept_id, history_id?, assisted?}`: gate (409 like the
-  text tutor, plus any open mock), create the Realtime call with the server-held key,
+- `POST calls {sdp, attempt_id | concept_id, history_id?, assisted?, assisted_attempts?}`:
+  course-wide gate (409, see voice_gate), create the Realtime call with the server-held key,
   attach the sideband, return `{sdp, voice_id, history_id}`. The offer must carry exactly
   one audio m-line and no data channel (400): session control stays on the server. 503
   without a key, 502 (fixed text) when the provider refuses. Creation is serialized and a
@@ -49,6 +49,7 @@ class CallBody(BaseModel):
     concept_id: str | None = None
     history_id: str | None = None
     assisted: bool = False
+    assisted_attempts: list[str] = Field(default_factory=list, max_length=200)
 
 
 class PttBody(BaseModel):
@@ -94,6 +95,7 @@ def _prepare(store: StudyStore, course_id: str, body: CallBody):
         concept_id=body.concept_id,
         history_id=body.history_id,
         assisted=body.assisted,
+        assisted_attempts=body.assisted_attempts,
     )
     lesson = read_lesson(store, course_id, body.concept_id) if body.concept_id else None
     language = store.course(course_id).language
@@ -112,10 +114,10 @@ async def create(course_id: str, body: CallBody, store: Store, study: Services, 
 
 
 async def _create(course_id, body: CallBody, store, study: StudyServices, request, client):
-    # End the old call first: its turns are saved before the new call reads the history.
-    for other in list(study.voice.calls.values()):
-        if other.ended is None:
-            await other.end("replaced")
+    # End the old call first: its turns are saved before the new call reads the history,
+    # and the provider must confirm every hang-up before a new call may cost anything.
+    if not await study.voice.end_all("replaced"):
+        raise HTTPException(502, "The previous voice call could not be ended. Try again.")
     scope, outline, language = await run_in_threadpool(_prepare, store, course_id, body)
     holder: list[VoiceCall] = []
     toolbox = TutorToolbox(

@@ -1,18 +1,22 @@
 """Who may talk to the voice tutor, and when a running call must stop.
 
-Opening uses the text tutor's gate (`tutor_gate.open_scope`): an issued, unanswered attempt
-in scope needs `assisted: true`, and the help is recorded on the event log before the call
-exists. Audio goes straight to the browser, so there is no restricted "listen-only" voice.
-Voice adds two rules on top:
+Audio goes straight to the browser and the learner can switch screens mid-call, so the voice
+gate is course-wide and stricter than the text tutor's (`tutor_gate.open_scope`):
 
-- Any open mock (timed or untimed, sealed or not) refuses voice, not only exam conditions.
-- The unfinished attempts present when the gate passed are snapshotted under the same lock
-  (`known`). Any other issued, uncommitted attempt in the course, e.g. one issued later in
-  another tab, ends the call. So does committing the call's own unanswered attempt.
+- Any open mock (timed or untimed, sealed or not) refuses voice.
+- Any answer in the course between commit and reveal refuses voice (409 `code`
+  `confidence_required` / `reveal_required`, like the text tutor).
+- Every issued, uncommitted attempt in the course needs an explicit assisted opt-in:
+  `assisted: true` covers the call's own attempt and its topic, `assisted_attempts` lists the
+  others. Otherwise 409 with `attempt_ids` (all of them) and nothing is recorded. Each opt-in
+  is recorded as tutor help on the event log before the call is created.
 
-A running call is re-checked (`violation`) on every push-to-talk down and up, before every
-`response.create`, before every tool call and every few seconds. Voice is formative:
-nothing here writes evidence or grades.
+The unfinished attempts present when the gate passed are snapshotted under the same lock
+(`known`). A running call is re-checked (`violation`) on every push-to-talk down and up,
+before every `response.create`, before every tool call and every few seconds: an open mock
+ends it (`exam_conditions`), so does any committed, unrevealed answer (`answer_committed`)
+and any uncommitted attempt not in `known` (`attempt_started`). Voice is formative: nothing
+here writes evidence or grades.
 """
 
 from __future__ import annotations
@@ -25,7 +29,15 @@ from lecturepilot.study_api.attempt_views import load
 from lecturepilot.study_api.errors import Conflict
 from lecturepilot.study_api.mock_store import all_mocks
 from lecturepilot.study_api.store import read_json, write_json
-from lecturepilot.study_api.tutor_gate import TutorScope, _binding, _unfinished, open_scope
+from lecturepilot.study_api.set_guard import require_released
+from lecturepilot.study_api.tutor_gate import (
+    TutorScope,
+    _binding,
+    _record_tutor,
+    _require_revealed,
+    _unfinished,
+    open_scope,
+)
 
 
 @dataclass
@@ -65,6 +77,39 @@ def _reserve_history(store, course_id: str, scope: VoiceScope) -> None:
         write_json(path, {"binding": binding, "turns": []})
 
 
+class NeedsOptIn(Conflict):
+    def __init__(self, attempt_ids: list[str]) -> None:
+        super().__init__(
+            "Talking to the tutor now counts as help on every unanswered problem in this course.",
+            attempt_id=attempt_ids[0],
+            attempt_ids=attempt_ids,
+        )
+
+
+def _opt_ins(data, attempt_id, concept_id, assisted: bool, listed: set[str]) -> list[str]:
+    """Course-wide check before anything is recorded. Returns the unanswered attempts outside
+    the text-tutor scope, whose help this gate records itself."""
+    if attempt_id is not None:
+        data.record(attempt_id)  # 404 first for an unknown attempt
+    open_now = _unfinished(data, None, None)
+    for record in open_now:
+        if record.committed_at is not None and record.attempt_id != attempt_id:
+            _require_revealed(record)
+    concepts = {concept_id} if concept_id else set()
+    if attempt_id is not None:
+        concepts |= set(data.record(attempt_id).concept_ids)
+    scoped = {
+        r.attempt_id
+        for r in open_now
+        if r.attempt_id == attempt_id or concepts & set(r.concept_ids)
+    }
+    unanswered = sorted(r.attempt_id for r in open_now if r.committed_at is None)
+    covered = listed | (scoped if assisted else set())
+    if any(a not in covered for a in unanswered):
+        raise NeedsOptIn(unanswered)
+    return [a for a in unanswered if a not in scoped]
+
+
 def open_voice_scope(
     store,
     course_id: str,
@@ -73,22 +118,29 @@ def open_voice_scope(
     concept_id: str | None,
     history_id: str | None,
     assisted: bool,
+    assisted_attempts: list[str] = (),
 ) -> VoiceScope:
     if (attempt_id is None) == (concept_id is None):
         raise HTTPException(422, "Give exactly one of attempt_id or concept_id.")
     with store.lock(course_id):  # reentrant: the gate, help records and snapshot are atomic
         require_no_open_mock(store, course_id)
+        if attempt_id is not None:
+            require_released(store, course_id, attempt_id)
+        data = load(store, course_id)
+        outside = _opt_ins(data, attempt_id, concept_id, assisted, set(assisted_attempts))
         tutor = open_scope(
             store,
             course_id,
             attempt_id=attempt_id,
             concept_id=concept_id,
             history_id=history_id,
-            assisted=assisted,
+            assisted=assisted or bool(assisted_attempts),
         )
+        for other in outside:  # after the scope's own checks passed: one atomic opt-in
+            _record_tutor(store, course_id, data, other)
         data = load(store, course_id)
         unanswered = attempt_id is not None and data.record(attempt_id).committed_at is None
-        known = {r.attempt_id for r in _unfinished(data, None, attempt_id)}
+        known = {r.attempt_id for r in _unfinished(data, None, None)}
         scope = VoiceScope(tutor, attempt_id, concept_id, unanswered, known)
         _reserve_history(store, course_id, scope)
         return scope
@@ -102,10 +154,9 @@ def violation(store, course_id: str, scope: VoiceScope) -> str | None:
         except Conflict:
             return "exam_conditions"
         data = load(store, course_id)
-    if scope.attempt_id is not None and scope.unanswered:
-        if data.record(scope.attempt_id).committed_at is not None:
+    for record in _unfinished(data, None, None):
+        if record.committed_at is not None:
             return "answer_committed"
-    for record in _unfinished(data, None, scope.attempt_id):
-        if record.committed_at is None and record.attempt_id not in scope.known:
+        if record.attempt_id not in scope.known:
             return "attempt_started"
     return None

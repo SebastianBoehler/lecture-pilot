@@ -175,6 +175,7 @@ class VoiceCall(VoiceEvents):
             return
         self.ended = reason
         self.epoch += 1  # no pending continuation may speak again
+        self.cut_unplayed()  # the captions say so too: unconfirmed speech was not heard
         try:
             await self._flush(final=True)
         except Exception:
@@ -261,11 +262,18 @@ class VoiceCalls:
         call = self.calls.get(voice_id)
         return call if call is not None and call.course_id == course_id else None
 
+    async def end_all(self, reason: str) -> bool:
+        """End every live call and retry every unconfirmed hang-up. False while the provider
+        has not confirmed one: no new call may start then."""
+        for other in list(self.calls.values()):
+            await other.end(reason)  # an ended call retries an unconfirmed hang-up
+        return all(c.hung_up for c in self.calls.values())
+
     async def replace(self, call: VoiceCall) -> None:
         for other in list(self.calls.values()):
             if other.ended is None:
                 await other.end("replaced")
-        ended = [k for k, v in self.calls.items() if v.ended is not None]
+        ended = [k for k, v in self.calls.items() if v.ended is not None and v.hung_up]
         for key in ended[: max(0, len(ended) - KEEP_ENDED)]:  # stale tabs still read `ended`
             del self.calls[key]
         self.calls[call.voice_id] = call

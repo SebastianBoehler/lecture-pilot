@@ -50,10 +50,15 @@ def usage_fields(usage: dict | None) -> dict | None:
 
 
 def estimate_usd(model: str, fields: dict) -> float | None:
+    """Tokens the breakdown does not account for are priced as fresh audio, the dearest
+    rate: an incomplete usage object never prices below what it may have cost."""
     price = PRICES.get(model)
     if price is None:
         return None
-    total = 0.0
+    given_in = sum(fields[f"input_{k}_tokens"] for k in ("text", "audio", "image"))
+    given_out = fields["output_text_tokens"] + fields["output_audio_tokens"]
+    total = max(0, fields["input_tokens"] - given_in) * price["audio_in"]
+    total += max(0, fields["output_tokens"] - given_out) * price["audio_out"]
     for kind in ("text", "audio", "image"):
         cached = fields[f"cached_{kind}_tokens"]
         fresh = max(0, fields[f"input_{kind}_tokens"] - cached)

@@ -1,14 +1,15 @@
 """Sideband event handling for a voice call: captions, tool calls, usage and history.
 
-Captions carry the conversation item id, the speaker and an `order` (item creation order), so
-the web merges a late learner transcript into the right place. Tool calls run once per
-`call_id`, server-side, in a worker thread; their outputs go back only to the provider. After
-a completed response whose tool outputs were sent, the tutor continues (`response.create`)
-unless the learner talked or stopped it meanwhile (`epoch`). Turns join the tutor history
-(`modality: voice`) in order: a learner turn once its transcript is final, a tutor turn once
-its audio played in full (`output_audio_buffer.stopped`). A tutor turn that was cut, cancelled
-or never confirmed as played is saved as "[interrupted]" without text: the heard prefix is
-unknown, and unheard or provisional text never reaches a later session's instructions.
+Captions carry the item id, the speaker and an `order` (item creation order), so the web
+merges a late learner transcript into place. Tool calls run once per `call_id`, server-side;
+their outputs go back only to the provider. After a completed response whose tool outputs
+were sent, the tutor continues (`response.create`) unless the learner talked or stopped it
+after the response began (`epoch` when it was created or its first tool call arrived).
+Turns join the tutor history (`modality: voice`) in order: a learner turn once its transcript
+is final, a tutor turn once its audio played in full (`output_audio_buffer.stopped`; the
+caption then carries `played`). A buffer clear or the end of the call cuts every tutor turn
+not yet confirmed as played: it is saved as "[interrupted]" without text, so unheard or
+provisional text never reaches a later session's instructions.
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ class VoiceEvents:
         self.handled_calls: set[str] = set()
         self.tool_tasks: dict[str, list[asyncio.Task]] = {}
         self.epoch = 0  # bumped by every barge-in, stop and hang-up
+        self.epochs: dict[str, int] = {}  # response id -> epoch when it began
         self.cost = 0.0
         self.cost_known = True  # False once any usage could not be priced
         self.tokens = {"input_tokens": 0, "output_tokens": 0, "responses": 0}
@@ -67,6 +69,8 @@ class VoiceEvents:
                 "order": self.items.index(item_id),
                 "text": turn["text"],
                 "final": turn["final"],
+                "played": bool(turn.get("played")),
+                "interrupted": bool(turn.get("interrupted")),
                 **extra,
             }
         )
@@ -106,6 +110,7 @@ class VoiceEvents:
             self._caption(event["item_id"], unavailable=True)
         elif kind == "response.created":
             self.response_id = (event.get("response") or {}).get("id")
+            self.epochs.setdefault(str(self.response_id or ""), self.epoch)
             self.publish({"type": "state", "state": "thinking"})
         elif kind == "response.output_audio_transcript.delta":
             turn = self._turn(event["item_id"], "assistant")
@@ -132,7 +137,9 @@ class VoiceEvents:
                 self.publish({"type": "state", "state": "ready"})
             if kind == "output_audio_buffer.stopped":  # played in full: safe to save
                 self._played(event.get("response_id"))
-                await self._flush()
+            else:  # dropped: nothing queued and unconfirmed was heard in full
+                self.cut_unplayed()
+            await self._flush()
         elif kind == "response.function_call_arguments.done":
             self._tool_call(event)
         elif kind == "response.done":
@@ -149,7 +156,12 @@ class VoiceEvents:
         if turn.get("interrupted") or turn.get("played"):
             return
         turn.update(text="", final=True, interrupted=True)
-        self._caption(item_id, interrupted=True)
+        self._caption(item_id)
+
+    def cut_unplayed(self) -> None:
+        for item_id in self.items:
+            if self.turns[item_id]["role"] == "assistant":
+                self._cut(item_id)
 
     def _played(self, response_id: str | None) -> None:
         """The output buffer drained after `response_id`. It plays in order, so every tutor
@@ -163,8 +175,9 @@ class VoiceEvents:
                 last = index
         for item_id in self.items[: last + 1]:
             turn = self.turns[item_id]
-            if turn["role"] == "assistant" and not turn.get("interrupted"):
+            if turn["role"] == "assistant" and not (turn.get("interrupted") or turn.get("played")):
                 turn["played"] = True
+                self._caption(item_id)
 
     def _error(self, error: dict) -> None:
         code = str(error.get("code") or "")
@@ -182,6 +195,7 @@ class VoiceEvents:
             return
         self.handled_calls.add(call_id)
         response_id = str(event.get("response_id") or "")
+        self.epochs.setdefault(response_id, self.epoch)  # a Stop from here on ends the turn
         task = self._spawn(
             self._run_tool(response_id, call_id, str(event.get("name")), event.get("arguments"))
         )
@@ -231,9 +245,11 @@ class VoiceEvents:
             self.tokens["output_tokens"] += fields["output_tokens"]
         self.tokens["responses"] += 1
         self.publish({"type": "usage", **self.usage()})
-        tasks = self.tool_tasks.pop(str(response_id or ""), [])
+        key = str(response_id or "")
+        tasks, began = self.tool_tasks.pop(key, []), self.epochs.pop(key, self.epoch)
         if tasks:
-            self._spawn(self._continue(tasks, status, self.epoch))
+            stopped = response_id in self.cancelled
+            self._spawn(self._continue(tasks, None if stopped else status, began))
         elif not self.speaking:
             self.publish({"type": "state", "state": "ready"})
         if not self.speaking:  # audio still playing may yet be cut: save after playback
