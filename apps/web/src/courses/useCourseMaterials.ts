@@ -36,6 +36,7 @@ export function useCourseMaterials(courseId: string, refresh: () => Promise<void
 
   const [materials, setMaterials] = useState<CourseMaterials | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [changedFiles, setChangedFiles] = useState(false);
   const [uploads, setUploads] = useState<UploadItem[]>([]);
   const [uploading, setUploading] = useState(false);
   const { t } = useI18n();
@@ -89,6 +90,8 @@ export function useCourseMaterials(courseId: string, refresh: () => Promise<void
       try {
         const payload = await uploadMaterials(courseId, batch);
         setMaterials(payload);
+        if (payload.results.some((r) => r.status === "uploaded" && !r.unchanged))
+          setChangedFiles(true);
         const results = new Map(payload.results.map((result) => [result.path, result]));
         update(paths, (item) => {
           const result = results.get(item.path);
@@ -111,6 +114,7 @@ export function useCourseMaterials(courseId: string, refresh: () => Promise<void
   async function remove(path: string) {
     try {
       await deleteMaterial(courseId, path);
+      setChangedFiles(true);
       await reload();
       changed();
     } catch (reason) {
@@ -118,5 +122,15 @@ export function useCourseMaterials(courseId: string, refresh: () => Promise<void
     }
   }
 
-  return { materials, error, uploads, uploading, upload, remove, reload };
+  return {
+    materials,
+    error,
+    changedFiles,
+    prepared: () => setChangedFiles(false),
+    uploads,
+    uploading,
+    upload,
+    remove,
+    reload,
+  };
 }

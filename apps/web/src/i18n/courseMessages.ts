@@ -33,8 +33,7 @@ export const courseMessages = {
     "courseForm.deleteConfirm":
       "Delete “{course}” with all its materials and your progress? This cannot be undone.",
     "materials.title": "Materials",
-    "materials.help":
-      "Add everything for this course: slides, scripts, exercise sheets, solutions, past exams and notes.",
+    "materials.help": "Add your slides, notes, exercises, solutions and past exams together.",
     "materials.dropTitle": "Drop files or folders here",
     "materials.chooseFiles": "Choose files",
     "materials.chooseFolder": "Choose folder",
@@ -119,8 +118,7 @@ export const courseMessages = {
     "courseForm.deleteConfirm":
       "„{course}“ mit allen Materialien und deinem Fortschritt löschen? Das lässt sich nicht rückgängig machen.",
     "materials.title": "Materialien",
-    "materials.help":
-      "Füge alles für diesen Kurs hinzu: Folien, Skripte, Übungsblätter, Lösungen, Altklausuren und Notizen.",
+    "materials.help": "Füge Folien, Notizen, Übungen, Lösungen und Altklausuren zusammen hinzu.",
     "materials.dropTitle": "Dateien oder Ordner hier ablegen",
     "materials.chooseFiles": "Dateien wählen",
     "materials.chooseFolder": "Ordner wählen",

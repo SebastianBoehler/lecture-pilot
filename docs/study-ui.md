@@ -14,7 +14,13 @@ projections. The server owns scheduling, permissions, time limits and evidence.
   file by path. Status is `uploaded`, `ignored` or `rejected`. An uploaded file with
   `unchanged: true` has its own label. A missing result is an error.
 - Under `/courses/{cid}/knowledge`, `status` and `ingest` supply
-  `state, steps[{name,state,done,total,error?}], files, counts, cost_usd_estimate, warnings`.
+  `state, stale, error, seal_decision_pending, steps[{name,state,done,total,error?}], files, counts, cost_usd_estimate, warnings`.
+  Join uploaded and processed files by full path. Search original paths or display names,
+  filter by role or issues, and expand one row to edit it. Compare stored paths against the
+  snapshot and track new uploads until preparation starts. Check storage failures before
+  offering Today. Show one current activity and omit percentages for unknown or zero totals.
+  Preparation always starts explicitly. Reserved papers and their solutions stay out of
+  everyday practice. Confirm release even for an undecided paper.
   Counts include `concepts, items_authentic, items_generated, items_hidden`. Material rows
   carry `path, kind, role, role_source, pairs_with, sealed, seal_decision_pending, page_count,
 pages_extracted, status, error`. PATCH one of `role`, `pairs_with` or `sealed` at a time.

@@ -102,6 +102,7 @@ describe("local course setup", () => {
     await user.type(screen.getByLabelText("Course title"), "Statistics II");
     await user.selectOptions(screen.getByLabelText("Course language"), "de");
     await user.type(screen.getByLabelText("Exam date (optional)"), "2027-02-15");
+    await user.click(screen.getByText("Exam details (optional)"));
     await user.type(screen.getByLabelText("Daily study minutes (optional)"), "45");
     await user.type(screen.getByLabelText("Exam notes (optional)"), "Closed book");
     await user.click(screen.getByRole("button", { name: "Create course" }));
@@ -128,7 +129,8 @@ describe("local course setup", () => {
     const user = userEvent.setup({ applyAccept: false });
     render(<App />);
 
-    expect(await screen.findByText("Accepted: .pdf, .tex")).toBeVisible();
+    await user.click(await screen.findByText("Supported formats"));
+    expect(screen.getByText("Accepted: .pdf, .tex")).toBeVisible();
     await user.upload(screen.getByTestId("material-folder-input"), [
       folderFile("week-01/slides.pdf", "%PDF-1"),
       folderFile("week-01/broken.pdf", "%PDF-2"),
@@ -145,7 +147,7 @@ describe("local course setup", () => {
     const sent = (upload[1]?.body as FormData).getAll("files") as File[];
     expect(sent.map((file) => file.name)).toEqual(["week-01/slides.pdf", "week-01/broken.pdf"]);
 
-    const stored = screen.getByRole("region", { name: "Files in this course" });
+    const stored = screen.getByRole("region", { name: /Files in this course/ });
     expect(within(stored).getByText("week-01/slides.pdf")).toBeVisible();
     expect(within(stored).getByText("Indexed")).toBeVisible();
 
@@ -153,6 +155,7 @@ describe("local course setup", () => {
       "confirm",
       vi.fn(() => true),
     );
+    await user.click(within(stored).getByText("week-01/slides.pdf"));
     await user.click(within(stored).getByRole("button", { name: "Delete week-01/slides.pdf" }));
     expect(await within(stored).findByText("No files yet.")).toBeVisible();
     expect(fetchMock).toHaveBeenCalledWith(
@@ -207,6 +210,7 @@ it("distinguishes unchanged uploads and ignored files from new files", async () 
     screen.getByTestId("material-folder-input"),
     ["a", "b", "c"].map((x) => folderFile(x + ".pdf", "content")),
   );
+  await userEvent.click(await screen.findByText(/Show upload details/));
   expect(await screen.findByText("Unchanged")).toBeVisible();
   expect(screen.getByText("Ignored")).toBeVisible();
   expect(screen.getByText("Uploaded")).toBeVisible();
