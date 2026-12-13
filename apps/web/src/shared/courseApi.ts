@@ -11,7 +11,7 @@ export type CourseInput = {
   exam_notes?: string | null;
 };
 
-type MaterialStatus = "uploaded" | "processing" | "ready" | "failed";
+type MaterialStatus = "indexed" | "rejected" | "uploaded" | "processing" | "ready" | "failed";
 
 export type CourseMaterialFile = {
   path: string;
@@ -30,15 +30,6 @@ export type SupportedUpload = {
 export type CourseMaterials = {
   files: CourseMaterialFile[];
   supported_uploads: SupportedUpload[];
-};
-
-/** One file's outcome from a multipart upload; rejected files carry the server's reason. */
-export type MaterialUploadResult = {
-  path: string;
-  status: "uploaded" | "rejected";
-  kind?: string | null;
-  size_bytes?: number | null;
-  error?: string | null;
 };
 
 type ApiLecture = { id: string; title: string; date?: string | null };
@@ -76,15 +67,13 @@ export function listMaterials(courseId: string, signal?: AbortSignal) {
 export async function uploadMaterials(
   courseId: string,
   files: { file: File; path: string }[],
-): Promise<MaterialUploadResult[]> {
+): Promise<CourseMaterials> {
   const body = new FormData();
   for (const { file, path } of files) body.append("files", file, path);
-  const payload = await apiRequest<{ results: MaterialUploadResult[] }>(
-    `${coursePath(courseId)}/materials`,
-    "Upload failed.",
-    { method: "POST", body },
-  );
-  return payload.results;
+  return apiRequest<CourseMaterials>(`${coursePath(courseId)}/materials`, "Upload failed.", {
+    method: "POST",
+    body,
+  });
 }
 
 export async function deleteMaterial(courseId: string, path: string) {

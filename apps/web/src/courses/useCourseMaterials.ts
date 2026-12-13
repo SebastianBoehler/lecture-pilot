@@ -7,7 +7,7 @@ import {
   type CourseMaterials,
 } from "../shared/courseApi";
 import { errorMessage } from "../shared/errorMessage";
-import { pollUntil } from "../shared/polling";
+import { useI18n } from "../i18n/i18n";
 import {
   preflightMaterialFiles,
   uploadBatches,
@@ -25,15 +25,12 @@ export type UploadItem = {
   error?: string;
 };
 
-const POLL = { initialDelayMs: 2_000, maxDelayMs: 10_000, timeoutMs: 30 * 60 * 1000 };
-
-/** Loads a course's materials, uploads files in bounded batches and polls until processed. */
 export function useCourseMaterials(courseId: string) {
   const [materials, setMaterials] = useState<CourseMaterials | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [uploads, setUploads] = useState<UploadItem[]>([]);
   const [uploading, setUploading] = useState(false);
-  const [pollVersion, setPollVersion] = useState(0);
+  const { t } = useI18n();
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -59,28 +56,6 @@ export function useCourseMaterials(courseId: string) {
     void reload();
   }, [reload]);
 
-  const processing = Boolean(
-    materials?.files.some((file) => file.status === "uploaded" || file.status === "processing"),
-  );
-
-  useEffect(() => {
-    if (!processing) return;
-    const controller = new AbortController();
-    pollUntil({
-      ...POLL,
-      signal: controller.signal,
-      poll: async (signal) => {
-        const next = await listMaterials(courseId, signal);
-        setMaterials(next);
-        const pending = next.files.some(
-          (file) => file.status === "uploaded" || file.status === "processing",
-        );
-        return pending ? { done: false } : { done: true, value: next };
-      },
-    }).catch(() => undefined);
-    return () => controller.abort();
-  }, [courseId, processing, pollVersion]);
-
   async function upload(files: File[]) {
     if (!files.length || uploading) return;
     const { accepted, excluded } = preflightMaterialFiles(
@@ -88,7 +63,9 @@ export function useCourseMaterials(courseId: string) {
       materials?.supported_uploads ?? [],
     );
     const update = (paths: Set<string>, change: (item: UploadItem) => UploadItem) =>
-      setUploads((current) => current.map((item) => (paths.has(item.path) ? change(item) : item)));
+      setUploads((current) =>
+        current.map((item) => (!item.reason && paths.has(item.path) ? change(item) : item)),
+      );
     setUploads([
       ...accepted.map(({ file, path }): UploadItem => ({
         path,
@@ -102,11 +79,19 @@ export function useCourseMaterials(courseId: string) {
       const paths = new Set(batch.map((item) => item.path));
       update(paths, (item) => ({ ...item, status: "uploading" }));
       try {
-        const results = new Map((await uploadMaterials(courseId, batch)).map((r) => [r.path, r]));
+        const payload = await uploadMaterials(courseId, batch);
+        const stored = payload.files.filter((f) => f.status !== "rejected");
+        setMaterials({ ...payload, files: stored });
+        const results = new Map(
+          [...stored, ...payload.files.filter((f) => f.status === "rejected")].map((r) => [
+            r.path,
+            r,
+          ]),
+        );
         update(paths, (item) => {
           const result = results.get(item.path);
-          if (!result) return { ...item, status: "rejected", error: "No result from the server." };
-          return result.status === "uploaded"
+          if (!result) return { ...item, status: "rejected", error: t("materials.noResult") };
+          return result.status !== "rejected"
             ? { ...item, status: "uploaded" }
             : { ...item, status: "rejected", error: result.error ?? undefined };
         });
@@ -116,8 +101,6 @@ export function useCourseMaterials(courseId: string) {
       }
     }
     setUploading(false);
-    await reload();
-    setPollVersion((version) => version + 1);
   }
 
   async function remove(path: string) {

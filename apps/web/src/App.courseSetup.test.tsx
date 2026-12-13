@@ -42,12 +42,18 @@ function courseApi() {
       const parts = (init?.body as FormData).getAll("files") as File[];
       files = parts
         .filter((part) => !part.name.endsWith("broken.pdf"))
-        .map((part) => ({ path: part.name, kind: "pdf", size_bytes: part.size, status: "ready" }));
+        .map((part) => ({
+          path: part.name,
+          kind: "pdf",
+          size_bytes: part.size,
+          status: "indexed",
+        }));
       return json({
-        results: parts.map((part) =>
+        supported_uploads,
+        files: parts.map((part) =>
           part.name.endsWith("broken.pdf")
             ? { path: part.name, status: "rejected", error: "The PDF could not be read." }
-            : { path: part.name, status: "uploaded", kind: "pdf", size_bytes: part.size },
+            : { path: part.name, status: "indexed", kind: "pdf", size_bytes: part.size },
         ),
       });
     }
@@ -119,7 +125,7 @@ describe("local course setup", () => {
 
     const stored = screen.getByRole("region", { name: "Files in this course" });
     expect(within(stored).getByText("week-01/slides.pdf")).toBeVisible();
-    expect(within(stored).getByText("Ready")).toBeVisible();
+    expect(within(stored).getByText("Indexed")).toBeVisible();
 
     vi.stubGlobal(
       "confirm",
