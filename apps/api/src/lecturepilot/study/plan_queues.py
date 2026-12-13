@@ -42,6 +42,7 @@ def resume_entries(ctx: CourseContext, messages: list[str]) -> list[PlanEntry]:
                 family_id=item.family_id,
                 est_minutes=attempt_minutes(item),
                 hide_method_title=attempt.mode in ("review", "mixed", "mock", "sealed_mock"),
+                variant=attempt.variant,
                 reason=f"Resume the attempt you started on {started} before anything new",
             )
         )

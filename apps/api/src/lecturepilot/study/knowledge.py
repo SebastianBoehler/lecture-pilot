@@ -89,6 +89,8 @@ class Material(StrictRecord):
             raise ValueError("pages_extracted cannot exceed page_count")
         if self.status == "failed" and not self.error:
             raise ValueError("failed materials must record an error")
+        if self.status == "ready" and self.pages_extracted != self.page_count:
+            raise ValueError("a ready material must have every page extracted")
         return self
 
 
@@ -132,6 +134,7 @@ class KnowledgeSnapshot(StrictRecord):
             if missing:
                 raise ValueError(f"item {i.id} references unknown concept {missing[0]}")
         _reject_cycles({c.id: list(c.prerequisites) for c in self.concepts})
+        _check_sealing(self)
         return self
 
     def concept(self, concept_id: str) -> Concept | None:
@@ -153,6 +156,23 @@ class KnowledgeSnapshot(StrictRecord):
         )
         reverse = {c.id for c in self.concepts if concept_id in c.confusable_with}
         return frozenset(direct | reverse)
+
+
+def _check_sealing(snapshot: KnowledgeSnapshot) -> None:
+    """Sealing covers a paper, its paired solution, every item anchored to either and no
+    teaching concept: anything derived from a sealed paper is itself sealed."""
+    by_ref = {m.digest: m for m in snapshot.materials} | {m.path: m for m in snapshot.materials}
+    for material in snapshot.materials:
+        partner = by_ref.get(material.pairs_with or "")
+        if partner is not None and partner.sealed != material.sealed:
+            raise ValueError(f"material {material.path} and its pair must be sealed together")
+    sealed = {m.digest for m in snapshot.materials if m.sealed}
+    for current in snapshot.items:
+        if current.status != "sealed" and any(a.material_digest in sealed for a in current.anchors):
+            raise ValueError(f"item {current.id} is anchored to a sealed paper but not sealed")
+    for c in snapshot.concepts:
+        if any(a.material_digest in sealed for a in c.anchors):
+            raise ValueError(f"concept {c.id} is anchored to a sealed paper")
 
 
 def _reject_cycles(edges: dict[str, list[str]]) -> None:

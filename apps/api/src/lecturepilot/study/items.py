@@ -81,6 +81,10 @@ class ItemPublicView(StrictRecord):
     anchors: list[Anchor]
 
 
+class SealedItemError(PermissionError):
+    """A sealed item was requested outside an authorised sealed-mock attempt."""
+
+
 class Item(StrictRecord):
     id: NonEmpty
     revision: PositiveInt
@@ -121,8 +125,11 @@ class Item(StrictRecord):
     def authentic(self) -> bool:
         return self.origin != "generated"
 
-    def public_view(self) -> ItemPublicView:
-        """Explicit allow-list copy; the view model has no field that could hold private data."""
+    def public_view(self, *, sealed_mock: bool = False) -> ItemPublicView:
+        """Explicit allow-list copy; the view model has no field that could hold private data.
+        A sealed item's stem is itself sealed: only a sealed-mock attempt may show it."""
+        if self.status == "sealed" and not sealed_mock:
+            raise SealedItemError(f"item {self.id} is sealed until the sealed mock")
         return ItemPublicView(
             id=self.id,
             revision=self.revision,
