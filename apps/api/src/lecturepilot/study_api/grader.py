@@ -117,6 +117,8 @@ def grade_context(item: Item) -> str:
             lines.append(f"Correct option: {key.id}: {key.text}")
     if item.private.numeric_answer is not None:
         lines.append(f"Correct numeric answer: {item.private.numeric_answer}")
+    if has_steps(item):
+        lines.append("Correct order of the steps: " + ", ".join(item.private.step_order or []))
     if item.private.reference or item.private.worked_solution:
         lines += ["", "Reference solution:", item.private.reference or item.private.worked_solution]
     lines += ["", "Rubric:"]
@@ -124,7 +126,14 @@ def grade_context(item: Item) -> str:
     return "\n".join(lines)
 
 
-def grade_call(item: Item, answer: StoredAnswer, images: list[tuple[bytes, str]]) -> StudyCall:
+def grade_call(
+    item: Item,
+    answer: StoredAnswer,
+    images: list[tuple[bytes, str]],
+    printed: list[tuple[int, str, str, str]] | None = None,
+) -> StudyCall:
+    """`printed`: a paper attempt's step numbers as printed on its sheet (the photo may show
+    only numbers); it is attempt-specific, so it goes after the cache boundary."""
     ids = {c.id for c in item.private.criteria}
     typed = answer.markdown.strip()
 
@@ -151,6 +160,9 @@ def grade_call(item: Item, answer: StoredAnswer, images: list[tuple[bytes, str]]
         parts.append("Typed answer:\n" + typed)
     if images:
         parts.append(f"Handwritten answer: {len(images)} image(s) attached.")
+    if printed:
+        lines = [f"({n}) = step {label}: {text}" for n, _, label, text in printed]
+        parts.append("Step numbers as printed on this learner's sheet:\n" + "\n".join(lines))
     return StudyCall(
         stage="study.grade",
         instructions=INSTRUCTIONS,

@@ -24,6 +24,7 @@ from lecturepilot.study_api.answers import StoredAnswer, image_bytes, load_answe
 from lecturepilot.study_api.attempt_meta import GradeJob, read_meta, update_meta
 from lecturepilot.study_api.attempt_views import load, machine_grade
 from lecturepilot.study_api.grader import deterministic, grade_call, graded_fields
+from lecturepilot.study_api.item_wire import has_steps, printed_steps
 from lecturepilot.study_api.model_seam import StudyModels
 from lecturepilot.study_api.store import StudyStore, new_id, now
 
@@ -39,6 +40,7 @@ class Pending:
     directory: Path
     root: Path
     images: tuple[str, ...]
+    printed: tuple[tuple[int, str, str, str], ...] = ()
 
     def load_images(self) -> list[tuple[bytes, str]]:
         return [image_bytes(self.directory, name, self.root) for name in self.images]
@@ -92,6 +94,7 @@ def prepare(
             directory=data.paths.answer_dir(attempt_id),
             root=data.paths.root,
             images=images,
+            printed=tuple(printed_steps(item, attempt_id)) if paper and has_steps(item) else (),
         )
 
 
@@ -184,7 +187,7 @@ class GradeJobs:
         try:
             async with self.gate:
                 images = await run_in_threadpool(pending.load_images)
-                call = grade_call(pending.item, pending.answer, images)
+                call = grade_call(pending.item, pending.answer, images, list(pending.printed))
                 reply = await self.models.structured.complete(call)
             args = {"output": reply.output, "model": reply.model}
         except Exception as error:  # recorded on the attempt; the task never raises

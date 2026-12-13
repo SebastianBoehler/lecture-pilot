@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends
 from lecturepilot.study.shadow_models import ShadowPrediction, shadow_models
 from lecturepilot.study.views import CalibrationRow, Coverage, ErrorLogEntry, OffloadingCounts
 from lecturepilot.study.views import derive_views
-from lecturepilot.study_api.concept_views import concepts_view, self_graded_pass
+from lecturepilot.study_api.concept_views import answered_item, concepts_view, self_marked_full
 from lecturepilot.study_api.context import study_store
 from lecturepilot.study_api.item_wire import Wire
 from lecturepilot.study_api.knowledge_models import ConceptView
@@ -36,9 +36,13 @@ class CoverageView(Wire):
 
 
 class SelfGraded(Wire):
-    passes: int  # unverified self-marked full-rubric successes
-    verified_passes: int  # full credit confirmed by a grade
-    by_concept: dict[str, int]
+    """Over self-marked attempts whose self-mark ticks every criterion and that no grade
+    refuted: `passes == verified_passes + unverified_passes`."""
+
+    passes: int
+    verified_passes: int  # a verified grade confirms full credit
+    unverified_passes: int  # no verified grade (self-mark only, pending, disputed, failed call)
+    by_concept: dict[str, int]  # unverified passes per concept
 
 
 class ProgressView(Wire):
@@ -71,8 +75,9 @@ def progress(course_id: str, store: Store) -> ProgressView:
     def share(weight: float) -> float:
         return weight / total if total else 0.0
 
-    items = {i.id: i for i in [*snapshot.items, *snapshot.item_history]}
-    self_passes = [a for a in state.committed() if self_graded_pass(a, items.get(a.item_id))]
+    marked = [a for a in state.committed() if self_marked_full(a, answered_item(snapshot, a))]
+    verified = [a for a in marked if a.verified and a.full_credit]
+    unverified = [a for a in marked if not a.verified]
     lessons = {c.id for c in snapshot.concepts if store.paths(course_id).lesson(c.id).is_file()}
     concepts = concepts_view(snapshot, state, course_plan(store, course_id), lessons).concepts
     return ProgressView(
@@ -87,9 +92,10 @@ def progress(course_id: str, store: Store) -> ProgressView:
         offloading=views.offloading,
         error_log=views.error_log,
         self_graded=SelfGraded(
-            passes=len(self_passes),
-            verified_passes=sum(1 for a in state.committed() if a.full_credit),
-            by_concept=dict(Counter(c for a in self_passes for c in a.concept_ids)),
+            passes=len(verified) + len(unverified),
+            verified_passes=len(verified),
+            unverified_passes=len(unverified),
+            by_concept=dict(Counter(c for a in unverified for c in a.concept_ids)),
         ),
         concepts=concepts,
     )

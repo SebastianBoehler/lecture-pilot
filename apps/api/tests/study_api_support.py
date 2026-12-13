@@ -117,8 +117,9 @@ def snapshot(course_id: str, *, sealed: bool = False) -> tuple[KnowledgeSnapshot
             "ord-one",
             "ordering",
             concepts=["c-conv"],
-            subparts=[ItemSubpart(label=x, stem=f"Step {x} text") for x in ("a", "b", "c")],
-            private=private("ord-one", ("k1",)),
+            # printed c, a, b; the solution orders them a, b, c
+            subparts=[ItemSubpart(label=x, stem=f"Step {x} text") for x in ("c", "a", "b")],
+            private=private("ord-one", ("k1",), step_order=["a", "b", "c"]),
         ),
     ]
     if sealed:

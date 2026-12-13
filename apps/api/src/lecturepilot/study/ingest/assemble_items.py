@@ -33,6 +33,9 @@ def authentic_item(
         form, choices = "free_response", []
     if form == "numeric" and draft.numeric_answer is None:
         form = "free_response"
+    order = _step_order(draft)
+    if form == "ordering" and order is None:
+        form = "free_response"  # no unique steps or no stated order: answered in writing
     subparts = [
         ItemSubpart(
             label=s["label"].strip() or "?", stem=s["stem"].strip() or "?", points=s["points"]
@@ -60,11 +63,22 @@ def authentic_item(
                 criteria_source="reference" if draft.reference else "generated",
                 mcq_key=key if form == "mcq" else None,
                 numeric_answer=draft.numeric_answer if form == "numeric" else None,
+                step_order=order if form == "ordering" else None,
             ),
             status=status,
         )
     except ValidationError as exc:
         return f"invalid item ({exc.error_count()} validation errors)"
+
+
+def _step_order(draft: Draft) -> list[str] | None:
+    """The solution's order of the task's step labels, when it is a permutation of unique,
+    non-empty printed labels (the printed order is never taken as the answer)."""
+    labels = [s["label"].strip() for s in draft.task["subparts"]]
+    order = [label.strip() for label in draft.step_order or []]
+    if len(labels) < 2 or not all(labels) or len(set(labels)) != len(labels):
+        return None
+    return order if sorted(order) == sorted(labels) else None
 
 
 def generated_item(

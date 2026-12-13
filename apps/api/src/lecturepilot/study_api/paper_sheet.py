@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 from lecturepilot.exams.practice_exam_latex import escape_tex, render_exam_markup
 from lecturepilot.study.items import Item
-from lecturepilot.study_api.item_wire import canonical_steps, has_steps, max_points, step_id
+from lecturepilot.study_api.item_wire import canonical_steps, has_steps, max_points, printed_steps
 
 LABELS = {
     "en": {
@@ -64,9 +64,7 @@ class Sheet:
 
 def _steps(entry: SheetEntry) -> list[tuple[int, str, str]]:
     """(printed number, step id, text) in the attempt's shuffled order."""
-    by_id = {step_id(entry.attempt_id, s.label): s for s in entry.item.subparts}
-    order = sorted(by_id)
-    return [(n, sid, by_id[sid].stem) for n, sid in enumerate(order, start=1)]
+    return [(n, sid, text) for n, sid, _, text in printed_steps(entry.item, entry.attempt_id)]
 
 
 def _solution_lines(entry: SheetEntry, t: dict) -> list[tuple[str, str]]:
