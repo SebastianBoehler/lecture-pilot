@@ -14,6 +14,7 @@
 @import "./study/today.css";
 @import "./study/areas.css";
 @import "./study/path.css";
+@import "./study/practice.css";
 
 .route-loading {
   display: grid;

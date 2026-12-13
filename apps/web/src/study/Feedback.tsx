@@ -87,16 +87,10 @@ export function Feedback({
   const r = a.reveal;
   return (
     <>
+      {saved && !withheld && grade?.status === "done" && <GradeSummary grade={grade} />}
       {r && (
-        <section className="line">
-          {saved ? (
-            <details>
-              <summary>{c("Review solution", "Lösung ansehen")}</summary>
-              <Reference item={a.item} reveal={r} />
-            </details>
-          ) : (
-            <Reference item={a.item} reveal={r} focus />
-          )}
+        <section className="reference-panel">
+          <Reference item={a.item} reveal={r} focus={!saved} />
           {(!saved || grade?.disputed) && (
             <fieldset disabled={pending || resolution.isPending}>
               <Checklist reveal={r} met={met} setMet={setMet} />
@@ -144,7 +138,6 @@ export function Feedback({
           )}
           {grade?.status === "done" && (
             <section className="line">
-              <GradeSummary grade={grade} />
               <Verdicts grade={grade} reveal={r} />
               <fieldset disabled={resolution.isPending || pending} className="row">
                 {grade.disputed ? (
@@ -220,18 +213,22 @@ export function GradeSummary({ grade: g }: { grade: Extract<Grade, { withheld: f
               )}
         </strong>
       )}
-      {g.named_error && (
-        <p>
-          <strong>{g.named_error}</strong>
-          {g.error_severity && (
-            <>
-              {" "}
-              · <small>{severity[g.error_severity]}</small>
-            </>
+      {(g.named_error || g.correction_hint) && (
+        <div className="error-note">
+          {g.named_error && (
+            <p>
+              <strong>{g.named_error}</strong>
+              {g.error_severity && (
+                <>
+                  {" "}
+                  · <small>{severity[g.error_severity]}</small>
+                </>
+              )}
+            </p>
           )}
-        </p>
+          {g.correction_hint && <Text text={g.correction_hint} />}
+        </div>
       )}
-      {g.correction_hint && <Text text={g.correction_hint} />}
     </>
   );
 }

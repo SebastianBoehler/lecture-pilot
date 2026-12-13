@@ -8,7 +8,7 @@
   gap: clamp(36px, 6vw, 80px);
   grid-template-columns: minmax(0, 1fr) minmax(295px, 32%);
   align-items: start;
-  padding: clamp(32px, 5vw, 64px) 0;
+  padding: 32px 0;
 }
 .session-layout .course-screen {
   padding: 0;
@@ -26,19 +26,14 @@
   border-top: 1px solid var(--color-border-primary);
   max-height: none;
 }
-@media (min-width: 1100px) {
-  .session-layout .lesson-nav {
+@media (min-width: 1100px) and (min-height: 520px) {
+  .session-layout:not(:has(.dock-body:not([hidden]), .voice-controls.compact)) .lesson-nav {
     position: fixed;
-    top: calc(var(--app-header-height) + 188px);
-    right: max(var(--gutter), (100vw - 1140px)/2);
-    width: min(310px, 28vw);
-    max-height: calc(100dvh - var(--app-header-height) - 216px);
+    top: calc(var(--app-header-height) + 56px + var(--dock-height, 160px));
+    right: max(var(--gutter), (100vw - 1140px) / 2);
+    width: min(364px, 29vw);
+    bottom: 24px;
     overflow: auto;
-  }
-  .session-layout:has(.conversation .dock-body:not([hidden])) .lesson-nav {
-    position: static;
-    width: auto;
-    max-height: none;
   }
 }
 .conversation {
@@ -46,14 +41,18 @@
   top: calc(var(--app-header-height) + 32px);
   max-height: calc(100dvh - var(--app-header-height) - 48px);
   overflow: auto;
-  border-left: 1px solid var(--color-border-primary);
-  padding: 4px 0 4px 24px;
+  background: var(--paper);
+  border: var(--line);
+  border-radius: var(--card-radius);
+  box-shadow: var(--shadow);
+  padding: 22px;
 }
 .conversation .scope {
   justify-self: start;
-  background: var(--color-bg-tertiary);
-  font-weight: 600;
-  padding: 5px 10px;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  line-height: 1.45;
   border-radius: var(--control-radius);
   font-size: 0.94rem;
 }
@@ -68,35 +67,40 @@
 .conversation .reading {
   font-size: 1rem;
 }
-.conversation [hidden] {
+.study.conversation [hidden] {
   display: none;
 }
-.session-layout [tabindex="-1"]:focus-visible {
+.session-layout [tabindex="-1"]:focus-visible:not(h1, [data-stage-focus]) {
   outline: 2px solid var(--color-border-focus);
   outline-offset: 3px;
 }
-.plan-context {
-  color: var(--color-text-secondary);
-}
-.plan-context span + span {
-  border-left: 1px solid var(--color-border-primary);
-  padding-left: 12px;
-}
 @media (max-width: 1099px) {
   .session-layout {
-    display: block;
-    padding-bottom: calc(152px + env(safe-area-inset-bottom));
+    width: 100%;
+    height: calc(100dvh - var(--app-header-height));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    align-items: stretch;
+    padding: 0;
+    gap: 0;
   }
-  .session-layout :focus {
-    scroll-margin-bottom: 130px;
+  .session-layout > .course-screen {
+    grid-area: 1/1;
+    grid-auto-rows: max-content;
+    overflow: auto;
+    padding: 24px var(--gutter);
+    scroll-padding-block: 18px;
+    max-width: calc(680px + 2 * var(--gutter));
   }
   .conversation {
-    position: fixed;
-    inset: auto 0 0;
-    z-index: 9;
+    position: static;
+    grid-area: 2/1;
     background: var(--color-bg-primary);
     border: 0;
-    border-top: 1px solid var(--color-border-primary);
+    border-top: var(--line);
+    border-radius: 0;
+    box-shadow: none;
     padding: 8px var(--gutter) calc(8px + env(safe-area-inset-bottom));
     gap: 4px;
     max-height: 60dvh;
@@ -108,17 +112,22 @@
   }
   .conversation .scope {
     max-width: 100%;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    font-size: 0.86rem;
+  }
+  .conversation .scope:has(svg) {
+    grid-column: 1/-1;
   }
   .conversation small {
     grid-column: 1/-1;
   }
-  .conversation:has(.dock-body:not([hidden])) .dock-entry {
-    position: sticky;
-    top: -8px;
-    background: var(--color-bg-primary);
-    z-index: 1;
+  .conversation:has(.dock-body:not([hidden])) {
+    display: flex;
+    flex-direction: column;
+  }
+  .conversation .dock-body:not([hidden]) {
+    overflow: auto;
+    grid-auto-rows: max-content;
+    padding: 4px;
+    margin: 0;
   }
 }

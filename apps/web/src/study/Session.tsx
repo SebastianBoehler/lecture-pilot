@@ -25,6 +25,20 @@ type Scope = Omit<ComponentProps<typeof Tutor>, "thread" | "update" | "voice" | 
 const Dock = createContext<((scope: Scope | null) => void) | null>(null);
 const keyOf = (scope: Scope) => JSON.stringify([scope.cid, scope.scope]);
 
+// Keep the lesson links below the closed dock even when translated controls wrap.
+function measureDock(dock: HTMLElement | null) {
+  if (!dock || typeof ResizeObserver !== "function") return;
+  const layout = dock.parentElement!;
+  const observer = new ResizeObserver(() =>
+    layout.style.setProperty("--dock-height", dock.offsetHeight + "px"),
+  );
+  observer.observe(dock);
+  return () => {
+    observer.disconnect();
+    layout.style.removeProperty("--dock-height");
+  };
+}
+
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [active, setActive] = useState<Scope | null>(null);
   const [threads, setThreads] = useState(() => new Map<string, Thread>());
@@ -106,7 +120,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       <div className={shown ? "session-layout" : "session-idle"}>
         {children}
         {shown && shownKey && (
-          <aside className="study conversation" aria-label={shown.title}>
+          <aside ref={measureDock} className="study conversation" aria-label={shown.title}>
             <Tutor
               key={shownKey}
               {...shown}

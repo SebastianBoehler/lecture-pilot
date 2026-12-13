@@ -48,7 +48,7 @@ it("restores free response, served hints and clears the draft on commit", async 
   open(path, read);
   expect(await screen.findByLabelText("Your answer")).toHaveValue("");
 });
-it("skips self-mark explicitly and retries failed grading without losing tutor history", async () => {
+it("skips self-mark explicitly and unlocks the tutor after grading succeeds", async () => {
   const a = {
     ...attempt,
     stage: "revealed",
@@ -80,14 +80,15 @@ it("skips self-mark explicitly and retries failed grading without losing tutor h
       };
     return a;
   });
-  await user.click(await screen.findByText("Tutor"));
-  await user.type(screen.getByLabelText("Tutor message"), "Help{Enter}");
-  await screen.findByText("Try again slowly");
+  await screen.findByText("Skip self-mark");
+  expect(screen.queryByRole("button", { name: "Expand tutor" })).toBeNull();
   expect(screen.queryByText("Provider offline")).toBeNull();
   await click("Skip self-mark");
   await click("Try grading again");
   expect(await screen.findByText("Conceptual")).toBeVisible();
-  expect(screen.getByText("Try again slowly")).toBeVisible();
+  await user.click(await screen.findByText("Tutor"));
+  await user.type(screen.getByLabelText("Tutor message"), "Help{Enter}");
+  expect(await screen.findByText("Try again slowly")).toBeVisible();
 });
 it("offers post-commit worked help after a failed correction", async () => {
   const { click } = open(path, (url, _, body) => {

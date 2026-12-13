@@ -227,7 +227,7 @@ it.each([lesson, path])(
       }
       return route === lesson
         ? { markdown: "## Lesson", sources: [] }
-        : { ...attempt, stage: "revealed", reveal };
+        : { ...attempt, stage: "done", reveal, grade, self_mark: "saved" };
     });
     await user.click(await screen.findByText("Tutor"));
     await user.type(screen.getByLabelText("Tutor message"), "Question{Enter}");

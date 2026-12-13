@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n/i18n";
 import { useConfidenceLabels } from "./Confidence";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useRef, useEffect } from "react";
@@ -28,6 +29,7 @@ export default function ItemCard({
   lesson?: string;
 }) {
   const c = useCopy();
+  const { t } = useI18n();
   const path = attemptPath(cid, aid);
   const query = useRead<Attempt>(path);
   const gate = useExams(cid);
@@ -88,7 +90,13 @@ export default function ItemCard({
   const issued = a.stage === "issued";
   const feedback = !issued && a.stage !== "committed" && a.stage !== "rated";
   const supported = a.mode === "lesson";
-  const visible = gate.available && (issued || feedback);
+  const graded =
+    feedback &&
+    a.self_mark !== "pending" &&
+    a.grade &&
+    !a.grade.withheld &&
+    (a.grade.status === "done" || (a.paper && a.grade.status === "none"));
+  const visible = gate.available && (issued || !!graded);
   const step = issued
     ? 0
     : a.stage === "committed"
@@ -99,13 +107,13 @@ export default function ItemCard({
           ? 3
           : 4;
   const question = (
-    <div ref={registerTarget("item", a.item.id)}>
+    <div className="question-panel" ref={registerTarget("item", a.item.id)}>
       <Stem item={a.item} />
     </div>
   );
   const answer = a.answer && <Submitted item={a.item} answer={a.answer} />;
   return (
-    <article className="study item" ref={article}>
+    <article className="study item practice-card" ref={article}>
       <Problem error={query.error} retry={query.refetch} />
       <ol className="attempt-steps" aria-label={c("Practice steps", "Übungsschritte")}>
         {[
@@ -120,19 +128,8 @@ export default function ItemCard({
           </li>
         ))}
       </ol>
-      {issued ? (
-        question
-      ) : (
-        <details>
-          <summary>
-            {step === 4
-              ? c("Review question and answer", "Aufgabe und Antwort ansehen")
-              : c("Review question", "Aufgabe ansehen")}
-          </summary>
-          {question}
-          {step === 4 && answer}
-        </details>
-      )}
+      {question}
+      {answer}
       {supported ? (
         <strong>
           {c(
@@ -144,7 +141,7 @@ export default function ItemCard({
         a.assisted && <strong>{c("Assisted practice", "Unterstützte Übung")}</strong>
       )}
       <Problem error={gate.query.error} retry={gate.query.refetch} />
-      {issued ? (
+      {issued && (
         <ResponseForm
           attempt={a}
           path={path}
@@ -152,8 +149,6 @@ export default function ItemCard({
           disabled={action.isPending || asking}
           commit={(body) => action.mutate({ step: "answer", body })}
         />
-      ) : (
-        step !== 4 && answer
       )}
       {a.stage === "committed" && (
         <fieldset className="rate-answer" disabled={action.isPending}>
@@ -226,9 +221,7 @@ export default function ItemCard({
       {feedback && a.reveal && <Sources sources={a.item.anchors} />}
       <Conversation
         title={
-          issued
-            ? c("This question · help counts as assisted", "Diese Aufgabe · Hilfe wird vermerkt")
-            : c("This answer", "Diese Antwort")
+          issued ? t("study.lock") + " " + t("study.assisted") : c("This answer", "Diese Antwort")
         }
         blocked={
           !gate.available
@@ -237,10 +230,7 @@ export default function ItemCard({
                 "Tutor während der Prüfungsbeschränkung oder Prüfung des Zugriffs nicht verfügbar.",
               )
             : !visible
-              ? c(
-                  "Rate your confidence and reveal the solution first.",
-                  "Gib zuerst deine Sicherheit an und zeige die Lösung an.",
-                )
+              ? t("study.lock")
               : undefined
         }
         cid={cid}
