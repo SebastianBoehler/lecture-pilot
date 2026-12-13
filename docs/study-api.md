@@ -170,15 +170,17 @@ sources:[Anchor], item_ids[]}` or 202 `{status: "generating"}`. GET starts gener
 - `POST /courses/{cid}/lessons/{concept_id}/regenerate` → 202; the next GET answers 202.
 - `GET /courses/{cid}/posters/{concept_id}` → 200 `{concept_id, generated_at, caption,
 visual}` or 202 `{status: "generating"}`: one utility-tier call over the concept and its open
-  pages (no exercises, no sealed, solution or past-exam pages). `visual.type` ∈
+  teaching pages (slides, script, notes, formula sheets; never exercises, sealed, solution or
+  past-exam pages). `visual.type` ∈
   `function_plot {expression, tree, parameters: {}, x_min, x_max, x_label, y_label}`, `steps
 {points:[{x, y}], x_label, y_label}`, `bars {bars:[{label, value}], cumulative}`, `flow
 {nodes:[{id, label}], edges:[{from, to, label}], layout: line|cycle|tree}`, `timeline
-{events:[{when, label}]}`, `formula {tex}`, `typographic`. Visible text that copies a
-  reference solution or names an answer of the topic's items is rejected. A poster
-  regenerates when the concept's title or summary or the course language changes. 502
-  `{detail: {code: "poster_failed"}}` until then or `POST .../regenerate`; 409 under exam
-  conditions. The UI shows posters beside teaching only, never before a check.
+{events:[{when, label}]}`, `formula {tex}`, `typographic`. Visible text and numbers that copy
+  a reference solution or name an answer of the topic's practisable items are rejected (sealed
+  items never take part). A poster regenerates when the knowledge revision, the concept's title
+  or summary or the course language changes, or a page it used is no longer an open teaching
+  page. 502 `{detail: {code: "poster_failed"}}` until then or `POST .../regenerate`; 409
+  under exam conditions (also for `regenerate`, area renames and moves). The UI shows posters beside teaching only, never before a check.
 - Markdown: `# title`, `## sections`, and after them version-1 fences
   `:::component\n{"version":1,"id","type","title"?,"prompt"?,"data"}\n:::`.
   `mcq_check`, `numeric_answer`, `ordering` and `formula_answer` (free response,

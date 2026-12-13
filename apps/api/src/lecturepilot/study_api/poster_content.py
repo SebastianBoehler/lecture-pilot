@@ -10,6 +10,7 @@ items. Posters are shown only beside teaching, never before a check.
 from __future__ import annotations
 
 import math
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
@@ -18,7 +19,7 @@ from lecturepilot.canvas.canvas_math import math_block_error
 from lecturepilot.llm.provider_json_schema import provider_json_schema
 from lecturepilot.study.ingest.artifacts import language_line
 from lecturepilot.study.items import Item
-from lecturepilot.study_api.help_content import leaks
+from lecturepilot.study_api.help_content import leaks, names_expression
 from lecturepilot.study_api.lessons import Excerpt
 from lecturepilot.study_api.model_seam import StudyCall
 from lecturepilot.study_api.plot_expression import (
@@ -28,6 +29,7 @@ from lecturepilot.study_api.plot_expression import (
 )
 
 POSTER_PROMPT = "poster-v3"
+_NODE_ID = re.compile(r"[A-Za-z0-9_-]{1,24}")
 VisualType = Literal["function_plot", "steps", "bars", "flow", "timeline", "formula", "typographic"]
 
 INSTRUCTIONS = """You design one bold, poster-like visual that shows the core idea of a course topic at
@@ -151,18 +153,7 @@ def visual_of(out: PosterOut) -> dict:
         bars = [{"label": _short(b.label, 24, "bar label"), "value": b.value} for b in out.bars]
         return {"type": kind, "bars": bars, "cumulative": bool(out.cumulative)}
     if kind == "flow":
-        ids = [n.id for n in out.nodes]
-        if not 2 <= len(ids) <= 8 or len(set(ids)) != len(ids) or len(out.edges) > 12:
-            raise ValueError("flow needs 2 to 8 distinct nodes and at most 12 edges")
-        if any(e.from_node not in ids or e.to_node not in ids for e in out.edges):
-            raise ValueError("edges must join listed nodes")
-        nodes = [{"id": n.id, "label": _short(n.label, 32, "node label")} for n in out.nodes]
-        edges = [
-            {"from": e.from_node, "to": e.to_node,
-             "label": _short(e.label, 24, "edge label") if e.label else None}
-            for e in out.edges
-        ]  # fmt: skip
-        return {"type": kind, "nodes": nodes, "edges": edges, "layout": out.layout or "line"}
+        return {"type": kind, **_flow(out)}
     if kind == "timeline":
         if not 2 <= len(out.events) <= 8:
             raise ValueError("timeline needs 2 to 8 events")
@@ -173,19 +164,61 @@ def visual_of(out: PosterOut) -> dict:
         return {"type": kind, "events": events}
     if kind == "formula":
         tex = (out.tex or "").strip()
-        if not 1 <= len(tex) <= 160 or "$" in tex or (error := math_block_error(tex)):
-            raise ValueError(f"tex must be one short safe formula{': ' + error if tex else ''}")
+        if not 1 <= len(tex) <= 160 or "$" in tex:
+            raise ValueError("tex must be one formula of at most 160 characters without $")
+        if error := math_block_error(tex):
+            raise ValueError(f"tex is not a safe formula: {error}")
         return {"type": kind, "tex": tex}
     return {"type": "typographic"}
 
 
+def _flow(out: PosterOut) -> dict:
+    ids = [n.id for n in out.nodes]
+    if not 2 <= len(ids) <= 8 or len(set(ids)) != len(ids) or len(out.edges) > 12:
+        raise ValueError("flow needs 2 to 8 distinct nodes and at most 12 edges")
+    if not all(_NODE_ID.fullmatch(i) for i in ids):
+        raise ValueError("node ids are 1 to 24 letters, digits, - or _")
+    pairs = [(e.from_node, e.to_node) for e in out.edges]
+    if any(a not in ids or b not in ids or a == b for a, b in pairs):
+        raise ValueError("edges must join two different listed nodes")
+    layout = out.layout or "line"
+    if layout == "tree" and len({b for _, b in pairs}) != len(pairs):
+        raise ValueError("in a tree every node has at most one parent")
+    nodes = [{"id": n.id, "label": _short(n.label, 32, "node label")} for n in out.nodes]
+    edges = [
+        {"from": e.from_node, "to": e.to_node,
+         "label": _short(e.label, 24, "edge label") if e.label else None}
+        for e in out.edges
+    ]  # fmt: skip
+    return {"nodes": nodes, "edges": edges, "layout": layout}
+
+
 def _visible(visual: dict, caption: str) -> str:
-    parts = [caption, visual.get("x_label", ""), visual.get("y_label", ""), visual.get("tex", "")]
-    parts += [b["label"] for b in visual.get("bars", [])]
+    """Every text and number the poster renders."""
+    parts = [caption, visual.get("x_label"), visual.get("y_label"), visual.get("tex")]
+    parts += [visual.get("expression")]
+    numbers = [visual.get("x_min"), visual.get("x_max")]
+    numbers += [v for p in visual.get("points", []) for v in (p["x"], p["y"])]
+    for bar in visual.get("bars", []):
+        parts.append(bar["label"])
+        numbers.append(bar["value"])
     parts += [n["label"] for n in visual.get("nodes", [])]
-    parts += [e["label"] or "" for e in visual.get("edges", [])]
+    parts += [e["label"] for e in visual.get("edges", [])]
     parts += [f"{e['when']} {e['label']}" for e in visual.get("events", [])]
+    parts += [f"{n:g}" for n in numbers if n is not None]
     return " ".join(p for p in parts if p)
+
+
+def poster_leaks(text: str, item: Item) -> bool:
+    """Whether visible poster text names a private answer of an item."""
+    if leaks(text, item):
+        return True
+    if item.form == "mcq":
+        key = next((c.text for c in item.choices if c.id == item.private.mcq_key), "")
+        if len(key) >= 4 and re.search(rf"(?<!\w){re.escape(key)}(?!\w)", text, re.I):
+            return True
+    expression = item.private.answer_expression
+    return bool(expression) and names_expression(text, expression)
 
 
 def poster_call(title: str, summary: str, kind: str, language: str,
@@ -201,7 +234,7 @@ def poster_call(title: str, summary: str, kind: str, language: str,
         caption = _short(out.caption, 160, "caption")
         visual = visual_of(out)
         text = _visible(visual, caption)
-        if any(leaks(text, item) for item in guarded):
+        if any(poster_leaks(text, item) for item in guarded):
             raise ValueError(
                 "the poster names an exercise answer or solution; use your own example"
             )

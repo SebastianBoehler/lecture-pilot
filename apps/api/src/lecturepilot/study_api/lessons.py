@@ -74,8 +74,15 @@ class LessonInputs:
     revision: str
 
 
-def concept_excerpts(store: StudyStore, course_id: str, concept: Concept) -> list[Excerpt]:
-    materials = {m.digest: m for m in open_materials(store, course_id) if m.role != "past_exam"}
+def concept_excerpts(
+    store: StudyStore, course_id: str, concept: Concept, roles: set[str] | None = None
+) -> list[Excerpt]:
+    """Open pages anchoring the concept (else search hits); `roles` narrows the materials."""
+    materials = {
+        m.digest: m
+        for m in open_materials(store, course_id)
+        if m.role != "past_exam" and (roles is None or m.role in roles)
+    }
     pages = [(a.material_digest, a.page) for a in concept.anchors]
     if len(pages) < 2:
         try:

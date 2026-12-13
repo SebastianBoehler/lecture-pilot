@@ -123,3 +123,53 @@ def test_areas_are_closed_under_exam_conditions(study):
     mock = client.post(f"/courses/{course_id}/study/mocks", json={"timed": True, "minutes": 30})
     refused = client.get(url(course_id))
     assert refused.status_code == 409 and refused.json()["mock_id"] == mock.json()["mock_id"]
+
+
+def test_every_area_change_is_refused_under_exam_conditions(study):
+    client, course_id, _ = study
+    areas = generate(client, course_id).json()["areas"]
+    client.post(f"/courses/{course_id}/study/mocks", json={"timed": True, "minutes": 30})
+    concept = f"/courses/{course_id}/knowledge/concepts/c-conv"
+    assert client.patch(url(course_id, areas[0]["id"]), json={"title": "X"}).status_code == 409
+    assert client.patch(concept, json={"area_id": areas[0]["id"]}).status_code == 409
+    assert client.post(url(course_id, "regenerate")).status_code == 409
+
+
+def test_an_emptied_area_can_be_renamed_and_filled_again(study):
+    client, course_id, _ = study
+    areas = generate(client, course_id).json()["areas"]
+    transforms, systems = areas[0]["id"], areas[1]["id"]
+    concept = f"/courses/{course_id}/knowledge/concepts/c-conv"
+    client.patch(concept, json={"area_id": transforms})
+    renamed = client.patch(url(course_id, systems), json={"title": "Filters"})
+    assert renamed.status_code == 200
+    assert (renamed.json()["title"], renamed.json()["concept_count"]) == ("Filters", 0)
+    client.patch(concept, json={"area_id": systems})
+    titles = {a["id"]: a["title"] for a in client.get(url(course_id)).json()["areas"]}
+    assert titles[systems] == "Filters"
+
+
+def test_a_superseded_area_generation_does_not_publish(study):
+    client, course_id, _ = study
+    from lecturepilot.study_api import routes_areas
+    from lecturepilot.study_api.area_store import read_areas
+    from lecturepilot.study_api.store import StudyStore
+
+    store = StudyStore(client.app.state.study.layout, "owner", "s")
+    first = routes_areas._claim(store, course_id, running=False)
+    second = routes_areas._claim(store, course_id, running=False, restart=True)
+    fake = client.app.state.study.models
+    client.portal.call(routes_areas._generate, fake, store, course_id, first)
+    record = read_areas(store, course_id)
+    assert record["status"] == "generating" and record["generation"] == second
+
+
+def test_the_failure_fingerprint_follows_titles_and_summaries():
+    from lecturepilot.study.knowledge import Concept
+    from lecturepilot.study_api.area_store import inputs_key
+
+    def concept(title):
+        return Concept(id="c-a", title=title, summary="S", kind="concept", exam_weight=1.0,
+                       weight_basis="exercise_frequency")  # fmt: skip
+
+    assert inputs_key([concept("A")], "de") != inputs_key([concept("B")], "de")

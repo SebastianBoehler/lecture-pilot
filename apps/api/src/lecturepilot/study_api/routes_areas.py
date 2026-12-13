@@ -18,13 +18,13 @@ from lecturepilot.study_api.area_store import (
     AREAS_FORMAT,
     assignment,
     carry_owner_edits,
-    concepts_key,
+    inputs_key,
     is_current,
-    read_areas,
     update,
 )
 from lecturepilot.study_api.context import StudyServices, services, study_store
 from lecturepilot.study_api.item_wire import Wire
+from lecturepilot.study_api.job_records import new_generation
 from lecturepilot.study_api.mock_store import require_no_exam_conditions
 from lecturepilot.study_api.model_seam import StudyModels
 from lecturepilot.study_api.store import StudyStore, now
@@ -74,79 +74,102 @@ def areas_view(store: StudyStore, course_id: str, record: dict) -> AreasView:
     )
 
 
-def _read(store: StudyStore, course_id: str, running: bool, restart: bool = False):
+def _claim(store: StudyStore, course_id: str, running: bool, restart: bool = False):
+    """The current areas, GENERATING, or the id of a newly claimed generation (atomic)."""
     require_no_exam_conditions(store, course_id, "Subject areas")
     snapshot = store.require_snapshot(course_id)
     language = store.course(course_id).language
     ids = {c.id for c in snapshot.concepts}
-    record = read_areas(store, course_id)
-    if not restart and is_current(record, ids, language):
+    key = inputs_key(snapshot.concepts, language)
+    outcome: dict = {}
+
+    def change(record: dict) -> dict | None:
+        if not restart and is_current(record, ids, language):
+            outcome["ready"] = True
+        elif running:
+            outcome["busy"] = True
+        elif not restart and record.get("status") == "failed" and record.get("inputs_key") == key:
+            outcome["failed"] = record.get("error")
+        else:
+            outcome["generation"] = new_generation()
+            return {**record, "status": "generating", "generation": outcome["generation"],
+                    "inputs_key": key}  # fmt: skip
+        return None
+
+    record = update(store, course_id, change)
+    if "ready" in outcome:
         return areas_view(store, course_id, record)
-    if running:
-        return GENERATING
-    key = concepts_key(ids, language)
-    if not restart and record.get("status") == "failed" and record.get("concepts_key") == key:
-        raise HTTPException(502, {"code": "areas_failed", "error": record.get("error")})
-    update(store, course_id, lambda r: {**r, "status": "generating", "concepts_key": key})
-    return None
+    if "failed" in outcome:
+        raise HTTPException(502, {"code": "areas_failed", "error": outcome["failed"]})
+    return outcome.get("generation", GENERATING)
 
 
-async def _generate(models: StudyModels, store: StudyStore, course_id: str) -> None:
-    def inputs():
-        snapshot = store.require_snapshot(course_id)
-        return list(snapshot.concepts), store.course(course_id).language
+async def _generate(models: StudyModels, store: StudyStore, course_id: str, generation: str):
+    def publish(fields) -> None:
+        def change(previous: dict) -> dict | None:
+            if previous.get("generation") != generation:
+                return None  # superseded by a later claim
+            return {**previous, **fields(previous)}
 
-    concepts, language = await run_in_threadpool(inputs)
-    key = concepts_key((c.id for c in concepts), language)
+        update(store, course_id, change)
+
     try:
+
+        def inputs():
+            snapshot = store.require_snapshot(course_id)
+            return list(snapshot.concepts), store.course(course_id).language
+
+        concepts, language = await run_in_threadpool(inputs)
         fresh, model = await build_areas(models, concepts, language)
     except Exception as error:  # surfaced to the reader as a failed generation
         log.warning("areas %s failed: %s", course_id, error)
         message = str(error)[:300] or "Generation failed."
-        failed = {"status": "failed", "error": message, "concepts_key": key}
-        await run_in_threadpool(update, store, course_id, lambda r: {**r, **failed})
+        await run_in_threadpool(publish, lambda _: {"status": "failed", "error": message})
         return
 
-    def save(previous: dict) -> dict:
+    def ready(previous: dict) -> dict:
         areas, moves = carry_owner_edits(fresh, previous)
         return {
             "status": "ready",
             "format": AREAS_FORMAT,
             "language": language,
-            "concepts_key": key,
             "generated_at": now().isoformat(),
             "model": model,
+            "error": None,
             "areas": areas,
             "moves": moves,
         }
 
-    await run_in_threadpool(update, store, course_id, save)
+    await run_in_threadpool(publish, ready)
 
 
-def _start(study: StudyServices, store: StudyStore, course_id: str) -> None:
-    study.areas.start(course_id, KEY, lambda: _generate(study.models, store, course_id))
+def _start(study: StudyServices, store: StudyStore, course_id: str, generation: str) -> None:
+    work = lambda: _generate(study.models, store, course_id, generation)  # noqa: E731
+    study.areas.start(course_id, KEY, work)
 
 
 @router.get("", response_model=None)
 async def areas(course_id: str, store: Store, study: Services):
     running = study.areas.running(course_id, KEY)
-    found = await run_in_threadpool(_read, store, course_id, running)
+    found = await run_in_threadpool(_claim, store, course_id, running)
     if isinstance(found, AreasView):
         return found
-    if found is None:
-        _start(study, store, course_id)
+    if isinstance(found, str):
+        _start(study, store, course_id, found)
     return JSONResponse(GENERATING, status_code=202)
 
 
 @router.post("/regenerate", status_code=202)
 async def regenerate(course_id: str, store: Store, study: Services) -> dict:
-    if not study.areas.running(course_id, KEY):
-        await run_in_threadpool(_read, store, course_id, False, True)
-        _start(study, store, course_id)
+    running = study.areas.running(course_id, KEY)
+    found = await run_in_threadpool(_claim, store, course_id, running, True)
+    if isinstance(found, str):
+        _start(study, store, course_id, found)
     return GENERATING
 
 
-def _rename(store: StudyStore, course_id: str, area: str, title: str) -> AreasView:
+def _rename(store: StudyStore, course_id: str, area: str, title: str) -> AreaView:
+    require_no_exam_conditions(store, course_id, "Subject areas")
     title = " ".join(title.split())
     if not title or len(title) > 60:
         raise HTTPException(422, "An area title needs 1 to 60 characters.")
@@ -160,19 +183,22 @@ def _rename(store: StudyStore, course_id: str, area: str, title: str) -> AreasVi
         ]
         return {**record, "areas": renamed}
 
-    return areas_view(store, course_id, update(store, course_id, change))
+    view = areas_view(store, course_id, update(store, course_id, change))
+    found = next((a for a in view.areas if a.id == area), None)
+    # An area whose topics were all moved out keeps its new title for later moves back.
+    return found or AreaView(
+        id=area, title=title, exam_weight=0, concept_count=0, order=len(view.areas)
+    )
 
 
 @router.patch("/{area_id}")
 async def rename(course_id: str, area_id: str, body: AreaPatch, store: Store) -> AreaView:
-    view = await run_in_threadpool(_rename, store, course_id, area_id, body.title)
-    found = next((a for a in view.areas if a.id == area_id), None)
-    if found is None:  # renamed, but every topic was moved out of it
-        raise HTTPException(404, "Area has no topics.")
-    return found
+    return await run_in_threadpool(_rename, store, course_id, area_id, body.title)
 
 
 def move_concept(store: StudyStore, course_id: str, concept_id: str, area: str) -> None:
+    require_no_exam_conditions(store, course_id, "Subject areas")
+
     def change(record: dict) -> dict:
         if area not in {a["id"] for a in record.get("areas", [])}:
             raise HTTPException(404, "Area not found.")

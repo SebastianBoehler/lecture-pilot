@@ -63,3 +63,23 @@ def write_blob(path: Path, data: bytes, root: Path) -> None:
     except BaseException:
         temporary.unlink(missing_ok=True)
         raise
+
+
+def replace_bytes(path: Path, data: bytes, root: Path) -> None:
+    """Atomically write or replace a confined regular file."""
+    ensure_durable_directory(path.parent)
+    check_confined(path, root)
+    if path.is_symlink():
+        raise LinkedPath(f"{path.name} is a link")
+    temporary = path.with_name(f".{path.name}.{secrets.token_hex(8)}.tmp")
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+        fsync_directory(path.parent)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
