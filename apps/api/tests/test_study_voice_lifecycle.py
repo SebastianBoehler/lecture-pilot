@@ -139,3 +139,16 @@ def test_cost_counts_transcription_and_is_unknown_without_usage(study, tmp_path)
     assert row["stage"] == "study.voice" and row["estimated_cost_usd"] == pytest.approx(0.0017)
     feed(client, fake, response_done("r1", usage=None))
     assert published(client, vid, "usage")[-1]["cost_usd"] is None
+
+
+def test_a_drained_buffer_marks_every_earlier_queued_reply_as_played(study):
+    client, course_id, fake = study
+    call = open_call(client, course_id, concept_id="c-ft")
+    first = {"type": "response.output_audio_transcript.done", "item_id": "a1",
+             "response_id": "r1", "transcript": "Let me open that slide."}  # fmt: skip
+    second = {"type": "response.output_audio_transcript.done", "item_id": "a2",
+              "response_id": "r2", "transcript": "Look here: the definition."}  # fmt: skip
+    feed(client, fake, first, response_done("r1", usage=USAGE), second)
+    feed(client, fake, {"type": "output_audio_buffer.stopped", "response_id": "r2"})
+    texts = [t["text"] for t in turns(client, course_id, call["history_id"])]
+    assert texts == ["Let me open that slide.", "Look here: the definition."]

@@ -152,10 +152,18 @@ class VoiceEvents:
         self._caption(item_id, interrupted=True)
 
     def _played(self, response_id: str | None) -> None:
-        for turn in self.turns.values():
-            if turn["role"] != "assistant" or turn.get("interrupted"):
-                continue
-            if response_id is None or turn.get("response") in (None, response_id):
+        """The output buffer drained after `response_id`. It plays in order, so every tutor
+        turn queued up to that response's last item was heard (cut ones stay cut)."""
+        last = -1
+        for index, item_id in enumerate(self.items):
+            turn = self.turns[item_id]
+            if turn["role"] == "assistant" and (
+                response_id is None or turn.get("response") in (None, response_id)
+            ):
+                last = index
+        for item_id in self.items[: last + 1]:
+            turn = self.turns[item_id]
+            if turn["role"] == "assistant" and not turn.get("interrupted"):
                 turn["played"] = True
 
     def _error(self, error: dict) -> None:
