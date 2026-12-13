@@ -7,7 +7,14 @@ import json
 from datetime import datetime, timezone
 from typing import Annotated, Literal, Union
 
-from pydantic import AwareDatetime, Field, TypeAdapter, field_validator, model_validator
+from pydantic import (
+    AwareDatetime,
+    Field,
+    StringConstraints,
+    TypeAdapter,
+    field_validator,
+    model_validator,
+)
 
 from lecturepilot.study.records import NonEmpty, StrictRecord
 
@@ -15,6 +22,7 @@ EVENT_SCHEMA_VERSION = 1
 
 IssueMode = Literal["placement", "new", "review", "probe", "mixed", "mock", "sealed_mock"]
 HelpLevel = Literal["prompt", "cue", "sibling_worked_example", "worked_step", "tutor", "solution"]
+IssueVariant = Literal["standard", "without_choices"]
 
 
 class CriterionVerdict(StrictRecord):
@@ -45,11 +53,13 @@ class _EventBase(StrictRecord):
 
 
 class ItemIssued(_EventBase):
-    """An item was shown to the learner; opens attempt `attempt_id`."""
+    """An item was shown to the learner; opens attempt `attempt_id`. `variant` is the
+    presentation contract the attempt is bound to (an MCQ shown without its choices)."""
 
     type: Literal["item_issued"] = "item_issued"
     attempt_id: NonEmpty
     mode: IssueMode
+    variant: IssueVariant = "standard"
 
     @model_validator(mode="after")
     def _item(self) -> ItemIssued:
@@ -70,6 +80,8 @@ class HelpOpened(_EventBase):
     def _attempt(self) -> HelpOpened:
         if self.before_commit and not self.attempt_id:
             raise ValueError("help opened before commit must name the open attempt")
+        if self.level == "sibling_worked_example" and not self.source_item_id:
+            raise ValueError("a sibling worked example must name its source item")
         return self
 
 
@@ -77,6 +89,8 @@ class AnswerCommitted(_EventBase):
     type: Literal["answer_committed"] = "answer_committed"
     attempt_id: NonEmpty
     answer_ref: NonEmpty
+    # Digest of the stored answer bytes: the payload digest covers `answer_ref`, not the file.
+    answer_sha256: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")] | None = None
     could_not_start: bool
     elapsed_s: Annotated[int, Field(ge=0)]
 
@@ -163,7 +177,8 @@ class ItemFlagged(_EventBase):
 
 class PlanOverridden(_EventBase):
     type: Literal["plan_overridden"] = "plan_overridden"
-    action: Literal["skip_placement", "set_course_minutes", "skip_entry"]
+    # A per-entry skip needs a replayable entry identity first; it is not offered yet.
+    action: Literal["skip_placement", "set_course_minutes"]
     minutes: Annotated[int, Field(ge=0)] | None = None
     note: str | None = None
 
@@ -205,7 +220,11 @@ def parse_event_json(line: str | bytes) -> StudyEvent:
 
 
 def dump_event_json(event: StudyEvent) -> str:
-    return event.model_dump_json()
+    """Serialise and prove the line parses back to the same event before anyone writes it."""
+    line = event.model_dump_json()
+    if parse_event_json(line) != event:
+        raise ValueError(f"event {event.event_id} does not survive a JSON round trip")
+    return line
 
 
 def payload_digest(event: StudyEvent) -> str:
