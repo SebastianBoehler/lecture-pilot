@@ -257,6 +257,23 @@ class VoiceCalls:
     def __init__(self) -> None:
         self.calls: dict[str, VoiceCall] = {}
         self.creating = asyncio.Lock()
+        # Provider calls created but not (yet) owned by a VoiceCall: every failure between
+        # `create_call` and registration leaves the id here until its hang-up is confirmed.
+        self.untracked: dict[str, object] = {}
+
+    def created(self, client, call_id: str) -> None:
+        self.untracked[call_id] = client
+
+    def owned(self, call_id: str) -> None:
+        self.untracked.pop(call_id, None)
+
+    async def hang_up_untracked(self, call_id: str) -> None:
+        client = self.untracked.get(call_id)
+        try:
+            await client.hangup(call_id)
+        except RealtimeError:
+            return
+        self.owned(call_id)
 
     def get(self, course_id: str, voice_id: str) -> VoiceCall | None:
         call = self.calls.get(voice_id)
@@ -267,7 +284,9 @@ class VoiceCalls:
         has not confirmed one: no new call may start then."""
         for other in list(self.calls.values()):
             await other.end(reason)  # an ended call retries an unconfirmed hang-up
-        return all(c.hung_up for c in self.calls.values())
+        for call_id in list(self.untracked):
+            await self.hang_up_untracked(call_id)
+        return not self.untracked and all(c.hung_up for c in self.calls.values())
 
     async def replace(self, call: VoiceCall) -> None:
         for other in list(self.calls.values()):

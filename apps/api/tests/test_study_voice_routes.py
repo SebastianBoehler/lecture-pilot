@@ -138,8 +138,8 @@ def test_turns_join_the_shared_history_and_the_stream_ends_once(study):
         {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1",
          "transcript": "Was ist eine Faltung?"},
         {"type": "response.output_audio_transcript.done", "item_id": "a1",
-         "transcript": "Erkläre es zuerst selbst."},
-        {"type": "output_audio_buffer.stopped"},
+         "response_id": "r1", "transcript": "Erkläre es zuerst selbst."},
+        {"type": "output_audio_buffer.stopped", "response_id": "r1"},
     )  # fmt: skip
     captions = published(client, vid, "caption")
     assert [(c["role"], c["order"], c["final"], c["played"]) for c in captions] == [

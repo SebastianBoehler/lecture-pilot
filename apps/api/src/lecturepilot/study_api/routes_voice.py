@@ -132,13 +132,12 @@ async def _create(course_id, body: CallBody, store, study: StudyServices, reques
         created = await client.create_call(body.sdp, config)
     except RealtimeError as error:
         raise HTTPException(502, str(error)) from error
+    study.voice.created(client, created.call_id)  # tracked until a VoiceCall owns it
     try:
         sideband = await client.attach(created.call_id)
     except RealtimeError as error:
-        try:
-            await client.hangup(created.call_id)
-        except RealtimeError:
-            pass  # the browser drops its peer connection on the 502 as well
+        # Still tracked if the hang-up fails: the next create retries it first (else 502).
+        await study.voice.hang_up_untracked(created.call_id)
         raise HTTPException(502, str(error)) from error
     call = VoiceCall(
         voice_id=new_id("v"),
@@ -154,6 +153,7 @@ async def _create(course_id, body: CallBody, store, study: StudyServices, reques
     )
     holder.append(call)
     await study.voice.replace(call)
+    study.voice.owned(created.call_id)
     call.start()
     return {
         "sdp": created.answer_sdp,

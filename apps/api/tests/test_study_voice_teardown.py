@@ -102,6 +102,58 @@ def test_a_call_ending_marks_unplayed_tutor_captions_interrupted(study):
     assert last["interrupted"] and last["text"] == ""
 
 
+def test_a_reply_added_before_the_last_one_stopped_is_not_confirmed_by_it(study):
+    client, course_id, fake = study
+    call = open_call(client, course_id, concept_id="c-ft")
+    vid, history_id = call["voice_id"], call["history_id"]
+    feed(client, fake, said("a1", "r1", "First reply."), response_done("r1"))
+    added = {"type": "conversation.item.added",
+             "item": {"id": "a2", "type": "message", "role": "assistant", "content": []}}  # fmt: skip
+    feed(client, fake, added, {"type": "output_audio_buffer.stopped", "response_id": "r1"})
+    feed(client, fake, said("a2", "r2", "The answer is 42."))
+    feed(client, fake, {"type": "output_audio_buffer.cleared", "response_id": "r2"})
+    last = [c for c in published(client, vid, "caption") if c["item_id"] == "a2"][-1]
+    assert last["interrupted"] and not last["played"] and last["text"] == ""
+    client.delete(voice_url(course_id, vid))
+    saved = turns(client, course_id, history_id)
+    assert [t["text"] for t in saved] == ["First reply.", "[interrupted]"]
+    assert "42" not in json.dumps(saved)
+
+
+def test_a_cancelled_response_cuts_a_reply_not_yet_bound_to_it(study):
+    client, course_id, fake = study
+    vid = open_call(client, course_id, concept_id="c-ft")["voice_id"]
+    added = {"type": "conversation.item.added",
+             "item": {"id": "a1", "type": "message", "role": "assistant", "content": []}}  # fmt: skip
+    delta = {"type": "response.output_audio_transcript.delta", "item_id": "a1", "delta": "Half"}
+    feed(client, fake, added, delta, response_done("r1", status="cancelled"))
+    last = [c for c in published(client, vid, "caption") if c["item_id"] == "a1"][-1]
+    assert last["interrupted"] and last["text"] == ""
+
+
+def test_a_provider_call_left_by_a_failed_attach_blocks_the_next_one(study):
+    client, course_id, fake = study
+    refusing, original = [True], fake.hangup
+
+    async def broken_attach(call_id):
+        raise RealtimeError("Could not attach to the voice call.", 500)
+
+    async def flaky(call_id):
+        if refusing[0]:
+            raise RealtimeError("Could not confirm the hang-up.", 500)
+        await original(call_id)
+
+    attach, fake.attach, fake.hangup = fake.attach, broken_attach, flaky
+    body = {"sdp": OFFER, "concept_id": "c-ft"}
+    assert client.post(voice_url(course_id, "calls"), json=body).status_code == 502
+    fake.attach = attach
+    again = client.post(voice_url(course_id, "calls"), json=body)
+    assert again.status_code == 502 and len(fake.created) == 1  # rtc_test1 still unconfirmed
+    refusing[0] = False
+    open_call(client, course_id, concept_id="c-ft")
+    assert fake.hung_up == ["rtc_test1"] and len(fake.created) == 2
+
+
 def test_usage_without_a_breakdown_is_priced_at_the_audio_rate():
     fields = usage_fields({"input_tokens": 100, "output_tokens": 200, "total_tokens": 300})
     cost = estimate_usd("gpt-realtime-2.1", fields)
