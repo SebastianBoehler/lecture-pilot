@@ -30,7 +30,9 @@ it("offers one starting check from a batch and preserves the server's selected e
     return attempt;
   });
   await screen.findByText("Quick check 6 of 24");
-  expect(screen.getAllByText("Placement check")).toHaveLength(3);
+  // the list numbers the checks the same way and never names their topic
+  expect(screen.getByText("Quick check 1 of 24")).toBeVisible();
+  expect(screen.queryByText(/Topic \d/)).toBeNull();
   expect(screen.queryAllByRole("button", { name: /Placement:/ })).toHaveLength(0);
   await click(/Start check/);
   expect(await screen.findByRole("group", { name: "Choose the slope" })).toBeVisible();

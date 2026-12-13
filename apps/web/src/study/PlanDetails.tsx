@@ -82,7 +82,7 @@ export function PlanDetails({
                 <li key={e.entry_id}>
                   <span aria-hidden="true">{String(i + 2).padStart(2, "0")}</span>
                   <div>
-                    <strong>{check ? t("study.check") : title}</strong>
+                    <strong>{title}</strong>
                     {!check && reason && <small>{reason}</small>}
                   </div>
                   <b>{t("study.minutes", { n: e.est_minutes })}</b>

@@ -1,5 +1,4 @@
 export const deMessages: Record<keyof typeof import("./i18nMessages.en").enMessages, string> = {
-  "study.check": "Einstufungsaufgabe",
   "study.gap": "Bei diesem Tempo reicht die Zeit bis zur Klausur nicht für alle Themen.",
   "study.after": "Danach",
   "study.examDays": "Klausur in {days} Tagen",

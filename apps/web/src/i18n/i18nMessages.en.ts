@@ -1,5 +1,4 @@
 export const enMessages = {
-  "study.check": "Placement check",
   "study.gap": "At this pace, there won’t be time for every topic before the exam.",
   "study.after": "After that",
   "study.examDays": "Exam in {days} days",

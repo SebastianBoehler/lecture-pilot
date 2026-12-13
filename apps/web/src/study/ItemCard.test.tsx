@@ -138,3 +138,32 @@ it("reorders by keyboard and sends ordered ids", async () => {
   await click("Commit answer");
   await waitFor(() => expect(order).toBe('["b","a"]'));
 });
+
+it("commits with Ctrl+Enter and rates confidence with a number key", async () => {
+  const calls: string[] = [];
+  const { user } = open(path, (url, _method, body) => {
+    calls.push(url);
+    switch (url.split("/").at(-1)) {
+      case "a":
+        return attempt;
+      case "answer":
+        return committed;
+      case "confidence":
+        expect(body).toEqual({ confidence: 2 });
+        return rated;
+      case "reveal":
+        return revealed;
+    }
+  });
+  await user.click(await screen.findByRole("radio", { name: "Increasing" }));
+  expect(screen.getByRole("button", { name: "Commit answer" })).toHaveAttribute(
+    "aria-keyshortcuts",
+    "Control+Enter Meta+Enter",
+  );
+  await user.keyboard("{Control>}{Enter}{/Control}");
+  await waitFor(() => expect(screen.getByText("How confident are you?")).toHaveFocus());
+  await user.keyboard("2");
+  expect(await screen.findByText("Secret solution")).toBeVisible();
+  expect(calls.filter((s) => s.endsWith("/answer"))).toHaveLength(1);
+  expect(calls.filter((s) => s.endsWith("/confidence"))).toHaveLength(1);
+});

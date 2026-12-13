@@ -25,3 +25,20 @@
 .route-loading p {
   color: var(--color-text-secondary);
 }
+
+/* Keyboard shortcut hint inside a button (Space to talk, Ctrl+Enter to commit). */
+button kbd {
+  margin-inline-start: 8px;
+  padding: 1px 7px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  opacity: 0.8;
+}
+@media (hover: none) {
+  button kbd {
+    display: none; /* touch devices have no keyboard shortcuts */
+  }
+}

@@ -1,5 +1,5 @@
 import { useConfidenceGate } from "./query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useVersionUpdateActivity } from "../shell/VersionUpdateBoundary";
 import { multipart, write } from "./api";
@@ -57,8 +57,28 @@ export function ResponseForm({
     worked_step: c("Show worked step", "Lösungsschritt zeigen"),
   };
   useVersionUpdateActivity(hasAnswer(draft) || disabled || ink);
+  const box = useRef<HTMLFieldSetElement>(null);
+  useEffect(() => {
+    // With a keyboard at hand, typing starts at once; touch screens keep their keyboard closed.
+    const idle = !document.activeElement || document.activeElement === document.body;
+    if (loading || !idle || !window.matchMedia?.("(hover: hover)").matches) return;
+    box.current
+      ?.querySelector<HTMLElement>("textarea, input[type=text], input:not([type])")
+      ?.focus();
+  }, [loading]);
+  const canCommit = hasAnswer(draft) && !ink;
+  const send = () => commit(multipart(draft, a.attempt_id));
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
   return (
-    <fieldset disabled={disabled || hint.isPending || loading}>
+    <fieldset
+      ref={box}
+      disabled={disabled || hint.isPending || loading}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
+        event.preventDefault();
+        if (canCommit && !disabled) send();
+      }}
+    >
       <AnswerEditor
         item={a.item}
         variant={a.variant}
@@ -80,10 +100,12 @@ export function ResponseForm({
       <div className="row">
         <button
           className="primary-button"
-          disabled={!hasAnswer(draft) || ink}
-          onClick={() => commit(multipart(draft, a.attempt_id))}
+          disabled={!canCommit}
+          aria-keyshortcuts="Control+Enter Meta+Enter"
+          onClick={send}
         >
           {c("Commit answer", "Antwort abgeben")}
+          <kbd aria-hidden="true">{mac ? "⌘ ↵" : "Ctrl ↵"}</kbd>
         </button>
         {!confirm && (
           <button disabled={ink} onClick={() => setConfirm("skip")}>

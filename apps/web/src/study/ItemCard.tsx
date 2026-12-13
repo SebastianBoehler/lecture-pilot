@@ -154,7 +154,17 @@ export default function ItemCard({
         />
       )}
       {a.stage === "committed" && (
-        <fieldset className="rate-answer" disabled={action.isPending}>
+        <fieldset
+          className="rate-answer"
+          disabled={action.isPending}
+          onKeyDown={(event) => {
+            const level = Number(event.key);
+            if (!(level >= 1 && level <= 4) || event.metaKey || event.ctrlKey || event.altKey)
+              return;
+            event.preventDefault();
+            action.mutate({ step: "confidence", body: { confidence: level } });
+          }}
+        >
           <legend tabIndex={-1} data-stage-focus>
             {c("How confident are you?", "Wie sicher bist du?")}
           </legend>
@@ -162,6 +172,7 @@ export default function ItemCard({
             {confidenceLabels.map((label, i) => (
               <button
                 key={i}
+                aria-keyshortcuts={String(i + 1)}
                 onClick={() => action.mutate({ step: "confidence", body: { confidence: i + 1 } })}
               >
                 {i + 1} · {label}

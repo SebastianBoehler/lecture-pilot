@@ -161,7 +161,9 @@ criteria_met, grade, correction_allowed, correction`. Nullable values can be abs
   Saved answers use API-relative `images` URLs. The ordinary flow goes from `issued` to
   `committed`, then `confidence` takes `{confidence: 1..4}` before `rated`. A confirmed
   inability to start goes directly to `rated`. A 409 `confidence_required` on reveal or
-  help restores the confidence step and hides feedback.
+  help restores the confidence step and hides feedback. The UI chains `reveal` right after
+  the rating. Keyboard: the answer box takes focus on pointer devices, Ctrl/⌘+Enter commits,
+  keys 1–4 rate confidence.
 - `reveal` returns the attempt with `reference_markdown, worked_solution_markdown,
 criteria[{id,text,points,facet?,required}], criteria_source, option_explanations, correct_choice, correct_choice_text,
 numeric_answer, ordering_solution` in its reveal object. The UI uses `self_mark` for

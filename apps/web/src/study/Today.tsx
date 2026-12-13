@@ -213,6 +213,9 @@ function Next({
         {below}
       </>
     );
+  const bar = !example && (
+    <StartBar day={day} disabled={issue.isPending} start={launch} label={label} />
+  );
   return (
     <>
       <div className="study plan-content">
@@ -244,9 +247,10 @@ function Next({
           </Suspense>
         )}
         <IssueProblem error={issue.error} cid={cid} go={go} />
+        {global && bar /* home: the next action sits right under its card, above the fold */}
         {below}
       </div>
-      {!example && <StartBar day={day} disabled={issue.isPending} start={launch} label={label} />}
+      {!global && bar}
     </>
   );
 }
