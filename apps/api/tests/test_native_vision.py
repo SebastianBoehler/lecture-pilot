@@ -102,6 +102,8 @@ async def test_anthropic_native_format_and_cache_boundary(tmp_path, monkeypatch)
     recorder = ModelUsageRecorder(tmp_path)
     assert await complete(anthropic_settings(monkeypatch), recorder) == {"number": 1}
     row = json.loads(recorder.path.read_text())
+    assert row["cache_write_1h_tokens"] == 20
+    assert row["estimated_cost_usd"] == pytest.approx(0.000154)
     assert (row["input_tokens"], row["cached_input_tokens"], row["cache_write_input_tokens"]) == (
         70,
         40,

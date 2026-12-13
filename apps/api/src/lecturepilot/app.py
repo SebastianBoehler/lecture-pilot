@@ -1,6 +1,6 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Response
+from fastapi import Depends, FastAPI, Response
 from fastapi.concurrency import run_in_threadpool
 
 from lecturepilot.courses.course_routes import register_course_routes
@@ -13,6 +13,7 @@ from lecturepilot.core.storage_layout import StorageLayout
 from lecturepilot.learner.learner_profile_routes import register_learner_profile_routes
 from lecturepilot.learner.user_memory import UserMemoryStore
 from lecturepilot.llm.model_usage import ModelUsageRecorder
+from lecturepilot.llm.usage_report import UsageReport, bind_usage_course, usage_report
 from lecturepilot.runtime_env import load_project_env
 
 
@@ -25,7 +26,12 @@ def create_app() -> FastAPI:
         await run_in_threadpool(initialize_workspace, root)
         yield
 
-    app = FastAPI(title="LecturePilot API", lifespan=lifespan, openapi_url=None)
+    app = FastAPI(
+        title="LecturePilot API",
+        lifespan=lifespan,
+        openapi_url=None,
+        dependencies=[Depends(bind_usage_course)],
+    )
     app.state.layout = StorageLayout(root)
     app.state.model_usage = ModelUsageRecorder(root)
     app.state.user_memory_store = UserMemoryStore(app.state.layout)
@@ -43,6 +49,10 @@ def create_app() -> FastAPI:
         if not all(checks.values()):
             response.status_code = 503
         return {"status": "ok" if all(checks.values()) else "error", "checks": checks}
+
+    @app.get("/usage")
+    def usage() -> UsageReport:
+        return usage_report(app.state.model_usage.path)
 
     register_speech_routes(app, root)
     register_course_routes(app)

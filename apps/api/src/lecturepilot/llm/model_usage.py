@@ -15,6 +15,7 @@ from typing import Any
 from uuid import uuid4
 
 from lecturepilot.core.durable_files import exclusive_file_lock
+from lecturepilot.llm.usage_report import current_course, estimate_usd
 from lecturepilot.llm.model_usage_tokens import usage_tokens_from_response
 from lecturepilot.llm.model_rate_limits import model_request_slot, observe_provider_response
 from lecturepilot.llm.model_provider_errors import is_retryable_provider_error
@@ -29,11 +30,21 @@ logger = logging.getLogger(__name__)
 
 
 class ModelUsageRecorder:
-    def __init__(self, workspace_root: Path) -> None:
+    def __init__(self, workspace_root: Path, *, course_id: str | None = None) -> None:
+        self.course_id = course_id
         self.path = workspace_root / "model-usage.jsonl"
 
     def record(self, **fields: Any) -> None:
-        row = {"time": datetime.now(UTC).isoformat(), **fields}
+        row = {
+            "time": datetime.now(UTC).isoformat(),
+            "course_id": self.course_id or current_course.get(),
+            **fields,
+        }
+        try:
+            row["estimated_cost_usd"] = estimate_usd(row)
+        except Exception:
+            logger.exception("Model usage pricing failed")
+            row["estimated_cost_usd"] = None
         try:
             with exclusive_file_lock(self.path), self.path.open("a", encoding="utf-8") as log:
                 log.write(json.dumps(row) + "\n")
