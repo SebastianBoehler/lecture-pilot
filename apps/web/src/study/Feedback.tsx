@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiUrl } from "../shared/api";
 import { write } from "./api";
 import { useJob } from "./query";
-import { Text } from "./AnswerEditor";
+import { Text, options } from "./AnswerEditor";
 import { useCopy, Problem } from "./ui";
 import type { Item } from "./types";
 import type { Answer, Attempt, Grade, Correction } from "./attemptTypes";
@@ -17,7 +17,7 @@ export function Submitted({ item, answer }: { item: Item; answer: Answer }) {
       {answer.markdown && <Text text={answer.markdown} />}
       {answer.numeric}
       {(answer.ordering ?? (answer.choice ? [answer.choice] : [])).map((id) => (
-        <Text key={id} text={item.choices.find((o) => o.id === id)?.text ?? id} />
+        <Text key={id} text={options(item).find((o) => o.id === id)?.text ?? id} />
       ))}
       {answer.images.map((url) => (
         <img
@@ -159,6 +159,7 @@ export function Feedback({
             <>
               <h3>{c("Your correction", "Deine Korrektur")}</h3>
               <Text text={a.correction.markdown} />
+              {a.correction.feedback_markdown && <Text text={a.correction.feedback_markdown} />}
               {a.correction.success != null && (
                 <p>
                   {a.correction.success
@@ -212,16 +213,15 @@ export function GradeSummary({ grade: g }: { grade: Grade }) {
 function Revise({ path }: { path: string }) {
   const c = useCopy();
   const [markdown, setMarkdown] = useState("");
+  const client = useQueryClient();
   const correction = useMutation({
     mutationFn: () => write<Correction>(path + "/correction", { markdown }),
+    onSuccess: (correction) =>
+      client.setQueryData<Attempt>(
+        [path],
+        (a) => a && { ...a, correction: { markdown, ...correction } },
+      ),
   });
-  if (correction.data)
-    return (
-      <>
-        <Text text={markdown} />
-        <Text text={correction.data.feedback_markdown} />
-      </>
-    );
   return (
     <fieldset disabled={correction.isPending}>
       <label>

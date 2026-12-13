@@ -43,7 +43,7 @@ export type Attempt = {
   confidence?: number;
   reveal?: Reveal;
   grade?: Grade;
-  correction?: { markdown: string; success?: boolean };
+  correction?: { markdown: string; success?: boolean; feedback_markdown?: string };
   criteria_met?: string[];
 };
 export type Mock = {

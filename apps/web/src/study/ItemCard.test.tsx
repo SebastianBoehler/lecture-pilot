@@ -99,7 +99,15 @@ it("reorders by keyboard and sends ordered ids", async () => {
       order = String((data as FormData).get("ordering"));
       return committed;
     }
-    return { ...attempt, item: { ...item, form: "ordering" } };
+    return {
+      ...attempt,
+      item: {
+        ...item,
+        form: "ordering",
+        choices: [],
+        subparts: item.choices.map((x) => ({ label: x.id, stem: x.text })),
+      },
+    };
   });
   const handle = await screen.findByRole("button", { name: "Move step 1" });
   handle.focus();

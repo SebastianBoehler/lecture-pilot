@@ -12,20 +12,27 @@ export function Stem({ item }: { item: Item }) {
   return (
     <div className="stem">
       <Text text={item.stem} />
-      {item.subparts.map((p) => (
-        <div key={p.label}>
-          <strong>{p.label}</strong>
-          <Text text={p.stem} />
-        </div>
-      ))}
+      {item.form !== "ordering" &&
+        item.subparts.map((p) => (
+          <div key={p.label}>
+            <strong>{p.label}</strong>
+            <Text text={p.stem} />
+          </div>
+        ))}
     </div>
   );
+}
+// The public item schema reserves choices for MCQ. Ordering uses labelled subparts.
+export function options(item: Item): Choice[] {
+  return item.form === "ordering"
+    ? item.subparts.map((part) => ({ id: part.label, text: part.stem }))
+    : item.choices;
 }
 export function emptyDraft(item: Item): Draft {
   return {
     images: [],
     could_not_start: false,
-    ordering: item.form === "ordering" ? item.choices.map((x) => x.id) : undefined,
+    ordering: item.form === "ordering" ? options(item).map((x) => x.id) : undefined,
   };
 }
 export function hasAnswer(d: Draft) {
@@ -89,7 +96,7 @@ export function AnswerEditor({
   if (item.form === "ordering")
     return (
       <Ordering
-        choices={item.choices}
+        choices={options(item)}
         order={draft.ordering ?? []}
         change={(ordering) => change({ ordering })}
       />
