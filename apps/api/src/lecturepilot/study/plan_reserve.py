@@ -85,11 +85,7 @@ def choose_review(
     fresh_other = [i for i in others if ctx.fresh(i.id)]
     attempted = {a.family_id for a in ctx.evidence_attempts}
     spendable = sorted(
-        (
-            i
-            for i in fresh_other
-            if spare_fresh(ctx, i, taken) or i.family_id not in attempted
-        ),
+        (i for i in fresh_other if spare_fresh(ctx, i, taken) or i.family_id not in attempted),
         key=lambda i: (not spare_fresh(ctx, i, taken), *rank(i)),
     )
     if spendable:

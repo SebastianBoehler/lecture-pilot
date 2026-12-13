@@ -38,3 +38,38 @@ def test_zero_gap_rehearsal_only_on_the_exam_eve() -> None:
     eve = today(s, snapshot, T0 + DAY + timedelta(hours=3), exam=exam)
     gaps = {sched.family_id: sched.actual_gap_days for sched in eve.schedule}
     assert gaps["f2"] == 0  # rehearsal on the exam eve, on the fresh p3
+
+
+def one_check_per_concept(result) -> None:
+    concepts = [c for e in [*result.entries, *result.more] for c in e.concept_ids]
+    assert len(concepts) == len(set(concepts)), [
+        (e.kind, e.concept_ids) for e in [*result.entries, *result.more]
+    ]
+
+
+def test_deferred_reentry_reserves_its_concepts_from_reviews() -> None:
+    from test_study_pace import kb
+
+    snapshot, s = kb(4, chain=False), skip(Stream())
+    for n, c in enumerate("pqrs"):
+        s.attempt(f"l{c}", f"{c}1", T0 + n * timedelta(minutes=10))
+        s.attempt(f"k{c}", f"{c}3", T0 + DAY + n * timedelta(minutes=10))
+    result = today(s, snapshot, T0 + 8 * DAY, minutes=1)  # nothing fits: all is keep-going
+    assert result.reentry is not None
+    one_check_per_concept(result)
+
+
+def test_no_practice_on_a_concept_whose_check_waits_for_sleep() -> None:
+    from test_study_pace import kb
+
+    snapshot, s = kb(3, chain=False), skip(Stream())
+    evening = T0 + timedelta(hours=13)  # 22:00
+    for n, c in enumerate("pqr"):
+        s.attempt(f"l{c}", f"{c}1", evening + n * timedelta(minutes=10))
+    morning = evening + timedelta(hours=9)  # the next day, before the 12 h minimum
+    result = today(s, snapshot, morning, minutes=240)
+    held = {c for sched in result.schedule
+            if sched.earliest_at and sched.earliest_at > morning for c in sched.concept_ids}  # fmt: skip
+    assert held
+    practised = {c for e in [*result.entries, *result.more] for c in e.concept_ids}
+    assert not held & practised
