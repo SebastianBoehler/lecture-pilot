@@ -1,4 +1,4 @@
-export type UploadMaterialFile = File & {
+type UploadMaterialFile = File & {
   lecturePilotRelativePath?: string;
   webkitRelativePath?: string;
 };
