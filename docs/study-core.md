@@ -60,7 +60,7 @@ written.
   `graded{attempt_id, grader ∈ deterministic|model|owner, model?, criteria_verdicts[{id, met, outcome?, basis?, quote?, region?}], named_error?, error_severity? ∈ minor|major|conceptual, correction_hint?, score, uncertain}`,
   `grade_disputed{attempt_id}` / `grade_resolved{attempt_id, resolution}`,
   `correction_submitted{attempt_id, success?}`, `item_flagged{reason}`,
-  `plan_overridden{set_course_minutes | deprioritise | reprioritise}` (`skip_placement` replays
+  `plan_overridden{set_course_minutes | deprioritise | reprioritise | set_relevance}` (`skip_placement` replays
   as a legacy end of placement), `session_started/ended`.
 - A model grade stays withheld (the `published` projection) until the learner self-marks or
   skips. A certain deterministic grade is released at once and the attempt needs no self-mark
@@ -169,7 +169,7 @@ error log (named errors with links), coverage by exam weight (observed, no readi
   criteria (mixed work breaks ties the same way); every concept
   with any pass gets one retrieval in [exam−3d, exam−1d] when time allows; never schedule past
   the exam — clip to the last study day and record the actual gap (never past it).
-- New work priority: `exam_weight × (1 − evidence) × prerequisites_ready`; two failures on a
+- New work: core first (study-today.md), then `weight × (1 − evidence) × prereqs ready`; two failures on a
   concept → one prerequisite probe item at a time before more teaching. A probe is bound to
   the failure streak (failures since the last pass) and the concept's prerequisites: a probe
   attempt on one of them after the streak began covers it until a pass. One probe per day holds

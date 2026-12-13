@@ -1,8 +1,8 @@
 import { useI18n } from "../i18n/i18n";
 import { useAreas, hue } from "./areas";
 import { AreaMap } from "./AreaMap";
-import type { Evidence } from "./types";
-import { useEvidence } from "./evidence";
+import { EVIDENCE_STATES as states, useEvidence } from "./evidence";
+import { AreaRelevance, TopicRelevance } from "./Relevance";
 import { lazy, Suspense, useState, useRef } from "react";
 import { ConceptEditor, Items } from "./TopicDetail";
 import { ApiRequestError } from "../shared/apiRequest";
@@ -13,14 +13,6 @@ import { Text } from "./AnswerEditor";
 import type { Graph } from "./types";
 import type { Go } from "../shell/appRoute";
 const ConceptGraph = lazy(() => import("./ConceptGraph"));
-const states: Evidence[] = [
-  "untested",
-  "needs_work",
-  "supported",
-  "independent_once",
-  "demonstrated_after_delay",
-  "relearning",
-];
 type Props = { cid: string; go: Go };
 export default function Concepts({
   cid,
@@ -133,6 +125,9 @@ export default function Concepts({
           </button>
         </div>
         <AreaMap areas={areas} selected={active} choose={changeArea} lang={lang} />
+        {!lessons && (
+          <AreaRelevance cid={cid} area={areas.find((a) => a.id === active)} concepts={concepts} />
+        )}
         <div className="topic-filters">
           <input
             ref={searchBox}
@@ -226,6 +221,9 @@ export default function Concepts({
                 : c("Exam weight", "Prüfungsgewicht") + " " + percent(current.exam_weight)}
             </small>
             <Text text={current.summary} />
+            {!lessons && !current.owner_flags.not_examined && (
+              <TopicRelevance cid={cid} concept={current} />
+            )}
             <div className="row">
               <button className="primary-button" onClick={() => lesson(current.id)}>
                 {current.has_lesson

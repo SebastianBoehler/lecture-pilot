@@ -58,7 +58,7 @@ kind: prerequisite|confusable}]}` (prerequisite: `from` before `to`).
 raw_exam_weight, weight_basis, evidence_state, counts:{attempts, unaided_passes, failures,
 self_graded_passes}, delayed_passes, facets:[{facet, state, delayed_passes,
 observations}], last_attempt_at?, next_due_at?, item_count, has_lesson,
-owner_flags:{not_examined}, prerequisites[], confusable_with[]}`. `delayed_passes` (0..2)
+owner_flags:{not_examined, relevance}, prerequisites[], confusable_with[]}`. `delayed_passes` (0..2)
   counts one-sleep mastery steps; `facets` is the evidence per kind of thinking (`recall,
 explain, apply, transfer, discriminate`, `unknown` for attempts graded before facets).
 - `PATCH .../concepts/{id}` one of `{title}`, `{not_examined: bool}` (weight 0), `{area_id}`

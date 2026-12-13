@@ -16,6 +16,7 @@ from lecturepilot.study.plan_models import (
     note,
 )
 from lecturepilot.study.plan_pace import finish_pace
+from lecturepilot.study.plan_core import PASS_SHARE, core_concepts, core_secured, pass_first
 from lecturepilot.study.plan_new_work import learn_entries, new_work_priority
 from lecturepilot.study.plan_placement import alternate, placement_entries
 from lecturepilot.study.plan_more import cap_catch_up, pull_forward
@@ -116,6 +117,7 @@ def plan_course(ctx: CourseContext, minutes: int, paused: bool = False) -> Cours
     placement = placement_entries(ctx, queue_taken) if sealed is None else []
     probed = {c for e in placement for c in e.concept_ids}
     learn, blocked = learn_entries(ctx, needs, queue_taken, probed)
+    learn, later = _pass_first(ctx, minutes, learn, messages)
     busy |= {c for e in early for c in e.concept_ids}
     mixed = mixed_entries(ctx, queue_taken, busy)
     queues = {"due": due, "new": probes.entries + alternate(placement, learn), "mixed": mixed}
@@ -131,6 +133,12 @@ def plan_course(ctx: CourseContext, minutes: int, paused: bool = False) -> Cours
         if entry.check_phase == "mastery" and entry.est_minutes <= spare:
             entries.append(entry)
             taken.update(entry.item_ids)
+            spare -= entry.est_minutes
+        else:
+            deferred.append(entry)
+    for entry in later:  # pass first: topics outside the core only fill what is left
+        if entry.est_minutes <= spare and not ctx.cal.final_day:
+            entries.append(entry)
             spare -= entry.est_minutes
         else:
             deferred.append(entry)
@@ -153,6 +161,25 @@ def plan_course(ctx: CourseContext, minutes: int, paused: bool = False) -> Cours
     phase = ctx.cal.phase
     plan.more = _more(displaced, deferred)
     return plan.build(phase, entries, displaced, pending, schedules, spent, blocked, shares)
+
+
+def _pass_first(
+    ctx: CourseContext, minutes: int, learn: list[PlanEntry], messages: list[PlanNote]
+) -> tuple[list[PlanEntry], list[PlanEntry]]:
+    """(new-work queue, held back): short of time, new topics outside the core leave the
+    queue while the core is not secured; they fill only what is left of the day."""
+    if not pass_first(ctx, minutes):
+        return learn, []
+    core = core_concepts(ctx)
+    inside = [e for e in learn if set(e.concept_ids) & core]
+    outside = [e for e in learn if not set(e.concept_ids) & core]
+    if not outside:
+        return learn, []
+    messages.append(
+        note("pass_first", secured=round(100 * core_secured(ctx)), share=round(100 * PASS_SHARE),
+             core=len(core), waiting=len(outside))
+    )  # fmt: skip
+    return inside, outside
 
 
 def _held(ctx: CourseContext, schedules: list[FamilySchedule]) -> set[str]:

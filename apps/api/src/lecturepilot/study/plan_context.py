@@ -32,6 +32,8 @@ QUEUE_OF_MODE = {
 }
 READY_STATES = frozenset({"supported", "independent_once", "demonstrated_after_delay"})
 SECURE_STATES = frozenset({"independent_once", "demonstrated_after_delay"})
+# The learner's relevance call scales a concept's exam weight (heuristic factors).
+RELEVANCE_FACTOR = {"core": 3.0, "normal": 1.0, "unlikely": 0.25, "skip": 0.0}
 
 
 class CourseContext:
@@ -212,12 +214,16 @@ class CourseContext:
         return self._weights.get(concept_id, 0.0)
 
     def active(self, concept_id: str) -> bool:
-        """Not set aside by the owner (deprioritised concepts get no new work)."""
-        return concept_id not in self.state.deprioritised
+        """Not set aside by the owner (deprioritised or skipped concepts get no new work)."""
+        skipped = self.state.relevance.get(concept_id) == "skip"
+        return concept_id not in self.state.deprioritised and not skipped
 
     def prerequisites_ready(self, concept_id: str) -> bool:
         concept = self.concepts[concept_id]
-        return all(self.concept_state(p) in READY_STATES for p in concept.prerequisites)
+        return all(  # a prerequisite the learner skips does not block what builds on it
+            self.concept_state(p) in READY_STATES or self.state.relevance.get(p) == "skip"
+            for p in concept.prerequisites
+        )
 
     def _effective_weights(self) -> dict[str, float]:
         """Exam weight for priority. Unknown-basis weights use the median known weight (else 1);
@@ -226,17 +232,19 @@ class CourseContext:
         fallback = median(known) if known else 1.0
         own = {
             c.id: (fallback if c.weight_basis == "unknown" else c.exam_weight)
+            * RELEVANCE_FACTOR.get(self.state.relevance.get(c.id, "normal"), 1.0)
             for c in self.concepts.values()
         }
+        self.own_weights = own
         weights = dict(own)
         for concept in self.concepts.values():
             if self.concept_state(concept.id) in SECURE_STATES:
                 continue
-            for ancestor in self._ancestors(concept.id):
+            for ancestor in self.ancestors(concept.id):
                 weights[ancestor] = max(weights[ancestor], own[concept.id])
         return weights
 
-    def _ancestors(self, concept_id: str) -> set[str]:
+    def ancestors(self, concept_id: str) -> set[str]:
         seen: set[str] = set()
         stack = list(self.concepts[concept_id].prerequisites)
         while stack:

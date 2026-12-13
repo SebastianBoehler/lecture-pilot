@@ -92,6 +92,7 @@ def replay(
         placement_skipped=fold.placement_skipped,
         course_minutes_override=fold.course_minutes,
         deprioritised=sorted(fold.deprioritised),
+        relevance=dict(sorted(fold.relevance.items())),
         timezone=timezone_name,
         first_activity=ordered[0].ts if ordered else None,
         warnings=warnings + _binding_warnings(fold, knowledge),

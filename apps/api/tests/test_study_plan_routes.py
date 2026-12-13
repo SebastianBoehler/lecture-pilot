@@ -107,6 +107,11 @@ def test_overrides_are_logged(study):
     assert all(first not in e["concept_ids"] for e in learning)
     back = {"kind": "reprioritise", "concept_ids": [first]}
     assert client.post(url, json=back).status_code == 204
+    core = {"kind": "set_relevance", "concept_ids": [first], "relevance": "core"}
+    assert client.post(url, json={**core, "relevance": None}).status_code == 422
+    assert client.post(url, json=core).status_code == 204
+    views = client.get(f"/courses/{course_id}/knowledge/concepts").json()["concepts"]
+    assert next(c for c in views if c["id"] == first)["owner_flags"]["relevance"] == "core"
 
 
 def test_entry_start_uses_the_requested_timezone(study):

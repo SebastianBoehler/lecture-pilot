@@ -19,6 +19,19 @@ renders. The codes are listed in `study-plan-codes.md`. Scheduling rules are in
   - `{kind: "deprioritise", concept_ids: [...]}` sets topics aside: no new work on
     them, and their uncovered weight stops counting toward deadline risk.
   - `{kind: "reprioritise", concept_ids: [...]}` brings them back.
+  - `{kind: "set_relevance", concept_ids: [...], relevance: core|normal|unlikely|skip}` is
+    the learner's call on how likely topics are examined (the Topics page sends a whole area
+    or one topic). It scales the planner's weight (core ×3, unlikely ×0.25, skip ×0: no new
+    work, and a skipped prerequisite no longer blocks what builds on it) and shows as
+    `ConceptView.owner_flags.relevance`. `relevance` without `set_relevance` → 422.
+
+  **Pass first** (`study/plan_core.py`, heuristic): the core is the heaviest active topics,
+  by weight after the relevance call, up to 60 % of the total, plus their prerequisites. New
+  core topics always come first. When the days left cannot cover every open topic (the
+  deadline-risk estimate) and under 90 % of the core's weight is secured (solved alone once),
+  new topics outside the core leave the new-work queue: they fill only minutes left over (not
+  on the last study day), the rest wait under Keep going, and the plan says so with
+  `pass_first`. Reviews and mastery checks are never held back.
 
   Unknown concept ids → 422. There is no skip-placement decision. Placement is
   bounded by the system (old `skip_placement` events still replay).

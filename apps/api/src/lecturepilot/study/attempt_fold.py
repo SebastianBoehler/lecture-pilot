@@ -79,6 +79,7 @@ class Fold:
     placement_skipped: bool = False
     course_minutes: int | None = None
     deprioritised: set[str] = field(default_factory=set)
+    relevance: dict[str, str] = field(default_factory=dict)  # concept id -> not "normal"
     warnings: list[str] = field(default_factory=list)
 
     def expose(self, item_id: str | None, seq: int, ts: datetime) -> None:
@@ -184,6 +185,12 @@ def _apply(fold: Fold, seq: int, event: StudyEvent) -> None:
             fold.deprioritised |= set(event.concept_ids or [])
         elif event.action == "reprioritise":
             fold.deprioritised -= set(event.concept_ids or [])
+        elif event.action == "set_relevance":
+            for concept_id in event.concept_ids or []:
+                if event.relevance == "normal":
+                    fold.relevance.pop(concept_id, None)
+                else:
+                    fold.relevance[concept_id] = event.relevance or "normal"
 
 
 def _apply_help(fold: Fold, seq: int, event: HelpOpened) -> None:

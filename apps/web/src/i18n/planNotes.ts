@@ -136,6 +136,10 @@ const notes = {
     "The check on {titles} counts from {at} (one sleep after the last step).",
     "Die Prüfung zu {titles} zählt ab {at} (eine Nacht nach dem letzten Schritt).",
   ],
+  pass_first: [
+    "Pass first: the {core} topics that carry {share}% of the points are {secured}% secured. {waiting} other new topic(s) wait under Keep going.",
+    "Erst bestehen: Die {core} Themen mit {share} % der Punkte sind zu {secured} % gesichert. {waiting} weitere neue Themen warten unter „Weitermachen“.",
+  ],
   last_study_day: [
     "Reviews come first on the last study day.",
     "Am letzten Lerntag kommen Wiederholungen zuerst.",

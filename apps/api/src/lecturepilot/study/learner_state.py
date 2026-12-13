@@ -166,6 +166,8 @@ class LearnerState(StrictRecord):
     placement_skipped: bool = False
     course_minutes_override: int | None = None
     deprioritised: list[str] = Field(default_factory=list)  # concepts set aside by the owner
+    # The learner's call on how likely a concept is examined (absent: normal).
+    relevance: dict[str, Literal["core", "unlikely", "skip"]] = Field(default_factory=dict)
     timezone: str = "UTC"  # local study days for the mastery rule
     first_activity: datetime | None = None
     warnings: list[str] = Field(default_factory=list)

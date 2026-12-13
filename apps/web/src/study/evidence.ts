@@ -1,6 +1,14 @@
 import type { Evidence, Facet } from "./types";
 import { useCopy } from "./ui";
 
+export const EVIDENCE_STATES: Evidence[] = [
+  "untested",
+  "needs_work",
+  "supported",
+  "independent_once",
+  "demonstrated_after_delay",
+  "relearning",
+];
 export function useFacets() {
   const c = useCopy();
   return {

@@ -99,6 +99,8 @@ class FacetEvidence(Wire):
 
 class OwnerFlags(Wire):
     not_examined: bool = False
+    # The learner's call on how likely it is examined; scales the plan's weight.
+    relevance: Literal["core", "normal", "unlikely", "skip"] = "normal"
 
 
 class ConceptView(Wire):

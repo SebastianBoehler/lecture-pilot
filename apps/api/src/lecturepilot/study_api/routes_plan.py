@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from lecturepilot.study.events import HelpOpened, PlanOverridden
+from lecturepilot.study.events import HelpOpened, PlanOverridden, Relevance
 from lecturepilot.study_api.attempt_models import CriterionView
 from lecturepilot.study_api.context import study_store
 from lecturepilot.study_api.item_wire import ItemView, bank_item_view
@@ -30,13 +30,15 @@ Timezone = Annotated[str | None, Query(max_length=64)]  # as sent to GET /study/
 
 class OverrideBody(BaseModel):
     """`set_course_minutes` sets this course's time available per day; `deprioritise` sets
-    concepts aside (no new work on them) and `reprioritise` brings them back."""
+    concepts aside (no new work on them) and `reprioritise` brings them back;
+    `set_relevance` records the learner's call on how likely concepts are examined."""
 
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["set_course_minutes", "deprioritise", "reprioritise"]
+    kind: Literal["set_course_minutes", "deprioritise", "reprioritise", "set_relevance"]
     value: int | None = Field(default=None, ge=0, le=1440)
     concept_ids: list[str] | None = Field(default=None, max_length=200)
+    relevance: Relevance | None = None
 
 
 class MoreBody(BaseModel):
@@ -82,6 +84,8 @@ def more(body: MoreBody, store: Store) -> MoreView:
 def override(course_id: str, body: OverrideBody, store: Store) -> Response:
     if body.kind == "set_course_minutes" and body.value is None:
         raise HTTPException(422, "set_course_minutes needs a value in minutes.")
+    if (body.kind == "set_relevance") != (body.relevance is not None):
+        raise HTTPException(422, "relevance is sent exactly with set_relevance.")
     snapshot = store.require_snapshot(course_id)
     concept_ids = None
     if body.kind != "set_course_minutes":
@@ -95,6 +99,7 @@ def override(course_id: str, body: OverrideBody, store: Store) -> Response:
         action=body.kind,
         minutes=body.value if body.kind == "set_course_minutes" else None,
         concept_ids=concept_ids,
+        relevance=body.relevance,
     )
     store.append(course_id, event)
     return Response(status_code=204)

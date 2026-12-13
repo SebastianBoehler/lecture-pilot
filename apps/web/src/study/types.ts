@@ -54,8 +54,10 @@ export type Concept = {
   next_due_at?: string | null;
   item_count: number;
   has_lesson: boolean;
-  owner_flags: { not_examined?: boolean };
+  owner_flags: { not_examined?: boolean; relevance?: Relevance };
 };
+// The learner's call on how likely a topic is examined; it scales the plan's weight.
+export type Relevance = "core" | "normal" | "unlikely" | "skip";
 export type Graph = {
   concepts: Concept[];
   edges: { from: string; to: string; kind: "prerequisite" | "confusable" }[];

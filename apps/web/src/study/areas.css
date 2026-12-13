@@ -199,3 +199,43 @@
     padding: 4px;
   }
 }
+.area-relevance {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+}
+.relevance {
+  border: 0;
+  padding: 0;
+  margin: 8px 0;
+  min-width: 0;
+}
+.relevance legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.relevance-options {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.relevance-options button {
+  border: 0;
+  border-radius: 0;
+  border-right: 1px solid var(--color-border-strong);
+  padding: 6px 12px;
+  font-size: 13px;
+  background: transparent;
+}
+.relevance-options button:last-child {
+  border-right: 0;
+}
+.relevance-options button[aria-pressed="true"] {
+  background: var(--color-text-primary);
+  color: var(--color-bg-primary);
+}

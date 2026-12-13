@@ -8,6 +8,7 @@ prerequisite inherits from not-yet-secure dependents (see `CourseContext`).
 from __future__ import annotations
 
 from lecturepilot.study.plan_context import LESSON_MINUTES, CourseContext
+from lecturepilot.study.plan_core import core_concepts
 from lecturepilot.study.plan_models import NeedsProblem, PlanEntry, note
 from lecturepilot.study.plan_reserve import choose_example
 
@@ -34,7 +35,10 @@ def unseen_concepts(ctx: CourseContext) -> list[str]:
         for cid in record.concept_ids
     }
     pending = [c for c in ctx.concepts if c not in attempted and ctx.active(c)]
-    return sorted(pending, key=lambda c: (-new_work_priority(ctx, c), -ctx.weight(c), c))
+    core = core_concepts(ctx)  # pass first: the core before everything else
+    return sorted(
+        pending, key=lambda c: (c not in core, -new_work_priority(ctx, c), -ctx.weight(c), c)
+    )
 
 
 def learn_entries(

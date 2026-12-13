@@ -110,7 +110,10 @@ def concept_view(
         next_due_at=due.get(concept.id),
         item_count=len(visible),
         has_lesson=has_lesson,
-        owner_flags=OwnerFlags(not_examined="not_examined" in concept.owner_flags),
+        owner_flags=OwnerFlags(
+            not_examined="not_examined" in concept.owner_flags,
+            relevance=state.relevance.get(concept.id, "normal"),
+        ),
         prerequisites=list(concept.prerequisites),
         confusable_with=list(concept.confusable_with),
     )

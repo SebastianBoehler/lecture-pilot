@@ -202,21 +202,31 @@ class ItemFlagged(_EventBase):
         return self
 
 
+Relevance = Literal["core", "normal", "unlikely", "skip"]
+CONCEPT_ACTIONS = frozenset({"deprioritise", "reprioritise", "set_relevance"})
+
+
 class PlanOverridden(_EventBase):
     """Owner decisions the planner replays. `deprioritise` sets concepts aside for new work
-    (a one-tap deadline-risk proposal); `reprioritise` brings them back."""
+    (a one-tap deadline-risk proposal); `reprioritise` brings them back. `set_relevance` is
+    the learner's own call on how likely concepts are examined (it scales their weight)."""
 
     type: Literal["plan_overridden"] = "plan_overridden"
     # A per-entry skip needs a replayable entry identity first; it is not offered yet.
-    action: Literal["skip_placement", "set_course_minutes", "deprioritise", "reprioritise"]
+    action: Literal[
+        "skip_placement", "set_course_minutes", "deprioritise", "reprioritise", "set_relevance"
+    ]
     minutes: Annotated[int, Field(ge=0)] | None = None
     concept_ids: list[NonEmpty] | None = None
+    relevance: Relevance | None = None
     note: str | None = None
 
     @model_validator(mode="after")
     def _concepts(self) -> PlanOverridden:
-        if (self.action in ("deprioritise", "reprioritise")) != bool(self.concept_ids):
-            raise ValueError("concept_ids are required exactly for (de|re)prioritise")
+        if (self.action in CONCEPT_ACTIONS) != bool(self.concept_ids):
+            raise ValueError("concept_ids are required exactly for concept decisions")
+        if (self.action == "set_relevance") != (self.relevance is not None):
+            raise ValueError("relevance is required exactly for set_relevance")
         return self
 
 
