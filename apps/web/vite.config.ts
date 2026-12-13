@@ -14,6 +14,17 @@ export default defineConfig({
     __LECTUREPILOT_BUILD_ID__: JSON.stringify(buildId),
   },
   envDir: repoRoot,
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("commonjsHelpers")) return "helpers";
+          if (id.includes("/node_modules/katex/")) return "katex";
+          if (id.includes("/node_modules/highlight.js/")) return "highlight";
+        },
+      },
+    },
+  },
   server: {
     proxy: {
       "^/api(?:/|$)": {

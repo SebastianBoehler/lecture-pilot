@@ -1,4 +1,4 @@
-.course-screen {
+.course-screen:has(.study) {
   align-content: start;
   grid-template-columns: minmax(0, 1fr);
 }
@@ -198,10 +198,10 @@
   --evidence: var(--color-danger);
 }
 .study .concept.relearning {
-  --evidence: #d36534;
+  --evidence: color-mix(in srgb, var(--color-danger) 75%, var(--color-text-primary));
 }
 .study .concept.supported {
-  --evidence: #b38714;
+  --evidence: color-mix(in srgb, var(--color-accent-primary) 40%, var(--color-text-primary));
 }
 .study .concept.independent_once {
   --evidence: var(--color-accent-primary);
