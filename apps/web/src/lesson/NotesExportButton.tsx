@@ -3,18 +3,13 @@ import { useState } from "react";
 
 import { useI18n } from "../i18n/i18n";
 import { downloadLectureNotes } from "../dashboard/studyApi";
-import type { LearnerWorkspaceMode, LoginSession } from "../shared/types";
 
 export function NotesExportButton({
   courseId,
   lectureId,
-  mode,
-  session,
 }: {
   courseId: string;
   lectureId: string;
-  mode: LearnerWorkspaceMode;
-  session: LoginSession;
 }) {
   const { t } = useI18n();
   const [exporting, setExporting] = useState(false);
@@ -24,7 +19,7 @@ export function NotesExportButton({
     setExporting(true);
     setError(null);
     try {
-      await downloadLectureNotes(courseId, lectureId, session, mode);
+      await downloadLectureNotes(courseId, lectureId);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : t("notes.exportError"));
     } finally {

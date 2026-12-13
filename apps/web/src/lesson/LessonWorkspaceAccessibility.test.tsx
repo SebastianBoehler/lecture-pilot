@@ -72,14 +72,13 @@ function LessonWorkspaceHarness() {
           number: "01",
           title: "Introduction",
           date: "2026-07-13",
-          attendance: "unknown",
+          contentReady: true,
         }}
         messages={[]}
         navigationVersion={0}
         panelMode={panelMode}
         learnerState={null}
         learnerStateError={null}
-        session={{ username: "student", term: "Summer 2026", courses: [] }}
         tutorModel={null}
         onResetWorkspace={vi.fn(async () => undefined)}
         onPracticeSubmitted={vi.fn(async () => undefined)}

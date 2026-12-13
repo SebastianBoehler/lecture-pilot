@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { PracticeExamSetup } from "./PracticeExamSetup";
 import { renderWithI18n } from "../test/renderWithI18n";
-import type { UniversityCourse } from "../shared/types";
+import type { Course } from "../shared/types";
 
 describe("PracticeExamSetup", () => {
   it("lets the learner choose four-option multiple-answer practice with deductions", async () => {
@@ -30,9 +30,12 @@ describe("PracticeExamSetup", () => {
   });
 });
 
-const course: UniversityCourse = {
+const course: Course = {
   id: "course-1",
   title: "Natural Language Processing",
-  professor: "Professor",
-  term: "Summer 2026",
+  language: "en",
+  exam_date: null,
+  daily_minutes: null,
+  exam_notes: null,
+  material_count: 0,
 };

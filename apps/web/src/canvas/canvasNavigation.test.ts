@@ -7,24 +7,20 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("clears the measured preview banner when scrolling a section into view", () => {
-  const main = document.createElement("section");
-  main.className = "lesson-main";
-  const banner = document.createElement("aside");
-  banner.className = "professor-preview-banner";
-  vi.spyOn(banner, "getBoundingClientRect").mockReturnValue({ height: 92 } as DOMRect);
-  const anchor = document.createElement("section");
-  anchor.id = "topic";
-  anchor.className = "canvas-section";
-  anchor.scrollIntoView = vi.fn();
-  main.append(banner, anchor);
-  document.body.append(main);
+it("scrolls sections to their start and blocks to the center", () => {
+  const section = document.createElement("section");
+  section.id = "topic";
+  section.className = "canvas-section";
+  section.scrollIntoView = vi.fn();
+  const block = document.createElement("div");
+  block.id = "topic-check";
+  block.scrollIntoView = vi.fn();
+  section.append(block);
+  document.body.append(section);
 
-  scrollToCanvasAnchor("topic");
-  expect(anchor.style.scrollMarginBlockStart).toBe("calc(var(--lesson-header-offset) + 112px)");
-  expect(anchor.scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "start" });
-
-  banner.remove();
-  scrollToCanvasAnchor("topic");
-  expect(anchor.style.scrollMarginBlockStart).toBe("");
+  expect(scrollToCanvasAnchor("topic")).toBe(true);
+  expect(section.scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "start" });
+  expect(scrollToCanvasAnchor("topic-check")).toBe(true);
+  expect(block.scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "center" });
+  expect(scrollToCanvasAnchor("missing")).toBe(false);
 });

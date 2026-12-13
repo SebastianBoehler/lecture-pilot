@@ -1,6 +1,5 @@
 import { apiUrl } from "../shared/api";
 import { readApiError } from "../shared/apiError";
-import { authRequestInit } from "../shared/authz";
 import {
   isTransientPollResponse,
   pollUntil,
@@ -14,10 +13,9 @@ import type {
   PracticeExamGenerationStatus,
   PracticeExamSolutionSheet,
 } from "./practiceExamTypes";
-import type { LoginSession } from "../shared/types";
 
-export async function listPracticeExams(courseId: string, session: LoginSession) {
-  return requestJson<PracticeExam[]>(`/courses/${courseId}/practice-exams`, session);
+export async function listPracticeExams(courseId: string) {
+  return requestJson<PracticeExam[]>(`/courses/${courseId}/practice-exams`);
 }
 
 const EXAM_POLL_FIRST_MS = 3_000;
@@ -28,12 +26,10 @@ export async function generatePracticeExam(
   courseId: string,
   input: PracticeExamGenerationInput,
   idempotencyKey: string,
-  session: LoginSession,
   signal?: AbortSignal,
 ) {
   const result = await requestJson<PracticeExam | PracticeExamGenerationStatus>(
     `/courses/${courseId}/practice-exam-generations`,
-    session,
     {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
@@ -50,18 +46,16 @@ export async function generatePracticeExam(
         maxDelayMs: EXAM_POLL_MAX_MS,
         timeoutMs: EXAM_POLL_TIMEOUT_MS,
         signal,
-        poll: (pollSignal) => pollGenerationStatus(courseId, idempotencyKey, session, pollSignal),
+        poll: (pollSignal) => pollGenerationStatus(courseId, idempotencyKey, pollSignal),
       });
     } catch (error) {
       if (!(error instanceof PollTimeoutError)) throw error;
     }
   }
   if (status.status === "completed" && status.exam_id) {
-    return requestJson<PracticeExam>(
-      `/courses/${courseId}/practice-exams/${status.exam_id}`,
-      session,
-      { signal },
-    );
+    return requestJson<PracticeExam>(`/courses/${courseId}/practice-exams/${status.exam_id}`, {
+      signal,
+    });
   }
   throw new Error(
     status.status === "running"
@@ -73,13 +67,12 @@ export async function generatePracticeExam(
 async function pollGenerationStatus(
   courseId: string,
   idempotencyKey: string,
-  session: LoginSession,
   signal: AbortSignal | undefined,
 ): Promise<PollStep<PracticeExamGenerationStatus>> {
-  const response = await fetch(
-    apiUrl(`/courses/${courseId}/practice-exam-generations/status`),
-    authRequestInit(session, { headers: { "Idempotency-Key": idempotencyKey }, signal }),
-  );
+  const response = await fetch(apiUrl(`/courses/${courseId}/practice-exam-generations/status`), {
+    headers: { "Idempotency-Key": idempotencyKey },
+    signal,
+  });
   if (isTransientPollResponse(response)) {
     return { done: false, retryAfterMs: retryAfterMs(response) };
   }
@@ -89,33 +82,21 @@ async function pollGenerationStatus(
   return status.status === "running" ? { done: false } : { done: true, value: status };
 }
 
-export async function practiceExamGenerationStatus(
-  courseId: string,
-  idempotencyKey: string,
-  session: LoginSession,
-) {
+export async function practiceExamGenerationStatus(courseId: string, idempotencyKey: string) {
   return requestJson<PracticeExamGenerationStatus>(
     `/courses/${courseId}/practice-exam-generations/status`,
-    session,
     { headers: { "Idempotency-Key": idempotencyKey } },
   );
 }
 
-export async function deletePracticeExam(courseId: string, examId: string, session: LoginSession) {
-  await requestJson(`/courses/${courseId}/practice-exams/${examId}`, session, {
+export async function deletePracticeExam(courseId: string, examId: string) {
+  await requestJson(`/courses/${courseId}/practice-exams/${examId}`, {
     method: "DELETE",
   });
 }
 
-export async function downloadPracticeExamPdf(
-  courseId: string,
-  examId: string,
-  session: LoginSession,
-) {
-  const response = await fetch(
-    apiUrl(`/courses/${courseId}/practice-exams/${examId}/pdf`),
-    authRequestInit(session),
-  );
+export async function downloadPracticeExamPdf(courseId: string, examId: string) {
+  const response = await fetch(apiUrl(`/courses/${courseId}/practice-exams/${examId}/pdf`), {});
   if (!response.ok) {
     const payload = await response.json().catch(() => null);
     throw new Error(readApiError(payload, "PDF download failed."));
@@ -123,25 +104,16 @@ export async function downloadPracticeExamPdf(
   return response.blob();
 }
 
-export async function loadPracticeExamSolutions(
-  courseId: string,
-  examId: string,
-  session: LoginSession,
-) {
+export async function loadPracticeExamSolutions(courseId: string, examId: string) {
   return requestJson<PracticeExamSolutionSheet>(
     `/courses/${courseId}/practice-exams/${examId}/solutions`,
-    session,
   );
 }
 
-export async function downloadPracticeExamSolutionPdf(
-  courseId: string,
-  examId: string,
-  session: LoginSession,
-) {
+export async function downloadPracticeExamSolutionPdf(courseId: string, examId: string) {
   const response = await fetch(
     apiUrl(`/courses/${courseId}/practice-exams/${examId}/solutions/pdf`),
-    authRequestInit(session),
+    {},
   );
   if (!response.ok) {
     const payload = await response.json().catch(() => null);
@@ -150,12 +122,8 @@ export async function downloadPracticeExamSolutionPdf(
   return response.blob();
 }
 
-async function requestJson<T = unknown>(
-  path: string,
-  session: LoginSession,
-  init: RequestInit = {},
-): Promise<T> {
-  const response = await fetch(apiUrl(path), authRequestInit(session, init));
+async function requestJson<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(apiUrl(path), init);
   const payload = await response.json().catch(() => null);
   if (!response.ok) throw new Error(readApiError(payload, "Practice exam request failed."));
   return payload as T;

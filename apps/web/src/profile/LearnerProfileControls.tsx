@@ -4,8 +4,7 @@ import { BrainCircuit, CalendarClock, Check, GraduationCap, Network } from "luci
 import { useI18n } from "../i18n/i18n";
 import { LearnerPersonalizationEditor } from "./LearnerPersonalizationEditor";
 import { LearnerCourseFiles } from "../lesson/LearnerCourseFiles";
-import { findProfileCourse, humanizeCourseId } from "./profileCourseDisplay";
-import type { LearningGoal, LoginSession } from "../shared/types";
+import type { Course, LearningGoal } from "../shared/types";
 import type { LearnerProfileState } from "./useLearnerProfile";
 
 const goals: LearningGoal[] = ["keep_up", "understand_deeply", "exam_preparation"];
@@ -18,10 +17,10 @@ const systemPreferences = new Set([
 ]);
 
 export function LearnerProfileControls({
-  session,
+  courses,
   state,
 }: {
-  session: LoginSession;
+  courses: Course[];
   state: LearnerProfileState;
 }) {
   const { t } = useI18n();
@@ -91,11 +90,7 @@ export function LearnerProfileControls({
         </div>
       </section>
 
-      <LearnerPersonalizationEditor
-        key={session.username}
-        profile={profile}
-        save={state.saveCalibration}
-      />
+      <LearnerPersonalizationEditor profile={profile} save={state.saveCalibration} />
 
       <section className="learner-profile-section" aria-labelledby="stored-memory-heading">
         <div className="profile-section-intro">
@@ -123,7 +118,7 @@ export function LearnerProfileControls({
               {courseMemories.map((course) => (
                 <div className="stored-memory-block" key={course.course_id}>
                   <div>
-                    <strong>{courseTitle(course.course_id, session)}</strong>
+                    <strong>{courseTitle(course.course_id, courses)}</strong>
                     <p>{course.memory}</p>
                   </div>
                   <button
@@ -168,7 +163,7 @@ export function LearnerProfileControls({
         </div>
       </section>
 
-      <LearnerCourseFiles courses={session.courses} profiles={profile.courses} />
+      <LearnerCourseFiles courses={courses} profiles={profile.courses} />
       {state.error ? <p className="form-error">{state.error}</p> : null}
     </div>
   );
@@ -196,6 +191,6 @@ function formatValue(value: unknown) {
   return typeof value === "string" ? value : JSON.stringify(value);
 }
 
-function courseTitle(courseId: string, session: LoginSession) {
-  return findProfileCourse(courseId, session.courses)?.title || humanizeCourseId(courseId);
+function courseTitle(courseId: string, courses: Course[]) {
+  return courses.find((course) => course.id === courseId)?.title ?? courseId;
 }

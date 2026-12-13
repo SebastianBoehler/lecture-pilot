@@ -107,7 +107,6 @@ const hiddenActivityTags = new Set([
   "load coaching progress",
   "prepare canvas update",
   "read canvas",
-  "save attendance",
   "save quality gate",
   "save coaching progress",
   "write canvas update",

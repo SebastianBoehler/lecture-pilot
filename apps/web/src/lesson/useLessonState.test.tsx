@@ -2,65 +2,35 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { LearnerLessonState } from "./learnerLessonStateTypes";
-import type { LoginSession } from "../shared/types";
 import { useLessonState } from "./useLessonState";
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe("useLessonState", () => {
-  it("does not request learner state for a draft preview", () => {
-    const fetchMock = vi.fn();
-    const session = learner("professor-a");
-    vi.stubGlobal("fetch", fetchMock);
-
-    const { result } = renderHook(() =>
-      useLessonState({
-        courseId: "course-a",
-        lectureId: "lecture-a",
-        session,
-        mode: "draft",
-        enabled: true,
-      }),
-    );
-
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(result.current.state).toBeNull();
-  });
-
-  it("clears prior learner data while a different session hydrates", async () => {
+  it("clears prior lesson data while a different lesson hydrates", async () => {
     let resolveSecond: ((response: Response) => void) | undefined;
     vi.stubGlobal(
       "fetch",
-      vi.fn((_, init?: RequestInit) => {
-        const user = new Headers(init?.headers).get("X-User-Id");
-        if (user === "student-b") {
+      vi.fn((url: string) => {
+        if (url.includes("lecture-b")) {
           return new Promise<Response>((resolve) => {
             resolveSecond = resolve;
           });
         }
-        return Promise.resolve(response("Private goal for A"));
+        return Promise.resolve(response("Goal for A"));
       }),
     );
     const { result, rerender } = renderHook(
-      ({ session }) =>
-        useLessonState({
-          courseId: "course-a",
-          lectureId: "lecture-a",
-          session,
-          mode: "learner",
-          enabled: true,
-        }),
-      { initialProps: { session: learner("student-a") } },
+      ({ lectureId }) => useLessonState({ courseId: "course-a", lectureId, enabled: true }),
+      { initialProps: { lectureId: "lecture-a" } },
     );
 
-    await waitFor(() =>
-      expect(result.current.state?.active_session_goal).toBe("Private goal for A"),
-    );
-    rerender({ session: learner("student-b") });
+    await waitFor(() => expect(result.current.state?.active_session_goal).toBe("Goal for A"));
+    rerender({ lectureId: "lecture-b" });
 
     await waitFor(() => expect(result.current.loading).toBe(true));
     expect(result.current.state).toBeNull();
-    await act(async () => resolveSecond?.(response(null)));
+    await act(async () => resolveSecond?.(stateResponse(lessonState(null, {}, "lecture-b"))));
   });
 
   it.each([
@@ -77,13 +47,10 @@ describe("useLessonState", () => {
         "fetch",
         vi.fn(() => Promise.resolve(stateResponse(state))),
       );
-      const session = learner("student-a");
       const { result } = renderHook(() =>
         useLessonState({
           courseId: "course-a",
           lectureId: "lecture-a",
-          session,
-          mode: "learner",
           enabled: true,
         }),
       );
@@ -134,13 +101,10 @@ describe("useLessonState", () => {
           return Promise.resolve(stateResponse(durable));
         }),
       );
-      const session = learner("student-a");
       const { result } = renderHook(() =>
         useLessonState({
           courseId: "course-a",
           lectureId: "lecture-a",
-          session,
-          mode: "learner",
           enabled: true,
         }),
       );
@@ -157,59 +121,46 @@ describe("useLessonState", () => {
     },
   );
 
-  it.each([
-    ["tutor", "lesson"],
-    ["quiz", "lesson"],
-    ["tutor", "user"],
-    ["quiz", "user"],
-  ] as const)("late A %s result cannot cancel %s B hydration", async (operation, switchKind) => {
-    let resolveLessonB: ((response: Response) => void) | undefined;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((url: string, init?: RequestInit) => {
-        const user = new Headers(init?.headers).get("X-User-Id");
-        if (url.includes("lecture-b") || user === "student-b") {
-          return new Promise<Response>((resolve) => {
-            resolveLessonB = resolve;
-          });
-        }
-        return Promise.resolve(stateResponse(lessonState("Lesson A", {}, "lecture-a")));
-      }),
-    );
-    const sessionA = learner("student-a");
-    const { result, rerender } = renderHook(
-      ({ lectureId, session }) =>
-        useLessonState({
-          courseId: "course-a",
-          lectureId,
-          session,
-          mode: "learner",
-          enabled: true,
+  it.each(["tutor", "quiz"] as const)(
+    "late A %s result cannot cancel lesson B hydration",
+    async (operation) => {
+      let resolveLessonB: ((response: Response) => void) | undefined;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((url: string) => {
+          if (url.includes("lecture-b")) {
+            return new Promise<Response>((resolve) => {
+              resolveLessonB = resolve;
+            });
+          }
+          return Promise.resolve(stateResponse(lessonState("Lesson A", {}, "lecture-a")));
         }),
-      { initialProps: { lectureId: "lecture-a", session: sessionA } },
-    );
-    await waitFor(() => expect(result.current.state?.active_session_goal).toBe("Lesson A"));
-    const staleMutation =
-      operation === "tutor"
-        ? result.current.applyTutorResult.bind(null, tutorResult())
-        : result.current.applyQuizResult.bind(null, quizResult());
+      );
+      const { result, rerender } = renderHook(
+        ({ lectureId }) =>
+          useLessonState({
+            courseId: "course-a",
+            lectureId,
+            enabled: true,
+          }),
+        { initialProps: { lectureId: "lecture-a" } },
+      );
+      await waitFor(() => expect(result.current.state?.active_session_goal).toBe("Lesson A"));
+      const staleMutation =
+        operation === "tutor"
+          ? result.current.applyTutorResult.bind(null, tutorResult())
+          : result.current.applyQuizResult.bind(null, quizResult());
 
-    const lectureB = switchKind === "lesson" ? "lecture-b" : "lecture-a";
-    rerender({
-      lectureId: lectureB,
-      session: switchKind === "user" ? learner("student-b") : sessionA,
-    });
-    await waitFor(() => expect(result.current.loading).toBe(true));
-    await act(async () => staleMutation());
-    await act(async () => resolveLessonB?.(stateResponse(lessonState("Lesson B", {}, lectureB))));
+      const lectureB = "lecture-b";
+      rerender({ lectureId: lectureB });
+      await waitFor(() => expect(result.current.loading).toBe(true));
+      await act(async () => staleMutation());
+      await act(async () => resolveLessonB?.(stateResponse(lessonState("Lesson B", {}, lectureB))));
 
-    await waitFor(() => expect(result.current.state?.active_session_goal).toBe("Lesson B"));
-  });
+      await waitFor(() => expect(result.current.state?.active_session_goal).toBe("Lesson B"));
+    },
+  );
 });
-
-function learner(username: string): LoginSession {
-  return { username, term: "2026", courses: [] };
-}
 
 function response(goal: string | null) {
   return stateResponse(lessonState(goal));

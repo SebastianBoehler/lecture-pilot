@@ -3,8 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import App from "../App";
-import { openLecture03FromDashboard } from "./testLessonActions";
-import { mockLoginFetch } from "../shared/testFixtures";
+import { openLecture03 } from "./testLessonActions";
+import { mockLocalApi } from "../shared/testFixtures";
 
 describe("Lesson learning path", () => {
   afterEach(() => {
@@ -13,11 +13,9 @@ describe("Lesson learning path", () => {
 
   it("combines navigation and practice guidance without separate path or notes tabs", async () => {
     const user = userEvent.setup();
-    vi.stubGlobal("fetch", mockLoginFetch({ published: true }));
+    vi.stubGlobal("fetch", mockLocalApi({ published: true }));
     render(<App />);
-
-    await logIn(user);
-    await openLecture03FromDashboard(user);
+    await openLecture03(user);
     expect(screen.queryByLabelText(/open learning path/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/open lecture notes panel/i)).not.toBeInTheDocument();
     await user.click(screen.getByLabelText(/open document outline/i));
@@ -41,9 +39,3 @@ describe("Lesson learning path", () => {
     expect(next).toHaveAttribute("aria-pressed", "true");
   });
 });
-
-async function logIn(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByLabelText(/university email/i), "student01@uni-tuebingen.de");
-  await user.type(screen.getByLabelText(/^lecturepilot password$/i), "very-secret-password");
-  await user.click(screen.getByRole("button", { name: /^sign in$/i }));
-}

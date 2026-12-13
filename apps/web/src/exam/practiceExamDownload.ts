@@ -1,17 +1,12 @@
 import { downloadPracticeExamPdf, downloadPracticeExamSolutionPdf } from "./practiceExamApi";
-import type { LoginSession } from "../shared/types";
 
-export async function savePracticeExamPdf(courseId: string, examId: string, session: LoginSession) {
-  const blob = await downloadPracticeExamPdf(courseId, examId, session);
+export async function savePracticeExamPdf(courseId: string, examId: string) {
+  const blob = await downloadPracticeExamPdf(courseId, examId);
   savePdfBlob(blob, `practice-exam-${examId.slice(0, 8)}.pdf`);
 }
 
-export async function savePracticeExamSolutionPdf(
-  courseId: string,
-  examId: string,
-  session: LoginSession,
-) {
-  const blob = await downloadPracticeExamSolutionPdf(courseId, examId, session);
+export async function savePracticeExamSolutionPdf(courseId: string, examId: string) {
+  const blob = await downloadPracticeExamSolutionPdf(courseId, examId);
   savePdfBlob(blob, `practice-exam-${examId.slice(0, 8)}-solutions.pdf`);
 }
 

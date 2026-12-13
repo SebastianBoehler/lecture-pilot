@@ -2,7 +2,7 @@ import { useI18n } from "../i18n/i18n";
 import { bestNextAction, remainingReviews, type LectureReason, type NextUpAction } from "./nextUp";
 import { NextUpReviews, queueAction } from "./NextUpReviews";
 import type { CourseReviewQueue, GateReviewQueueItem } from "./reviewQueueTypes";
-import type { Lecture, UniversityCourse } from "../shared/types";
+import type { Lecture, Course } from "../shared/types";
 
 type Translator = ReturnType<typeof useI18n>["t"];
 
@@ -15,7 +15,7 @@ export function NextUpCard({
   onOpen,
   onOpenGateReview,
 }: {
-  course: UniversityCourse;
+  course: Course;
   lectures: Lecture[];
   passedLectureIds: string[];
   reviewQueue?: CourseReviewQueue | null;
@@ -67,7 +67,7 @@ function PrimaryButton({
   onOpenGateReview,
 }: {
   action: NextUpAction;
-  course: UniversityCourse;
+  course: Course;
   onOpen: (lecture: Lecture) => void;
   onOpenGateReview?: (item: GateReviewQueueItem) => void;
 }) {
@@ -109,8 +109,6 @@ function primaryReason(action: NextUpAction, t: Translator) {
 }
 
 function lectureReason(kind: LectureReason, t: Translator) {
-  if (kind === "missed") return t("dashboard.recommendation.missed");
-  if (kind === "diagnostic") return t("dashboard.recommendation.diagnostic");
   if (kind === "review") return t("dashboard.recommendation.review");
   return t("dashboard.recommendation.continue");
 }

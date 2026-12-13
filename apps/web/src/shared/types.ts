@@ -1,21 +1,3 @@
-import type { UniversityEnrollmentCourse } from "../auth/universityCourseTypes";
-import type {
-  CourseAccessPolicy,
-  CourseAccessRule,
-  CourseAccessSummary,
-  CourseDefaultPublicationMode,
-  LectureReleaseStatus,
-} from "../professor/courseAccessTypes";
-
-export type {
-  AnalyticsGateMetric,
-  AnalyticsOutcomeCell,
-  AnalyticsQuizMetric,
-  AnalyticsVersionStatus,
-  CourseAnalyticsSummary,
-  CourseLectureAnalytics,
-  LectureAnalyticsSummary,
-} from "../performance/analyticsTypes";
 export type {
   CanvasBlock,
   CanvasComponentData,
@@ -26,7 +8,6 @@ export type {
   CanvasVisualNode,
   CanvasVisualSeries,
   CanvasDocument,
-  CanvasPublicationResult,
   CanvasSection,
   CanvasSectionPlacement,
   DocumentAnchorId,
@@ -34,37 +15,27 @@ export type {
 export type { WorkspaceResource } from "../lesson/workspaceResourceTypes";
 
 export type Theme = "light" | "dark";
-export type InfoPageKind = "changelog" | "how-it-works" | "learning-science" | "privacy";
-export type View =
-  | "login"
-  | "dashboard"
-  | "lesson"
-  | "profile"
-  | "professor"
-  | "performance"
-  | "usage"
-  | "course-demand"
-  | "course-management"
-  | "course-link"
-  | InfoPageKind;
 export type LessonPanelMode = "chat" | "outline" | "files";
-export type LearnerWorkspaceMode = "learner" | "professor-preview";
-export type LessonMode = LearnerWorkspaceMode | "draft";
+export type CourseLanguage = "de" | "en";
 
-export type Attendance = "unknown" | "present" | "absent";
-export type TenantRole = "tenant_admin" | "professor" | "tutor" | "student";
+/** One studyable unit of a course; a date is optional metadata, never a lock. */
 export type Lecture = {
   id: string;
   number: string;
   title: string;
-  date: string;
-  attendance: Attendance;
-  accessOverride?: CourseAccessRule | null;
-  contentReady?: boolean;
-  effectivePublicationAt?: string | null;
-  materialPath?: string;
-  releaseStatus?: LectureReleaseStatus;
-  unlocked?: boolean;
+  date: string | null;
+  contentReady: boolean;
+};
+
+/** The owner's own course, as returned by `GET /courses`. */
+export type Course = {
+  id: string;
+  title: string;
+  language: CourseLanguage;
+  exam_date: string | null;
+  daily_minutes: number | null;
+  exam_notes: string | null;
+  material_count: number;
 };
 
 export type ExamReadinessQuestion = {
@@ -152,110 +123,9 @@ export type ExamReadinessAttemptResult = {
   tasks: ExamRevisionTask[];
 };
 
-type SourceBundleEntry = {
-  path: string;
-  kind: string;
-  size_bytes: number;
-};
-
-export type CourseMaterialUploadType = {
-  suffix: string;
-  kind: string;
-  max_bytes: number;
-};
-
-export type SourceBundleManifest = {
-  course_id: string;
-  files: SourceBundleEntry[];
-  counts_by_kind: Record<string, number>;
-  supported_uploads?: CourseMaterialUploadType[];
-};
-
-export type SourceRouteRole = "lecture" | "course_wide" | "excluded";
-export type SourceProcessingStatus = "converted" | "ocr_needed" | "preserved";
-
-export type CourseSourceRoute = {
-  path: string;
-  processing_status?: SourceProcessingStatus;
-  kind: string;
-  sha256: string;
-  role: SourceRouteRole;
-  lecture_id: string | null;
-};
-
-export type CourseSourceRoutingManifest = {
-  course_id: string;
-  source_revision: string;
-  confirmed: boolean;
-  routes: CourseSourceRoute[];
-};
-
-export type LectureScheduleItem = {
-  number: string;
-  title: string;
-  date: string;
-  material_path?: string | null;
-};
-
-export type LectureScheduleProposal = {
-  course_id: string;
-  lectures: LectureScheduleItem[];
-  source_paths: string[];
-};
-
-export type CourseWorkspaceResult = {
-  course: UniversityCourse;
-  lectures: Lecture[];
-  active_lecture_id: string;
-  publishedLectureIds?: string[];
-  setup_target?: "single-lecture" | "full-course" | null;
-};
-
-export type ManagedCourseWorkspaceResult = CourseWorkspaceResult & {
-  accessSummary: CourseAccessSummary;
-  legacyLectureIds?: string[];
-};
-
-export type YoutubeVideoCandidate = {
-  video_id: string;
-  title: string;
-  channel_title: string;
-  description: string;
-  url: string;
-  thumbnail_url?: string | null;
-  duration: { display?: string | null; seconds?: number | null };
-  score: number;
-  reason: string;
-};
-
-export type UniversityCourse = {
-  access_policy?: CourseAccessPolicy;
-  canvas_language?: "de" | "en";
-  default_publication_mode?: CourseDefaultPublicationMode;
-  id: string;
-  title: string;
-  professor: string;
-  term: string;
-};
-export type LoginSession = {
-  username: string;
-  display_name?: string | null;
-  email?: string | null;
-  term: string;
-  tenant_id?: string;
-  account_type?: "student" | "professor";
-  university_role?: string | null;
-  roles?: TenantRole[];
-  access_token?: string | null;
-  auth_transport?: "bearer" | "cookie" | "dev_headers";
-  csrf_token?: string | null;
-  courses: UniversityCourse[];
-  university_courses?: UniversityEnrollmentCourse[];
-};
-
 export type LearningGoal = "keep_up" | "understand_deeply" | "exam_preparation";
 
-export type LearnerFile = {
+type LearnerFile = {
   path: string;
   size_bytes: number;
   content?: string | null;

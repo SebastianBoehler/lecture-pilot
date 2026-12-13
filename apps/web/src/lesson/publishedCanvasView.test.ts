@@ -37,12 +37,12 @@ describe("published canvas view", () => {
   it("rejects incomplete or unversioned canvas responses", () => {
     const view = publishedView(1);
 
-    expect(isPublishedCanvasView(view, "martius-ml", "lecture-03")).toBe(true);
+    expect(isPublishedCanvasView(view, "ml-basics", "lecture-03")).toBe(true);
     expect(
-      isPublishedCanvasView({ ...view, publication_version: 0 }, "martius-ml", "lecture-03"),
+      isPublishedCanvasView({ ...view, publication_version: 0 }, "ml-basics", "lecture-03"),
     ).toBe(false);
     expect(
-      isPublishedCanvasView({ ...view, learning_map_revision: "" }, "martius-ml", "lecture-03"),
+      isPublishedCanvasView({ ...view, learning_map_revision: "" }, "ml-basics", "lecture-03"),
     ).toBe(false);
     expect(isPublishedCanvasView(view, "other-course", "lecture-03")).toBe(false);
   });
@@ -58,7 +58,7 @@ function publishedView(publicationVersion: number): PublishedCanvasView {
 
 function learnerState(publicationVersion: number): LearnerLessonState {
   return {
-    course_id: "martius-ml",
+    course_id: "ml-basics",
     lecture_id: "lecture-03",
     publication_version: publicationVersion,
     gate_statuses: {},

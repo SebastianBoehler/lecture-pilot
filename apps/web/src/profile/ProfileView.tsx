@@ -1,23 +1,18 @@
-import { BookOpen, LogOut, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 
 import { useI18n } from "../i18n/i18n";
+import type { Course } from "../shared/types";
 import { LearnerProfileControls } from "./LearnerProfileControls";
-import type { LoginSession } from "../shared/types";
 import type { LearnerProfileState } from "./useLearnerProfile";
 
 export function ProfileView({
-  session,
-  onLogout,
+  courses,
   learnerProfileState,
 }: {
-  session: LoginSession;
-  onLogout: () => void;
-  learnerProfileState?: LearnerProfileState;
+  courses: Course[];
+  learnerProfileState: LearnerProfileState;
 }) {
   const { t } = useI18n();
-  const hasLearnerWorkspace = session.roles?.includes("student") === true;
-  const displayName = session.display_name || t("profile.notLoaded");
-  const email = session.email || t("profile.notLoaded");
   return (
     <main className="profile-screen">
       <section className="profile-panel" aria-labelledby="profile-heading">
@@ -26,96 +21,16 @@ export function ProfileView({
             <h1 id="profile-heading">{t("profile.title")}</h1>
             <p>{t("profile.subtitle")}</p>
           </div>
-          <button className="profile-logout-button" type="button" onClick={onLogout}>
-            <LogOut aria-hidden="true" size={16} />
-            <span>{t("nav.logout")}</span>
-          </button>
         </header>
-
-        <div className="profile-layout">
-          <aside className="profile-account-column">
-            <section className="profile-account-summary" aria-label={t("profile.account")}>
-              <div className="profile-identity">
-                <span className="profile-avatar" aria-hidden="true">
-                  {profileInitials(session.display_name, session.username)}
-                </span>
-                <div className="profile-identity-copy">
-                  <h2>{displayName}</h2>
-                  <p>{email}</p>
-                  <span>{session.username}</span>
-                </div>
-              </div>
-              <dl className="profile-facts">
-                {session.university_role ? (
-                  <div>
-                    <dt>{t("profile.universityRole")}</dt>
-                    <dd>{session.university_role}</dd>
-                  </div>
-                ) : null}
-                <div>
-                  <dt>{t("profile.term")}</dt>
-                  <dd>{session.term}</dd>
-                </div>
-                <div>
-                  <dt>{t("profile.courses")}</dt>
-                  <dd>{session.courses.length}</dd>
-                </div>
-              </dl>
-            </section>
-            {hasLearnerWorkspace ? (
-              <div className="profile-control-note">
-                <ShieldCheck aria-hidden="true" size={18} />
-                <div>
-                  <strong>{t("profile.control.title")}</strong>
-                  <p>{t("profile.control.help")}</p>
-                </div>
-              </div>
-            ) : null}
-          </aside>
-
-          <div className="profile-learning-column">
-            {hasLearnerWorkspace && learnerProfileState ? (
-              <LearnerProfileControls session={session} state={learnerProfileState} />
-            ) : null}
-
-            <section className="profile-courses" aria-labelledby="profile-courses-heading">
-              <div className="profile-section-intro">
-                <h2 id="profile-courses-heading">{t("profile.loadedCourses")}</h2>
-                <p>{t("profile.workspaces.help")}</p>
-              </div>
-              <div className="profile-section-content">
-                <div className="profile-course-list">
-                  {session.courses.map((course) => (
-                    <article className="profile-course-row" key={course.id}>
-                      <span className="profile-course-icon" aria-hidden="true">
-                        <BookOpen size={18} />
-                      </span>
-                      <div>
-                        <h3>{course.title}</h3>
-                        <p>{course.professor}</p>
-                      </div>
-                      <span>{course.term}</span>
-                    </article>
-                  ))}
-                  {session.courses.length === 0 ? (
-                    <p className="profile-empty-copy">{t("profile.noWorkspaces")}</p>
-                  ) : null}
-                </div>
-              </div>
-            </section>
+        <div className="profile-control-note">
+          <ShieldCheck aria-hidden="true" size={18} />
+          <div>
+            <strong>{t("profile.control.title")}</strong>
+            <p>{t("profile.control.help")}</p>
           </div>
         </div>
+        <LearnerProfileControls courses={courses} state={learnerProfileState} />
       </section>
     </main>
   );
-}
-
-function profileInitials(displayName: string | null | undefined, username: string) {
-  const name = displayName?.trim() || username;
-  return name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join("")
-    .toUpperCase();
 }

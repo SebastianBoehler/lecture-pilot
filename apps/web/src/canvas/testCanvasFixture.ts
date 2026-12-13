@@ -1,13 +1,13 @@
 export function canvasPayload() {
   return {
-    id: "martius-ml-lecture-03",
-    course_id: "martius-ml",
+    id: "ml-basics-lecture-03",
+    course_id: "ml-basics",
     lecture_id: "lecture-03",
     title: "Bayesian Decision Theory",
     source_kind: "latex",
     source_ref: "Lecture03-eng.tex",
     workspace_path:
-      ".lecturepilot/workspaces/students/hash/courses/martius-ml/lectures/lecture-03/canvas/index.md",
+      ".lecturepilot/users/hash/courses/ml-basics/lectures/lecture-03/canvas/index.md",
     sections: [
       {
         id: "bayesian-decision-theory-the-aim",
@@ -19,7 +19,7 @@ export function canvasPayload() {
             type: "asset",
             items: [],
             asset_path: "Ch3/spam-DALL-E.jpg",
-            asset_url: "/course-assets/martius-ml/lecture-03/Ch3/spam-DALL-E.jpg",
+            asset_url: "/course-assets/ml-basics/lecture-03/Ch3/spam-DALL-E.jpg",
             caption: "Ch3/spam-DALL-E.jpg",
           },
           {
@@ -40,7 +40,7 @@ export function canvasPayload() {
             type: "asset",
             items: [],
             asset_path: "Ch3/Venn_C-X_1.pdf",
-            asset_url: "/course-assets/martius-ml/lecture-03/Ch3/Venn_C-X_1.pdf",
+            asset_url: "/course-assets/ml-basics/lecture-03/Ch3/Venn_C-X_1.pdf",
             caption: "Ch3/Venn_C-X_1.pdf",
           },
           {
@@ -171,7 +171,7 @@ export function canvasPayload() {
   };
 }
 
-export function publishedCanvasViewPayload(courseId = "martius-ml", lectureId = "lecture-03") {
+export function publishedCanvasViewPayload(courseId = "ml-basics", lectureId = "lecture-03") {
   const document = canvasPayload();
   return {
     document: {

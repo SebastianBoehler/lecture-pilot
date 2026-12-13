@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-import type { View } from "../shared/types";
+import type { View } from "./appRoute";
 
 export function useViewTransitionReset(view: View) {
   useEffect(() => {

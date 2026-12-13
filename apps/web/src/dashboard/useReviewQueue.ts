@@ -2,7 +2,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 
 import { getReviewQueue, openGateReview } from "./reviewQueueApi";
 import type { CourseReviewQueue, GateReviewQueueItem } from "./reviewQueueTypes";
-import type { LoginSession } from "../shared/types";
 
 type Snapshot = {
   key: string;
@@ -11,10 +10,8 @@ type Snapshot = {
   error: string | null;
 };
 
-export function useReviewQueue(courseId: string, session: LoginSession | null) {
-  const enabled = Boolean(session?.roles?.includes("student") && courseId);
-  const key =
-    enabled && session ? JSON.stringify([session.tenant_id ?? "", session.username, courseId]) : "";
+export function useReviewQueue(courseId: string) {
+  const key = courseId;
   const [snapshot, setSnapshot] = useState<Snapshot>({
     key: "",
     data: null,
@@ -30,7 +27,7 @@ export function useReviewQueue(courseId: string, session: LoginSession | null) {
 
   const refresh = useCallback(async () => {
     if (activeKey.current !== key) return;
-    if (!key || !session) {
+    if (!key) {
       setSnapshot({ key, data: null, loading: false, error: null });
       return;
     }
@@ -43,7 +40,7 @@ export function useReviewQueue(courseId: string, session: LoginSession | null) {
       error: null,
     }));
     try {
-      const data = await getReviewQueue(courseId, session);
+      const data = await getReviewQueue(courseId);
       if (activeKey.current === key && versions.current.get(key) === version) {
         setSnapshot({ key, data, loading: false, error: null });
       }
@@ -57,7 +54,7 @@ export function useReviewQueue(courseId: string, session: LoginSession | null) {
         });
       }
     }
-  }, [courseId, key, session]);
+  }, [courseId, key]);
 
   useEffect(() => {
     const requestVersions = versions.current;
@@ -69,9 +66,9 @@ export function useReviewQueue(courseId: string, session: LoginSession | null) {
 
   const open = useCallback(
     async (item: GateReviewQueueItem) => {
-      if (!session || activeKey.current !== key) return null;
+      if (activeKey.current !== key) return null;
       try {
-        const opening = await openGateReview(item, session);
+        const opening = await openGateReview(item);
         if (activeKey.current !== key) return null;
         await refresh();
         return activeKey.current === key ? opening : null;
@@ -85,7 +82,7 @@ export function useReviewQueue(courseId: string, session: LoginSession | null) {
         return null;
       }
     },
-    [key, refresh, session],
+    [key, refresh],
   );
 
   return useMemo(

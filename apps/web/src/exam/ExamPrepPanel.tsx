@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from "react";
 
 import { useI18n } from "../i18n/i18n";
-import type { Lecture, LoginSession, UniversityCourse } from "../shared/types";
+import type { Lecture, Course } from "../shared/types";
 
 const ExamReadinessPanel = lazy(() =>
   import("./ExamReadinessPanel").then((module) => ({ default: module.ExamReadinessPanel })),
@@ -18,13 +18,11 @@ const MODES: ExamPrepMode[] = ["quick", "mock"];
 export function ExamPrepPanel({
   course,
   lectures,
-  session,
   onOpenLecture,
   onProgress,
 }: {
-  course: UniversityCourse;
+  course: Course;
   lectures: Lecture[];
-  session: LoginSession | null;
   onOpenLecture: (lecture: Lecture) => void;
   onProgress: () => void | Promise<void>;
 }) {
@@ -59,7 +57,6 @@ export function ExamPrepPanel({
             <ExamReadinessPanel
               course={course}
               lectures={lectures}
-              session={session}
               onOpenLecture={onOpenLecture}
               onProgress={onProgress}
             />
@@ -69,7 +66,7 @@ export function ExamPrepPanel({
       {opened.includes("mock") ? (
         <div hidden={mode !== "mock"}>
           <Suspense fallback={<p role="status">{t("app.loadingView")}</p>}>
-            <PracticeExamPanel course={course} session={session} />
+            <PracticeExamPanel course={course} />
           </Suspense>
         </div>
       ) : null}

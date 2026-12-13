@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ExamReadinessPanel } from "./ExamReadinessPanel";
 import { renderWithI18n } from "../test/renderWithI18n";
-import type { Lecture, LoginSession, UniversityCourse } from "../shared/types";
+import type { Lecture, Course } from "../shared/types";
 
 describe("Exam readiness localization", () => {
   afterEach(() => {
@@ -24,7 +24,6 @@ describe("Exam readiness localization", () => {
       <ExamReadinessPanel
         course={course}
         lectures={[lecture]}
-        session={session}
         onOpenLecture={vi.fn()}
         onProgress={onProgress}
       />,
@@ -70,12 +69,7 @@ describe("Exam readiness localization", () => {
       ),
     );
     renderWithI18n(
-      <ExamReadinessPanel
-        course={course}
-        lectures={[lecture]}
-        session={session}
-        onOpenLecture={vi.fn()}
-      />,
+      <ExamReadinessPanel course={course} lectures={[lecture]} onOpenLecture={vi.fn()} />,
     );
 
     await user.click(screen.getByRole("button", { name: "Start exam check" }));
@@ -91,18 +85,14 @@ describe("Exam readiness localization", () => {
   });
 });
 
-const session: LoginSession = {
-  username: "student01",
-  term: "Sommer 2026",
-  roles: ["student"],
-  courses: [],
-};
-
-const course: UniversityCourse = {
-  id: "martius-ml",
+const course: Course = {
+  id: "ml-basics",
   title: "Grundlagen des Maschinellen Lernens",
-  professor: "Prof. Georg Martius",
-  term: "Sommer 2026",
+  language: "en",
+  exam_date: null,
+  daily_minutes: null,
+  exam_notes: null,
+  material_count: 0,
 };
 
 const lecture: Lecture = {
@@ -110,7 +100,7 @@ const lecture: Lecture = {
   number: "03",
   title: "Bayesian Decision Theory",
   date: "2026-04-29",
-  attendance: "unknown",
+  contentReady: true,
 };
 
 function checkPayload() {

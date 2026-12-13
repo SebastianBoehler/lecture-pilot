@@ -1,16 +1,10 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 
-import { getCourseLectures, getCourses, sendAgentTurnStream } from "../shared/api";
+import { sendAgentTurnStream } from "../shared/api";
+import { listLectures } from "../shared/courseApi";
 import { appendLiveToolTag, completePendingTutorMessage, pendingTutorMessage } from "./agentTurnUi";
-import {
-  defaultLessonPanel,
-  initialCourseId,
-  initialLecture,
-  initialMessagesForAttendance,
-  localDemoSession,
-} from "../shell/appDefaults";
-import { lessonKey, lessonPath, pathForView, type AppRoute } from "../shell/appRoute";
-import { canManageCourses } from "../shared/authz";
+import { defaultLessonPanel, initialTutorMessages, placeholderLecture } from "./lessonDefaults";
+import { routePath, type AppRoute } from "../shell/appRoute";
 import type { TutorMessageOptions } from "../canvas/canvasLearningActions";
 import type { Locale } from "../i18n/i18n";
 import { resetLearnerWorkspace } from "./learnerWorkspaceApi";
@@ -21,40 +15,29 @@ import {
   emptyCanvasNavigation,
   navigateForTutorCommands,
 } from "./tutorCanvasCommands";
-import type { CourseWorkspace } from "../dashboard/useCourseWorkspace";
 import { useLessonState } from "./useLessonState";
 import type { WorkspaceResetSelection } from "./WorkspaceResetControl";
-import type {
-  Attendance,
-  CanvasDocument,
-  ChatMessage,
-  Lecture,
-  LessonMode,
-  LessonPanelMode,
-  LoginSession,
-} from "../shared/types";
+import type { CanvasDocument, ChatMessage, Lecture, LessonPanelMode } from "../shared/types";
 
 type LessonSessionOptions = {
   route: AppRoute;
-  session: LoginSession | null;
   enabled: boolean;
   locale: Locale;
   navigate: (path: string, options?: { replace?: boolean }) => void;
-  workspace: CourseWorkspace;
-  onTutorTurn: () => void;
 };
 
+const lessonKey = (courseId: string, lectureId: string) => `${courseId}:${lectureId}`;
+
 /** Owns the open lecture: its canvas, tutor conversation and learner state. */
-export function useLessonSession(options: LessonSessionOptions) {
-  const { route, session, locale, navigate, workspace } = options;
-  const [courseId, setCourseId] = useState(() => initialCourseId(route));
-  const [lecture, setLecture] = useState(() => initialLecture(route));
-  const [mode, setMode] = useState<LessonMode>(() =>
-    route.view === "lesson" ? route.lessonMode : "learner",
+export function useLessonSession({ route, enabled, locale, navigate }: LessonSessionOptions) {
+  const lessonRoute = route.view === "lesson" ? route : null;
+  const [courseId, setCourseId] = useState(() => lessonRoute?.courseId ?? "");
+  const [lecture, setLecture] = useState<Lecture | null>(() =>
+    lessonRoute ? placeholderLecture(lessonRoute.lectureId) : null,
   );
-  const loadedLessonRoute = useRef<string | null>(null);
+  const loadedLesson = useRef<string | null>(null);
   const [panelMode, setPanelMode] = useState<LessonPanelMode | null>(() =>
-    route.view === "lesson" ? defaultLessonPanel() : null,
+    lessonRoute ? defaultLessonPanel() : null,
   );
   const [canvasDocument, setCanvasDocument] = useState<CanvasDocument | null>(null);
   const [publishedCanvasView, setPublishedCanvasView] =
@@ -66,11 +49,8 @@ export function useLessonSession(options: LessonSessionOptions) {
   const lessonState = useLessonState({
     courseId,
     lectureId: lecture?.id ?? "",
-    session,
-    mode,
-    enabled: options.enabled && Boolean(lecture),
+    enabled: enabled && Boolean(lecture),
   });
-  const workspaceMode = mode === "professor-preview" ? "professor-preview" : "learner";
 
   function focusCanvas(focusedSectionId: string, highlightedBlockId: string | null = null) {
     setNavigation((current) => ({
@@ -85,94 +65,62 @@ export function useLessonSession(options: LessonSessionOptions) {
     async (
       nextCourseId: string,
       nextLecture: Lecture,
-      nextMode: LessonMode = "learner",
-      updateRoute = true,
-      review?: GateReviewOpening,
-      focusSectionId?: string,
+      { review, focusSectionId, updateRoute = true }: OpenLectureOptions = {},
     ) => {
-      loadedLessonRoute.current = lessonKey(nextCourseId, nextLecture.id, nextMode);
-      if (updateRoute) navigate(lessonPath(nextCourseId, nextLecture.id, nextMode));
+      loadedLesson.current = lessonKey(nextCourseId, nextLecture.id);
+      if (updateRoute) {
+        navigate(routePath({ view: "lesson", courseId: nextCourseId, lectureId: nextLecture.id }));
+      }
       setCourseId(nextCourseId);
       setLecture(nextLecture);
-      setMode(nextMode);
       setPanelMode(defaultLessonPanel());
       setCanvasDocument(null);
       setPublishedCanvasView(null);
       setCanvasError(null);
       focusCanvas(review?.section_id ?? "", review?.gate_id ?? null);
-      setMessages(initialMessagesForAttendance(nextLecture.attendance, review, locale));
+      setMessages(initialTutorMessages(locale, review));
       setLastTutorModel(null);
 
       try {
-        if (nextCourseId !== workspace.courseId && session) {
-          const [courses, courseLectures] = await Promise.all([
-            getCourses(session),
-            getCourseLectures(nextCourseId, session),
-          ]);
-          const course = courses.find((item) => item.id === nextCourseId);
-          if (!course) throw new Error("This course could not be found.");
-          workspace.showCourse(course, courseLectures);
-        }
-        const { document, publishedView } = await publishedCanvas.loadCanvasForMode(
-          nextCourseId,
-          nextLecture.id,
-          session,
-          nextMode,
-        );
-        setPublishedCanvasView(publishedView);
-        setCanvasDocument(document);
-        const searchedSection = document.sections.find((section) => section.id === focusSectionId);
-        if (!review && searchedSection) {
+        const view = await publishedCanvas.getPublishedCanvasView(nextCourseId, nextLecture.id);
+        setPublishedCanvasView(view);
+        setCanvasDocument(view.document);
+        const searched = view.document.sections.find((section) => section.id === focusSectionId);
+        if (!review && searched) {
           // Section anchors share the canvas id space; targeting one scrolls a search hit into view.
-          focusCanvas(searchedSection.id, searchedSection.id);
+          focusCanvas(searched.id, searched.id);
         } else {
-          const focusedSectionId = review?.section_id ?? document.sections[0]?.id ?? "";
+          const focusedSectionId = review?.section_id ?? view.document.sections[0]?.id ?? "";
           setNavigation((current) => ({ ...current, focusedSectionId }));
         }
       } catch (error) {
         setCanvasError(error instanceof Error ? error.message : "Canvas loading failed.");
       }
     },
-    // workspace.showCourse is stable; only the loaded course id decides whether to reload it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [locale, navigate, session, workspace.courseId],
+    [locale, navigate],
   );
 
   const restoreLessonRoute = useEffectEvent(
     async (nextRoute: Extract<AppRoute, { view: "lesson" }>) => {
-      if (!session) return;
-      if (nextRoute.lessonMode !== "learner" && !canManageCourses(session)) {
-        loadedLessonRoute.current = null;
-        navigate(pathForView("dashboard"), { replace: true });
-        setPanelMode(null);
-        setCanvasError("Lecture preview requires a course-management account.");
-        return;
-      }
       try {
-        const [nextLectures, courses] = await Promise.all([
-          getCourseLectures(nextRoute.courseId, session),
-          getCourses(session),
-        ]);
-        const nextLecture = nextLectures.find((item) => item.id === nextRoute.lectureId);
+        const lectures = await listLectures(nextRoute.courseId);
+        const nextLecture = lectures.find((item) => item.id === nextRoute.lectureId);
         if (!nextLecture) throw new Error("This lecture could not be found.");
-        const course = courses.find((item) => item.id === nextRoute.courseId);
-        if (!course) throw new Error("This course could not be found.");
-        workspace.showCourse(course, nextLectures);
-        await openLecture(nextRoute.courseId, nextLecture, nextRoute.lessonMode, false);
+        await openLecture(nextRoute.courseId, nextLecture, { updateRoute: false });
       } catch (error) {
-        loadedLessonRoute.current = null;
+        loadedLesson.current = null;
         setCanvasError(error instanceof Error ? error.message : "Canvas loading failed.");
       }
     },
   );
 
   useEffect(() => {
-    if (route.view !== "lesson" || !session) return;
-    const key = lessonKey(route.courseId, route.lectureId, route.lessonMode);
-    if (loadedLessonRoute.current === key) return;
-    loadedLessonRoute.current = key;
+    if (route.view !== "lesson") return;
+    const key = lessonKey(route.courseId, route.lectureId);
+    if (loadedLesson.current === key) return;
+    loadedLesson.current = key;
     void restoreLessonRoute(route);
-  }, [route, session]);
+  }, [route]);
 
   async function sendTutorMessage(message: string, messageOptions: TutorMessageOptions = {}) {
     if (!lecture) throw new Error("Open a lecture before asking the tutor.");
@@ -198,7 +146,6 @@ export function useLessonSession(options: LessonSessionOptions) {
         {
           course_id: courseId,
           lecture_id: lecture.id,
-          attendance: lecture.attendance,
           message,
           checkpoint_gate_id: messageOptions.checkpointGateId,
           camera_frame: messageOptions.cameraFrame,
@@ -209,12 +156,10 @@ export function useLessonSession(options: LessonSessionOptions) {
           },
           locale,
         },
-        session ?? localDemoSession,
         {
           onActivity: (tag) => {
             setMessages((current) => appendLiveToolTag(current, pendingMessageId, tag));
           },
-          mode: workspaceMode,
         },
       );
     } catch (error) {
@@ -228,35 +173,23 @@ export function useLessonSession(options: LessonSessionOptions) {
     setNavigation((current) => navigateForTutorCommands(current, result.canvas_commands));
     setMessages((current) => completePendingTutorMessage(current, pendingMessageId, result));
     await lessonState.applyTutorResult(result);
-    options.onTutorTurn();
     return result.message;
   }
 
   async function resetWorkspace(selection: WorkspaceResetSelection) {
     if (!lecture) return;
-    const activeSession = session ?? localDemoSession;
-    await resetLearnerWorkspace(courseId, selection, activeSession, workspaceMode);
-    if (selection.reset_progress) {
-      workspace.resetAttendance();
-      setLecture((current) => current && { ...current, attendance: "unknown" });
-    }
-    const publishedView = await publishedCanvas.getPublishedCanvasView(
-      courseId,
-      lecture.id,
-      activeSession,
-      workspaceMode,
-    );
-    setPublishedCanvasView(publishedView);
-    setCanvasDocument(publishedView.document);
+    await resetLearnerWorkspace(courseId, selection);
+    const view = await publishedCanvas.getPublishedCanvasView(courseId, lecture.id);
+    setPublishedCanvasView(view);
+    setCanvasDocument(view.document);
     setCanvasError(null);
     setNavigation((current) => ({
       ...current,
-      focusedSectionId: publishedView.document.sections[0]?.id ?? "",
+      focusedSectionId: view.document.sections[0]?.id ?? "",
       highlightedBlockId: null,
       highlightedText: null,
     }));
-    const attendance = selection.reset_progress ? "unknown" : lecture.attendance;
-    setMessages(initialMessagesForAttendance(attendance, undefined, locale));
+    setMessages(initialTutorMessages(locale));
     setLastTutorModel(null);
     await lessonState.refresh();
     setNavigation((current) => ({ ...current, version: current.version + 1 }));
@@ -270,7 +203,6 @@ export function useLessonSession(options: LessonSessionOptions) {
     lecture,
     lessonState,
     messages,
-    mode,
     navigation,
     panelMode,
     publishedCanvasView,
@@ -278,27 +210,13 @@ export function useLessonSession(options: LessonSessionOptions) {
     resetWorkspace,
     sendTutorMessage,
     setPanelMode,
-    /** Selects the loaded course and keeps the open lecture when it still exists. */
-    selectCourse(nextCourseId: string, lectures: Lecture[]) {
-      setCourseId(nextCourseId);
-      setLecture(
-        (current) => lectures.find((item) => item.id === current?.id) ?? lectures[0] ?? null,
-      );
-    },
-    setAttendance(lectureId: string, attendance: Attendance) {
-      setLecture((current) => (current?.id === lectureId ? { ...current, attendance } : current));
-    },
-    /** Clears everything a signed-out user must not see. */
-    clear() {
-      setPanelMode(null);
-      focusCanvas("");
-      setCanvasDocument(null);
-      setPublishedCanvasView(null);
-      setCanvasError(null);
-      setMessages([]);
-      setLastTutorModel(null);
-    },
   };
 }
+
+type OpenLectureOptions = {
+  review?: GateReviewOpening;
+  focusSectionId?: string;
+  updateRoute?: boolean;
+};
 
 export type LessonSession = ReturnType<typeof useLessonSession>;

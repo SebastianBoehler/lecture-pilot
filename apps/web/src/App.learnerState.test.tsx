@@ -5,12 +5,12 @@ import { describe, expect, it, vi } from "vitest";
 
 import App from "./App";
 import type { LearnerQuizState } from "./lesson/learnerLessonStateTypes";
-import { openLecture03FromDashboard } from "./lesson/testLessonActions";
-import { mockLoginAndTutorFetch, mockLoginFetch } from "./shared/testFixtures";
+import { openLecture03 } from "./lesson/testLessonActions";
+import { mockLocalApi } from "./shared/testFixtures";
 
 describe("durable learner lesson state", () => {
   it("hydrates persisted gate, quiz, and goal state again after reload", async () => {
-    const baseFetch = mockLoginFetch({ published: true });
+    const baseFetch = mockLocalApi({ published: true });
     let stateReads = 0;
     vi.stubGlobal(
       "fetch",
@@ -36,9 +36,7 @@ describe("durable learner lesson state", () => {
     );
     const user = userEvent.setup();
     const first = render(<App />);
-
-    await logIn(user);
-    await openLecture03FromDashboard(user);
+    await openLecture03(user);
     const goal = await screen.findByText("Apply Bayes risk to a new case.");
     expect(goal.closest(".message-list")).toBeNull();
     expect(document.querySelector(".message-list")).toHaveAttribute("aria-live", "polite");
@@ -55,7 +53,7 @@ describe("durable learner lesson state", () => {
   });
 
   it("does not let a late prior-lecture response overwrite the selected lesson", async () => {
-    const baseFetch = mockLoginFetch({ published: true });
+    const baseFetch = mockLocalApi({ published: true });
     let resolveLectureThree: ((value: ReturnType<typeof json>) => void) | undefined;
     vi.stubGlobal(
       "fetch",
@@ -73,11 +71,9 @@ describe("durable learner lesson state", () => {
     );
     const user = userEvent.setup();
     render(<App />);
-
-    await logIn(user);
-    await openLecture03FromDashboard(user, false);
+    await openLecture03(user, false);
     await act(async () => {
-      window.history.pushState({}, "", "/courses/martius-ml/lectures/lecture-02");
+      window.history.pushState({}, "", "/courses/ml-basics/lectures/lecture-02");
       window.dispatchEvent(new PopStateEvent("popstate"));
     });
 
@@ -92,7 +88,7 @@ describe("durable learner lesson state", () => {
   });
 
   it("refreshes state after a successful tutor turn", async () => {
-    const baseFetch = mockLoginAndTutorFetch({
+    const baseFetch = mockLocalApi({
       tutorResponse: {
         message: "Your evidence now passes.",
         session_goal: "Use expected risk without hints.",
@@ -122,9 +118,7 @@ describe("durable learner lesson state", () => {
     );
     const user = userEvent.setup();
     render(<App />);
-
-    await logIn(user);
-    await openLecture03FromDashboard(user);
+    await openLecture03(user);
     await user.type(screen.getByPlaceholderText(/ask about this lecture/i), "Here is my answer.");
     await user.click(screen.getByRole("button", { name: /send message/i }));
 
@@ -132,7 +126,7 @@ describe("durable learner lesson state", () => {
   });
 
   it("waits for hydration before allowing a tutor turn, then refreshes authoritative state", async () => {
-    const baseFetch = mockLoginAndTutorFetch({
+    const baseFetch = mockLocalApi({
       tutorResponse: {
         message: "Goal updated.",
         session_goal: "Use the repaired strategy independently.",
@@ -162,9 +156,7 @@ describe("durable learner lesson state", () => {
     );
     const user = userEvent.setup();
     render(<App />);
-
-    await logIn(user);
-    await openLecture03FromDashboard(user, false);
+    await openLecture03(user, false);
     expect(screen.queryByPlaceholderText(/ask about this lecture/i)).toBeNull();
     expect(screen.queryByRole("article")).toBeNull();
     await act(async () => resolveHydration?.(json(emptyState("lecture-03"))));
@@ -177,7 +169,7 @@ describe("durable learner lesson state", () => {
   });
 
   it("updates quiz state after practice persistence succeeds", async () => {
-    const baseFetch = mockLoginAndTutorFetch();
+    const baseFetch = mockLocalApi();
     let quizPersisted = false;
     vi.stubGlobal(
       "fetch",
@@ -199,9 +191,7 @@ describe("durable learner lesson state", () => {
     );
     const user = userEvent.setup();
     render(<App />);
-
-    await logIn(user);
-    await openLecture03FromDashboard(user);
+    await openLecture03(user);
     await user.click(screen.getByRole("button", { name: /B Expected risk/i }));
     await user.click(screen.getByLabelText(/open document outline/i));
 
@@ -223,7 +213,7 @@ function persistedState(lectureId: string, goal: string) {
 
 function emptyState(lectureId: string) {
   return {
-    course_id: "martius-ml",
+    course_id: "ml-basics",
     lecture_id: lectureId,
     publication_version: 1,
     gate_statuses: {} as Record<string, "passed" | "needs_evidence">,
@@ -257,10 +247,4 @@ function correctQuizResult() {
 
 function json(payload: unknown) {
   return { ok: true, json: async () => payload };
-}
-
-async function logIn(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByLabelText(/university email/i), "student01@uni-tuebingen.de");
-  await user.type(screen.getByLabelText(/^lecturepilot password$/i), "very-secret-password");
-  await user.click(screen.getByRole("button", { name: /^sign in$/i }));
 }

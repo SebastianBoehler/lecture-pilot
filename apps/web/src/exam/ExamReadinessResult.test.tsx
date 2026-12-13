@@ -52,11 +52,11 @@ const lecture: Lecture = {
   number: "03",
   title: "Bayesian Decision Theory",
   date: "2026-04-29",
-  attendance: "unknown",
+  contentReady: true,
 };
 
 const check: ExamReadinessCheck = {
-  course_id: "martius-ml",
+  course_id: "ml-basics",
   passing_score: 0.7,
   published_lecture_count: 1,
   coverage: [],
@@ -65,7 +65,7 @@ const check: ExamReadinessCheck = {
 
 function resultWithTasks(count: number): ExamReadinessAttemptResult {
   return {
-    course_id: "martius-ml",
+    course_id: "ml-basics",
     passing_score: 0.7,
     score: 0.4,
     guidance_level: "scaffolded",

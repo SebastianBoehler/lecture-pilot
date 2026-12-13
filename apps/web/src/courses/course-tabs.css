@@ -1,0 +1,59 @@
+.workspace-tabs {
+  display: flex;
+  max-width: 100%;
+  gap: 3px;
+  overflow-x: auto;
+  border-radius: 7px;
+  padding: 3px;
+  background: var(--color-bg-tertiary);
+}
+
+.workspace-tabs button {
+  flex: 0 0 auto;
+  min-height: 34px;
+  border: 0;
+  border-radius: var(--control-radius);
+  padding: 0 11px;
+  color: var(--color-text-secondary);
+  background: transparent;
+  font-size: 13px;
+  font-weight: 680;
+  white-space: nowrap;
+}
+
+.workspace-tabs button:hover {
+  color: var(--color-text-primary);
+}
+
+.workspace-tabs button.is-active {
+  color: var(--color-text-primary);
+  background: var(--color-bg-primary);
+  box-shadow: 0 1px 2px color-mix(in srgb, #000 12%, transparent);
+}
+
+.workspace-tab-panel {
+  padding: 0;
+}
+
+.workspace-tab-panel[hidden] {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .workspace-tabs {
+    width: 100%;
+  }
+
+  .workspace-tabs button {
+    flex: 1 0 auto;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-tabs button {
+    transition:
+      color 120ms ease-out,
+      background-color 120ms ease-out,
+      box-shadow 120ms ease-out;
+  }
+}

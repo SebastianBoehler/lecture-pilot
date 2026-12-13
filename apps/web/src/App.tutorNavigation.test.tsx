@@ -3,8 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
-import { openLecture03FromDashboard, soccerCanvasSection } from "./lesson/testLessonActions";
-import { mockLoginAndTutorFetch } from "./shared/testFixtures";
+import { openLecture03, soccerCanvasSection } from "./lesson/testLessonActions";
+import { mockLocalApi } from "./shared/testFixtures";
 
 describe("Tutor canvas navigation", () => {
   afterEach(() => {
@@ -51,7 +51,7 @@ describe("Tutor canvas navigation", () => {
         created_at: "2026-06-05T20:01:00Z",
       },
     ];
-    const baseFetch = mockLoginAndTutorFetch();
+    const baseFetch = mockLocalApi();
     let tutorIndex = 0;
     vi.stubGlobal(
       "fetch",
@@ -69,9 +69,7 @@ describe("Tutor canvas navigation", () => {
     );
     const user = userEvent.setup();
     render(<App />);
-
-    await logIn(user);
-    await openLecture03FromDashboard(user);
+    await openLecture03(user);
     expect(scrollTargets).toEqual([]);
     await sendTutorMessage(user, "Show me the Bayes formula.");
     expect(await screen.findByText(/focus moved/i)).toBeInTheDocument();
@@ -87,7 +85,7 @@ describe("Tutor canvas navigation", () => {
   });
 
   it("restores a failed tutor turn without leaving a duplicate transcript message", async () => {
-    const baseFetch = mockLoginAndTutorFetch();
+    const baseFetch = mockLocalApi();
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
@@ -105,9 +103,7 @@ describe("Tutor canvas navigation", () => {
     );
     const user = userEvent.setup();
     render(<App />);
-
-    await logIn(user);
-    await openLecture03FromDashboard(user);
+    await openLecture03(user);
     const composer = screen.getByPlaceholderText(/ask about this lecture/i);
     await user.type(composer, "Why does this prior matter?");
     await user.click(screen.getByRole("button", { name: /send message/i }));
@@ -119,12 +115,6 @@ describe("Tutor canvas navigation", () => {
     );
   });
 });
-
-async function logIn(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByLabelText(/university email/i), "student01@uni-tuebingen.de");
-  await user.type(screen.getByLabelText(/^lecturepilot password$/i), "very-secret-password");
-  await user.click(screen.getByRole("button", { name: /^sign in$/i }));
-}
 
 async function sendTutorMessage(user: ReturnType<typeof userEvent.setup>, message: string) {
   await user.type(screen.getByPlaceholderText(/ask about this lecture/i), message);

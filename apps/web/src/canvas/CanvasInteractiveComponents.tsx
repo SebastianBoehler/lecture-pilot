@@ -6,7 +6,7 @@ import { QuizBlock } from "./CanvasLearningBlocks";
 import { ProcessExplorer } from "./CanvasProcessExplorer";
 import { VisualArtifact } from "./CanvasVisualArtifact";
 import { useI18n } from "../i18n/i18n";
-import type { LearnerQuizAnswerResult } from "../shared/analyticsApi";
+import type { LearnerQuizAnswerResult } from "./quizAnswerApi";
 import type { LearnerQuizState } from "../lesson/learnerLessonStateTypes";
 import type { CanvasBlock } from "../shared/types";
 

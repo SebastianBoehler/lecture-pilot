@@ -6,7 +6,7 @@ import {
   removeLearnerPreference,
   saveLearnerCalibration,
 } from "./learnerProfileApi";
-import type { LearnerProfile, LearningGoal, LoginSession } from "../shared/types";
+import type { LearnerProfile, LearningGoal } from "../shared/types";
 
 import type { LearnerPersonalizationUpdate } from "./learnerPersonalization";
 
@@ -23,39 +23,23 @@ export type LearnerProfileState = {
   refresh: () => Promise<void>;
 };
 
-type CachedLearnerProfile = {
-  owner: string;
-  profile: LearnerProfile;
-};
-
-export function useLearnerProfile(
-  session: LoginSession | null,
-  enabled: boolean,
-): LearnerProfileState {
-  const owner = session
-    ? `${session.tenant_id ?? "tenant-tuebingen"}:${session.username}:${session.csrf_token ?? "dev"}`
-    : null;
-  const [cached, setCached] = useState<CachedLearnerProfile | null>(null);
+export function useLearnerProfile(enabled: boolean): LearnerProfileState {
+  const [profile, setProfile] = useState<LearnerProfile | null>(null);
   const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState<string | null>(null);
-  const profile = cached?.owner === owner ? cached.profile : null;
 
   const refresh = useCallback(async () => {
-    if (!session || !enabled || !owner) return;
+    if (!enabled) return;
     setLoading(true);
     setError(null);
     try {
-      setCached({ owner, profile: await getLearnerProfile(session) });
+      setProfile(await getLearnerProfile());
     } catch (nextError) {
       setError(message(nextError));
     } finally {
       setLoading(false);
     }
-  }, [enabled, owner, session]);
-
-  useEffect(() => {
-    if (!owner) setCached(null);
-  }, [owner]);
+  }, [enabled]);
 
   useEffect(() => {
     if (!enabled) {
@@ -68,15 +52,11 @@ export function useLearnerProfile(
   }, [enabled, profile, refresh]);
 
   async function mutate(action: () => Promise<unknown>) {
-    if (!session || !owner) return;
     setLoading(true);
     setError(null);
     try {
       const result = await action();
-      setCached({
-        owner,
-        profile: result ? (result as LearnerProfile) : await getLearnerProfile(session),
-      });
+      setProfile(result ? (result as LearnerProfile) : await getLearnerProfile());
     } catch (nextError) {
       setError(message(nextError));
       throw nextError;
@@ -90,9 +70,9 @@ export function useLearnerProfile(
     loading,
     error,
     saveCalibration: (goal, personalization) =>
-      mutate(() => saveLearnerCalibration(session!, goal, personalization)),
-    removePreference: (key) => mutate(() => removeLearnerPreference(session!, key)),
-    clearMemory: (courseId) => mutate(() => clearLearnerMemory(session!, courseId)),
+      mutate(() => saveLearnerCalibration(goal, personalization)),
+    removePreference: (key) => mutate(() => removeLearnerPreference(key)),
+    clearMemory: (courseId) => mutate(() => clearLearnerMemory(courseId)),
     refresh,
   };
 }

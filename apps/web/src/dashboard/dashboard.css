@@ -13,10 +13,6 @@
   padding: 48px 0;
 }
 
-.dashboard-header {
-  margin-bottom: 22px;
-}
-
 .dashboard h1,
 .canvas h1 {
   margin: 0;
@@ -28,12 +24,6 @@
   font-size: clamp(28px, 3vw, 36px);
 }
 
-.dashboard-header p:last-child,
-.lead {
-  color: var(--color-text-secondary);
-}
-
-.course-panel,
 .profile-panel,
 .canvas,
 .drawer {
@@ -42,126 +32,12 @@
   background: var(--color-bg-primary);
 }
 
-.account-panel {
-  margin-bottom: 24px;
-}
-
-.panel-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 18px 20px;
-  border-bottom: 1px solid var(--color-border-primary);
-}
-
-.panel-heading h2 {
-  margin: 0;
-  font-size: 18px;
-}
-
 .profile-panel h1 {
   margin: 0;
   font-size: clamp(28px, 4vw, 38px);
   line-height: 1.1;
 }
 
-.panel-heading span {
-  color: var(--color-text-tertiary);
-  font-size: 13px;
-}
-
-.course-list .course-row:last-child {
-  border-bottom: 0;
-}
-
 .drawer h2 {
   margin: 0;
-}
-
-.profile-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
-  margin: 0;
-  background: var(--color-border-primary);
-}
-
-.profile-fields div {
-  display: grid;
-  gap: 4px;
-  padding: 18px 20px;
-  background: var(--color-bg-primary);
-}
-
-.profile-fields dt {
-  color: var(--color-text-secondary);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.profile-fields dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-  font-size: 16px;
-}
-
-.profile-courses h2 {
-  margin: 0;
-  padding: 18px 20px;
-  border-top: 1px solid var(--color-border-primary);
-  border-bottom: 1px solid var(--color-border-primary);
-  font-size: 18px;
-}
-
-.profile-settings {
-  border-top: 1px solid var(--color-border-primary);
-}
-
-.profile-settings h2 {
-  margin: 0;
-  padding: 18px 20px 0;
-  font-size: 18px;
-}
-
-.profile-settings p {
-  margin: 0;
-  padding: 0 20px 18px;
-  color: var(--color-text-secondary);
-  font-size: 14px;
-}
-
-.profile-setting-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 320px);
-  gap: 16px;
-  align-items: center;
-  padding: 14px 20px 10px;
-}
-
-.profile-setting-row span {
-  display: grid;
-  gap: 3px;
-}
-
-.profile-setting-row small {
-  color: var(--color-text-secondary);
-}
-
-.profile-setting-row select {
-  width: 100%;
-  border: 1px solid var(--color-border-primary);
-  border-radius: 6px;
-  padding: 8px 10px;
-  color: var(--color-text-primary);
-  background: var(--color-bg-primary);
-}
-
-@media (max-width: 860px) {
-  .profile-fields {
-    grid-template-columns: 1fr;
-  }
-
-  .profile-setting-row {
-    grid-template-columns: 1fr;
-  }
 }

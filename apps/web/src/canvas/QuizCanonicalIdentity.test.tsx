@@ -54,14 +54,13 @@ function renderWorkspace(learnerState: LearnerLessonState | null) {
           number: "01",
           title: "Risk",
           date: "2026-08-09",
-          attendance: "present",
+          contentReady: true,
         }}
         learnerState={learnerState}
         learnerStateError={null}
         messages={[]}
         navigationVersion={0}
         panelMode={null}
-        session={{ username: "student", term: "Summer 2026", courses: [] }}
         tutorModel={null}
         onPracticeSubmitted={vi.fn(async () => undefined)}
         onResetWorkspace={vi.fn(async () => undefined)}

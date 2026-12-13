@@ -9,7 +9,6 @@ import type {
   CanvasDocument,
   CanvasSection,
   DocumentAnchorId,
-  LoginSession,
   WorkspaceResource,
 } from "../shared/types";
 
@@ -27,7 +26,6 @@ export function LessonCanvas({
   onSubmitQuizAnswer,
   publicationVersion,
   quizStates,
-  session,
 }: {
   canvasDocument: CanvasDocument;
   focusedSectionId: string;
@@ -38,7 +36,6 @@ export function LessonCanvas({
   outlinePulseId: DocumentAnchorId | null;
   outlinePulseVersion: number;
   onOpenResource: (resource: WorkspaceResource) => void;
-  session: LoginSession;
 } & CanvasLearningActions) {
   const initialNavigationVersion = useRef(navigationVersion);
 
@@ -71,7 +68,6 @@ export function LessonCanvas({
           onSubmitQuizAnswer,
           publicationVersion,
           quizStates,
-          session,
           navigationVersion,
         }),
       )}
@@ -92,7 +88,6 @@ function renderSection({
   onSubmitQuizAnswer,
   publicationVersion,
   quizStates,
-  session,
   navigationVersion,
 }: {
   canvasDocument: CanvasDocument;
@@ -103,7 +98,6 @@ function renderSection({
   outlinePulseId: DocumentAnchorId | null;
   outlinePulseVersion: number;
   onOpenResource: (resource: WorkspaceResource) => void;
-  session: LoginSession;
   navigationVersion: number;
 } & CanvasLearningActions) {
   const className = [
@@ -132,7 +126,6 @@ function renderSection({
         highlightedText={highlightedText}
         outlinePulseId={outlinePulseId}
         outlinePulseVersion={outlinePulseVersion}
-        session={session}
         quizStates={quizStates}
         onOpenResource={onOpenResource}
         onSubmitCheckpoint={onSubmitCheckpoint}

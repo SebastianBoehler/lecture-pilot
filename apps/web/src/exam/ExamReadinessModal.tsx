@@ -12,7 +12,7 @@ import type {
   ExamReadinessCheck,
   ExamReadinessQuestion,
   Lecture,
-  UniversityCourse,
+  Course,
 } from "../shared/types";
 
 export function ExamReadinessModal({
@@ -36,7 +36,7 @@ export function ExamReadinessModal({
   activeQuestion: number;
   answers: ExamAnswerMap;
   check: ExamReadinessCheck | null;
-  course: UniversityCourse;
+  course: Course;
   error: string | null;
   lectures: Lecture[];
   loading: boolean;

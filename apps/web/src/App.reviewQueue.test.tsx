@@ -3,10 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 
 import App from "./App";
-import { mockLoginFetch } from "./shared/testFixtures";
+import { mockLocalApi } from "./shared/testFixtures";
 
 it("opens a due review at its exact section and presents the bound transfer prompt", async () => {
-  const baseFetch = mockLoginFetch({ published: true });
+  const baseFetch = mockLocalApi({ published: true });
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -20,8 +20,7 @@ it("opens a due review at its exact section and presents the bound transfer prom
   );
   const user = userEvent.setup();
   render(<App />);
-
-  await logIn(user);
+  await user.click(await screen.findByRole("button", { name: "Open Machine Learning Basics" }));
   await user.click(await screen.findByRole("button", { name: /open due review/i }));
 
   const prompt = await screen.findByText("Apply expected risk to an unfamiliar hospital case.");
@@ -32,13 +31,13 @@ it("opens a due review at its exact section and presents the bound transfer prom
 
 function queue() {
   return {
-    course_id: "martius-ml",
+    course_id: "ml-basics",
     upcoming: [],
     items: [
       {
         id: "gate:lecture-03:losses-and-risks-p-1",
         kind: "gate_review",
-        course_id: "martius-ml",
+        course_id: "ml-basics",
         lecture_id: "lecture-03",
         lecture_title: "Bayesian Decision Theory",
         section_id: "losses-and-risks",
@@ -53,7 +52,7 @@ function queue() {
 
 function opening() {
   return {
-    course_id: "martius-ml",
+    course_id: "ml-basics",
     lecture_id: "lecture-03",
     section_id: "losses-and-risks",
     gate_id: "losses-and-risks-p-1",
@@ -65,7 +64,7 @@ function opening() {
 
 function emptyLessonState() {
   return {
-    course_id: "martius-ml",
+    course_id: "ml-basics",
     lecture_id: "lecture-03",
     publication_version: 1,
     gate_statuses: {},
@@ -92,10 +91,4 @@ function json(payload: unknown) {
     status: 200,
     headers: { "Content-Type": "application/json" },
   });
-}
-
-async function logIn(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByLabelText(/university email/i), "student01@uni-tuebingen.de");
-  await user.type(screen.getByLabelText(/^lecturepilot password$/i), "very-secret-password");
-  await user.click(screen.getByRole("button", { name: /^sign in$/i }));
 }

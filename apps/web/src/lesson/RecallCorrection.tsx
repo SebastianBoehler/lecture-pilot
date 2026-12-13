@@ -29,7 +29,6 @@ export function RecallCorrection({
     try {
       noteId.current ??= crypto.randomUUID();
       await apiRequest(
-        target.session,
         `/courses/${encodeURIComponent(target.courseId)}/lectures/${encodeURIComponent(target.lectureId)}/annotations/${noteId.current}`,
         failure,
         {

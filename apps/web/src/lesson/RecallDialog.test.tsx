@@ -18,7 +18,6 @@ const target: RecallTarget = {
   publicationVersion: 2,
   blockId: "section-text",
   title: "Decision boundaries",
-  session: { username: "student", term: "Term", courses: [] },
 };
 
 afterEach(() => {

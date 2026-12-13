@@ -61,9 +61,9 @@ it("keeps course-media paths in the inspector but shows a readable filename", ()
 
 function generatedCanvas(): CanvasDocument {
   return {
-    id: "martius-ml-lecture-03",
+    id: "ml-basics-lecture-03",
     import_version: 1,
-    course_id: "martius-ml",
+    course_id: "ml-basics",
     lecture_id: "lecture-03",
     title: "Bayesian Decision Theory",
     source_kind: "generated",

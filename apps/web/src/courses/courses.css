@@ -1,0 +1,195 @@
+.course-screen {
+  display: grid;
+  gap: 18px;
+  width: min(960px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 40px 0;
+}
+
+.course-screen h1 {
+  margin: 0;
+  font-size: clamp(26px, 3vw, 34px);
+  line-height: 1.15;
+}
+
+.course-screen-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.course-screen-header p {
+  margin: 4px 0 0;
+  color: var(--color-text-secondary);
+}
+
+.course-eyebrow {
+  color: var(--color-text-tertiary);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.course-header-actions,
+.course-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.primary-button,
+.secondary-button,
+.danger-button,
+.icon-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--control-height);
+  border: 1px solid var(--color-border-primary);
+  border-radius: var(--control-radius);
+  padding: 0 var(--control-padding-x);
+  color: var(--color-text-primary);
+  background: var(--color-bg-primary);
+  font-weight: 650;
+}
+
+.primary-button {
+  border-color: var(--color-accent-primary);
+  color: var(--color-on-accent);
+  background: var(--color-accent-primary);
+}
+
+.primary-button:hover:not(:disabled) {
+  background: var(--color-accent-hover);
+}
+
+.secondary-button:hover:not(:disabled),
+.icon-action:hover:not(:disabled) {
+  background: var(--color-bg-secondary);
+}
+
+.danger-button {
+  border-color: color-mix(in srgb, var(--color-danger) 55%, var(--color-border-primary));
+  color: var(--color-danger);
+}
+
+.icon-action {
+  min-height: var(--control-height-compact);
+  padding: 0 8px;
+}
+
+.primary-button:disabled,
+.secondary-button:disabled,
+.danger-button:disabled,
+.icon-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.course-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.course-list-item {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+  width: 100%;
+  border: 1px solid var(--color-border-primary);
+  border-radius: 8px;
+  padding: 14px 16px;
+  color: var(--color-text-primary);
+  background: var(--color-bg-primary);
+  text-align: left;
+}
+
+.course-list-item:hover {
+  border-color: var(--color-border-strong);
+  background: var(--color-bg-secondary);
+}
+
+.course-list-item svg {
+  grid-row: span 2;
+  margin-top: 3px;
+  color: var(--color-accent-primary);
+}
+
+.course-list-title {
+  font-weight: 700;
+}
+
+.course-list-meta {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.course-empty {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  border: 1px dashed var(--color-border-primary);
+  border-radius: 8px;
+  padding: 20px;
+  color: var(--color-text-secondary);
+}
+
+.course-empty p {
+  margin: 0;
+}
+
+.course-form {
+  display: grid;
+  gap: 6px;
+  width: min(560px, 100%);
+}
+
+.course-form header {
+  margin-bottom: 12px;
+}
+
+.course-form header p,
+.course-form-help {
+  margin: 4px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}
+
+.course-form label {
+  margin-top: 10px;
+  font-weight: 650;
+}
+
+.course-form input,
+.course-form select,
+.course-form textarea {
+  border: 1px solid var(--color-border-primary);
+  border-radius: var(--control-radius);
+  padding: 8px 10px;
+  color: var(--color-text-primary);
+  background: var(--color-bg-primary);
+}
+
+.course-form-actions {
+  margin-top: 16px;
+}
+
+.privacy-note {
+  max-width: 680px;
+}
+
+.privacy-note p {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+.course-progress {
+  margin: 0 0 12px;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}
