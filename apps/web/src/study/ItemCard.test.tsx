@@ -66,8 +66,8 @@ it("requires MCQ confirmation, commits once, rates before revealing, self-marks,
   expect(screen.queryByText("Secret solution")).toBeNull();
   expect(screen.getByText("How confident are you?")).toHaveFocus();
   await click(/4.*Very sure/);
-  await click("Reveal solution");
   expect(await screen.findByText("Secret solution")).toBeVisible();
+  expect(calls.filter((s) => s.endsWith("/reveal"))).toHaveLength(1);
   expect(screen.getByText("Reference")).toHaveFocus();
   expect(screen.queryByText("Sign inversion")).toBeNull();
   expect(screen.getByText("Sign is wrong")).toBeVisible();
@@ -77,7 +77,7 @@ it("requires MCQ confirmation, commits once, rates before revealing, self-marks,
   await click("Dispute grade");
   await click("Uphold grade");
   await screen.findByRole("button", { name: "Dispute grade" });
-  expect(screen.queryByText("Return to plan")).toBeNull();
+  expect(screen.queryByText("Next step")).toBeNull();
   await user.type(screen.getByLabelText(/Why was your choice wrong/), "negative");
   expect(screen.getByText("Check correction")).toBeDisabled();
   await user.click(screen.getByRole("radio", { name: "Decreasing" }));

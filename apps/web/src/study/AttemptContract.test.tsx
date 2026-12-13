@@ -98,8 +98,13 @@ it.each([
 });
 
 it.each(["reveal", "help"])("returns to confidence on a stale %s conflict", async (step) => {
+  let stale = true;
   const { click } = open(path, (url) => {
-    if (url.endsWith("/" + step)) return conflict("confidence_required");
+    if (url.endsWith("/" + step) && stale) {
+      stale = false;
+      return conflict("confidence_required");
+    }
+    if (url.endsWith("/reveal")) return { ...attempt, stage: "revealed", reveal };
     if (url.endsWith("/confidence")) return { ...attempt, stage: "rated", confidence: 2 };
     return step === "reveal"
       ? { ...attempt, stage: "rated" }
@@ -116,7 +121,7 @@ it.each(["reveal", "help"])("returns to confidence on a stale %s conflict", asyn
   expect(await screen.findByText("How confident are you?")).toHaveFocus();
   expect(screen.queryByText("Secret solution")).toBeNull();
   await click(/2 ·/);
-  expect(await screen.findByText("Reveal solution")).toBeVisible();
+  expect(await screen.findByText("Secret solution")).toBeVisible();
 });
 
 it("respects dispute_allowed for a could-not-start grade", async () => {

@@ -37,13 +37,19 @@ export default function ItemCard({
   const [asking, setAsking] = useState(false);
   const action = useMutation({
     onError: useConfidenceGate(path),
-    mutationFn: ({
+    mutationFn: async ({
       step,
       body,
     }: {
       step: "answer" | "confidence" | "reveal" | "self-mark";
       body?: FormData | { confidence: number } | { criteria_met: string[] } | { skip: true };
-    }) => write<Attempt>(path + "/" + step, body),
+    }) => {
+      const next = await write<Attempt>(path + "/" + step, body);
+      // Confidence comes before feedback; once it is in, the solution follows without a click.
+      if (next.stage !== "rated" || step === "self-mark" || step === "reveal") return next;
+      client.setQueryData([path], next);
+      return write<Attempt>(path + "/reveal");
+    },
     onSuccess: (a) => {
       client.setQueryData([path], a);
     },
@@ -99,13 +105,11 @@ export default function ItemCard({
   const visible = gate.available && (issued || !!graded);
   const step = issued
     ? 0
-    : a.stage === "committed"
+    : a.stage === "committed" || a.stage === "rated"
       ? 1
-      : a.stage === "rated"
+      : a.self_mark === "pending"
         ? 2
-        : a.self_mark === "pending"
-          ? 3
-          : 4;
+        : 3;
   const question = (
     <div className="question-panel" ref={registerTarget("item", a.item.id)}>
       <Stem item={a.item} />
@@ -119,7 +123,6 @@ export default function ItemCard({
         {[
           c("Answer", "Antwort"),
           c("Rate", "Sicherheit"),
-          c("Reveal", "Lösung"),
           c("Check", "Prüfen"),
           c("Result", "Ergebnis"),
         ].map((label, i) => (
@@ -167,7 +170,7 @@ export default function ItemCard({
           </div>
         </fieldset>
       )}
-      {step === 2 && a.confidence && (
+      {a.stage === "rated" && a.confidence && (
         <p>
           {c("Confidence", "Sicherheit")} · {a.confidence}/4
         </p>
@@ -206,7 +209,7 @@ export default function ItemCard({
                   ? c("Return to worksheet", "Zurück zum Aufgabenblatt")
                   : a.mock_id
                     ? c("Return to exam", "Zurück zur Prüfung")
-                    : c("Return to plan", "Zurück zum Plan")}
+                    : c("Next step", "Nächster Schritt")}
             </button>
           }
         />

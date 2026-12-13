@@ -183,7 +183,7 @@ it("waits for self-mark before requesting a withheld grade and gates a late MCQ 
   expect(fetch.mock.calls.some(([p]) => p.endsWith("/grade"))).toBe(false);
   await click("Save self-mark");
   expect(await screen.findByLabelText(/Why was your choice wrong/)).toBeVisible();
-  expect(screen.queryByText("Return to plan")).toBeNull();
+  expect(screen.queryByText("Next step")).toBeNull();
 });
 it("requires a correction for a late partial written grade", async () => {
   let ready = false;
@@ -204,7 +204,7 @@ it("requires a correction for a late partial written grade", async () => {
     };
   });
   expect(await screen.findByLabelText("Correct the first faulty step")).toBeVisible();
-  expect(screen.queryByText("Return to plan")).toBeNull();
+  expect(screen.queryByText("Next step")).toBeNull();
 });
 it("refuses an existing independent attempt in the visible lesson", async () => {
   open(root + "/lessons/c/check/a", (url) =>

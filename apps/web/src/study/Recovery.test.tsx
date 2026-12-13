@@ -5,16 +5,18 @@ import { mock as baseMock, submitted, open, root, item, attempt, grade, reveal }
 it("records inability to start without sending an answer or revealing feedback", async () => {
   const { click } = open(root + "/attempts/a", (url, method, body) => {
     if (method === "GET") return attempt;
+    const answer = { could_not_start: true, images: [] };
+    if (url.endsWith("/reveal")) return { ...attempt, stage: "revealed", answer, reveal };
     const form = body as FormData;
     expect(form.get("could_not_start")).toBe("true");
     expect(form.has("choice")).toBe(false);
-    return { ...attempt, stage: "rated", answer: { could_not_start: true, images: [] } };
+    return { ...attempt, stage: "rated", answer };
   });
   await click("I can't start");
   await click("Cancel");
   await click("I can't start");
   await click("Confirm");
-  expect(await screen.findByText("Reveal solution")).toBeVisible();
+  expect(await screen.findByText("Secret solution")).toBeVisible();
   expect(screen.queryByText("How confident are you?")).toBeNull();
 });
 
@@ -138,7 +140,7 @@ it("respects a settled attempt that does not allow corrections despite a partial
       correction_allowed: false,
     };
   });
-  expect(await screen.findByText("Return to plan")).toBeVisible();
+  expect(await screen.findByText("Next step")).toBeVisible();
   expect(screen.queryByText("Check correction")).toBeNull();
 });
 it("lets the learner retry a failed photo restore without editing the saved text", async () => {
