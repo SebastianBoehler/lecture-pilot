@@ -19,7 +19,7 @@ from lecturepilot.study.ingest.model_client import ModelRequest
 from lecturepilot.study.ingest.page_store import page_texts, read_page_image
 from lecturepilot.study.ingest.paths import KnowledgePaths
 from lecturepilot.study.ingest.records import PageManifest
-from lecturepilot.study.ingest.seal_guard import _lines
+from lecturepilot.study.ingest.seal_guard import corpus, distinct_lines
 
 PREFIX = "sealed-"
 
@@ -53,14 +53,12 @@ class IsolationGuard:
     def __init__(
         self, paths: KnowledgePaths, sealed: list[PageManifest], open_: list[PageManifest]
     ) -> None:
-        sealed_lines = {
-            line for m in sealed for text in page_texts(paths, m).values() for line in _lines(text)
-        }
+        sealed_text = corpus(paths, sealed)
         self.lines: set[str] = set()
         self.images: set[str] = set()
         for manifest in open_:
             for page, text in page_texts(paths, manifest).items():
-                self.lines |= _lines(text) - sealed_lines
+                self.lines |= distinct_lines(text, sealed_text)
                 png = read_page_image(paths, manifest.digest, page)
                 if png:
                     self.images.add(hashlib.sha256(png).hexdigest())
