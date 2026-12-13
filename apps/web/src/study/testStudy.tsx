@@ -54,7 +54,7 @@ export function open(
 ) {
   const base = mockLocalApi();
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
-    const route = new URL(url, window.location.href).pathname;
+    const route = new URL(url, window.location.href).pathname.replace(/^\/api(?=\/)/, "");
     if (["/courses", "/me/learning-profile"].includes(route)) return base(url, init);
     const data = await handle(
       route.startsWith(root) ? route.slice(root.length) : route,
