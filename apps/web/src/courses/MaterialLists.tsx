@@ -13,8 +13,8 @@ export function UploadResultList({ items }: { items: UploadItem[] }) {
     <section className="material-section" aria-labelledby="upload-results-heading">
       <h2 id="upload-results-heading">{t("materials.results")}</h2>
       <ul className="material-list">
-        {items.map((item) => (
-          <li className={`material-row is-${item.status}`} key={item.path}>
+        {items.map((item, index) => (
+          <li className={`material-row is-${item.status}`} key={index}>
             <span className="material-path" title={item.path}>
               {item.path}
             </span>

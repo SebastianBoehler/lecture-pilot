@@ -1,4 +1,4 @@
-export type CourseTab = "today" | "map" | "lessons" | "exam";
+export type CourseTab = "today" | "map" | "lessons" | "exam" | "progress";
 
 export type AppRoute =
   | { view: "courses" }
@@ -6,23 +6,43 @@ export type AppRoute =
   | { view: "course"; courseId: string; tab: CourseTab }
   | { view: "course-settings"; courseId: string }
   | { view: "materials"; courseId: string }
-  | { view: "lesson"; courseId: string; lectureId: string }
+  | {
+      view: "lesson";
+      courseId: string;
+      conceptId: string;
+      activity?: { blockId: string; attemptId: string };
+    }
+  | { view: "attempt"; courseId: string; attemptId: string }
+  | { view: "mock"; courseId: string; mockId: string }
   | { view: "profile" }
   | { view: "privacy" };
 
+export type Go = (route: AppRoute, replace?: boolean) => void;
 export type View = AppRoute["view"];
 
-const COURSE_TABS: CourseTab[] = ["today", "map", "lessons", "exam"];
+const COURSE_TABS: CourseTab[] = ["today", "map", "lessons", "exam", "progress"];
 
 export function readAppRoute(location: Pick<Location, "pathname">): AppRoute {
   const segments = location.pathname.split("/").filter(Boolean).map(decodeSegment);
-  const [root, courseId, section, lectureId] = segments;
+  const [root, courseId, section, conceptId] = segments;
   if (root === "profile" && segments.length === 1) return { view: "profile" };
   if (root === "privacy" && segments.length === 1) return { view: "privacy" };
   if (root !== "courses" || !courseId) return { view: "courses" };
   if (courseId === "new" && segments.length === 2) return { view: "course-new" };
-  if (section === "lectures" && lectureId && segments.length === 4) {
-    return { view: "lesson", courseId, lectureId };
+  if (segments.length === 4 && conceptId) {
+    if (section === "attempts") return { view: "attempt", courseId, attemptId: conceptId };
+    if (section === "mocks") return { view: "mock", courseId, mockId: conceptId };
+  }
+  if (section === "lessons" && conceptId && segments.length === 6) {
+    return {
+      view: "lesson",
+      courseId,
+      conceptId,
+      activity: { blockId: segments[4], attemptId: segments[5] },
+    };
+  }
+  if (section === "lessons" && conceptId && segments.length === 4) {
+    return { view: "lesson", courseId, conceptId };
   }
   if (segments.length === 3 && section === "materials") return { view: "materials", courseId };
   if (segments.length === 3 && section === "settings") return { view: "course-settings", courseId };
@@ -51,8 +71,20 @@ export function routePath(route: AppRoute): string {
       return `${coursePath(route.courseId)}/settings`;
     case "materials":
       return `${coursePath(route.courseId)}/materials`;
+    case "attempt":
+      return coursePath(route.courseId) + "/attempts/" + encodeURIComponent(route.attemptId);
+    case "mock":
+      return coursePath(route.courseId) + "/mocks/" + encodeURIComponent(route.mockId);
     case "lesson":
-      return `${coursePath(route.courseId)}/lectures/${encodeURIComponent(route.lectureId)}`;
+      return (
+        `${coursePath(route.courseId)}/lessons/${encodeURIComponent(route.conceptId)}` +
+        (route.activity
+          ? "/" +
+            encodeURIComponent(route.activity.blockId) +
+            "/" +
+            encodeURIComponent(route.activity.attemptId)
+          : "")
+      );
   }
 }
 

@@ -1,0 +1,117 @@
+import { it, expect } from "vitest";
+import { screen, waitFor } from "@testing-library/react";
+import { attempt, grade, reveal, open, root, item } from "./testStudy";
+const path = root + "/attempts/a";
+const committed = {
+  ...attempt,
+  stage: "committed",
+  answer: { choice: "a", images: [], could_not_start: false },
+};
+const rated = { ...committed, stage: "rated", confidence: 4 };
+const revealed = { ...rated, stage: "revealed", reveal };
+it("requires MCQ confirmation, commits once, rates before revealing, self-marks, disputes and corrects", async () => {
+  const calls: string[] = [];
+  const { user, click } = open(path, (url, method, body) => {
+    calls.push(url);
+    switch (url.split("/").at(-1)) {
+      case "a":
+        return { ...attempt, reveal, grade };
+      case "answer": {
+        const data = body as FormData;
+        expect(data.get("choice")).toBe("a");
+        expect(data.get("idempotency_key")).toBeTruthy();
+        return committed;
+      }
+      case "confidence":
+        expect(body).toEqual({ confidence: 4 });
+        return rated;
+      case "reveal":
+        return revealed;
+      case "grade":
+        return grade;
+      case "self-mark":
+        expect(body).toEqual({ criteria_met: ["s"] });
+        return { ...revealed, stage: "graded", grade };
+      case "dispute":
+        return { ...grade, disputed: true };
+      case "resolve":
+        expect(body).toEqual({ resolution: "upheld" });
+        return grade;
+      case "correction":
+        return { success: true, feedback_markdown: "Fixed the sign" };
+    }
+  });
+  await user.click(await screen.findByRole("radio", { name: "Increasing" }));
+  expect(calls).toEqual(["/study/attempts/a"]);
+  expect(screen.queryByText("Secret solution")).toBeNull();
+  expect(screen.queryByText("Sign inversion")).toBeNull();
+  await user.dblClick(screen.getByRole("button", { name: "Commit answer" }));
+  await screen.findByRole("button", { name: "4" });
+  expect(calls.filter((s) => s.endsWith("/answer"))).toHaveLength(1);
+  expect(screen.queryByText("Secret solution")).toBeNull();
+  await click("4");
+  await click("Reveal solution");
+  expect(await screen.findByText("Secret solution")).toBeVisible();
+  expect(screen.getByText("Sign is wrong")).toBeVisible();
+  await user.click(screen.getByRole("checkbox", { name: /Correct sign/ }));
+  await click("Save self-mark");
+  await click("Dispute grade");
+  await click("Uphold grade");
+  await screen.findByRole("button", { name: "Dispute grade" });
+  await user.type(screen.getByLabelText("Correct the first faulty step"), "negative");
+  await click("Check correction");
+  expect(await screen.findByText("Fixed the sign")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Check correction" })).toBeNull();
+});
+it("resumes a committed attempt without issuing, submitting or revealing again", async () => {
+  const { fetch } = open(path, () => committed);
+  expect(await screen.findByRole("button", { name: "1" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Commit answer" })).toBeNull();
+  expect(fetch.mock.calls.filter(([url]) => url.includes("attempts"))).toHaveLength(1);
+});
+it("confirms assistance before opening a hint or streaming tutor help", async () => {
+  const { user, click, fetch } = open(path, (url, _, body) => {
+    if (url.endsWith("/help")) return { level: "prompt", content_markdown: "Draw a line" };
+    if (url.endsWith("/stream")) {
+      expect(body).toEqual({ message: "Why?", assisted: true, attempt_id: "a" });
+      return new Response(
+        'data: {"type":"delta","text":"See "}\n\ndata: {"type":"result","result":{"message":"See page","citations":[{"material_digest":"source123","page":3}]}}\n\n',
+      );
+    }
+    return attempt;
+  });
+  await click("Get a hint");
+  expect(fetch.mock.calls.some(([s]) => s.endsWith("/help"))).toBe(false);
+  await click("Continue with assistance");
+  expect(await screen.findByText("Draw a line")).toBeVisible();
+  await user.click(screen.getByText("Tutor"));
+  expect(screen.queryByLabelText("Tutor message")).toBeNull();
+  await click("Open assisted tutor");
+  await user.type(screen.getByLabelText("Tutor message"), "Why?{Enter}");
+  expect(await screen.findByText("See page")).toBeVisible();
+  await user.click(screen.getByText(/Sources/));
+  expect(screen.getByText("source123")).toBeVisible();
+});
+it("reorders by keyboard and sends ordered ids", async () => {
+  let order = "";
+  const { user, click } = open(path, (url, _, data) => {
+    if (url.endsWith("/answer")) {
+      order = String((data as FormData).get("ordering"));
+      return committed;
+    }
+    return {
+      ...attempt,
+      item: {
+        ...item,
+        form: "ordering",
+        choices: [],
+        subparts: item.choices.map((x) => ({ label: x.id, stem: x.text })),
+      },
+    };
+  });
+  const handle = await screen.findByRole("button", { name: "Move step 1" });
+  handle.focus();
+  await user.keyboard("{ArrowDown}");
+  await click("Commit answer");
+  await waitFor(() => expect(order).toBe('["b","a"]'));
+});

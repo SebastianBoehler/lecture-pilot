@@ -1,45 +1,21 @@
-import { dashboardMessages } from "./dashboardMessages";
-import { practiceHistoryMessages } from "./practiceHistoryMessages";
-import { outlineMessages } from "./outlineMessages";
 import { tutorMessages } from "./tutorMessages";
 import { courseMessages } from "./courseMessages";
 import { deMessages } from "./i18nMessages.de";
 import { enMessages } from "./i18nMessages.en";
 import { interactiveComponentMessages } from "./interactiveComponentMessages";
-import { learnerStateMessages } from "./learnerStateMessages";
-import { learningAttemptMessages } from "./learningAttemptMessages";
-import { reviewQueueMessages } from "./reviewQueueMessages";
-import { lessonToolbarMessages } from "./lessonToolbarMessages";
-import { studyMessages } from "./studyMessages";
 
 export const messages = {
   en: {
-    ...practiceHistoryMessages.en,
-    ...dashboardMessages.en,
     ...tutorMessages.en,
-    ...outlineMessages.en,
     ...enMessages,
     ...courseMessages.en,
     ...interactiveComponentMessages.en,
-    ...learnerStateMessages.en,
-    ...learningAttemptMessages.en,
-    ...reviewQueueMessages.en,
-    ...lessonToolbarMessages.en,
-    ...studyMessages.en,
   },
   de: {
-    ...practiceHistoryMessages.de,
-    ...dashboardMessages.de,
     ...tutorMessages.de,
-    ...outlineMessages.de,
     ...deMessages,
     ...courseMessages.de,
     ...interactiveComponentMessages.de,
-    ...learnerStateMessages.de,
-    ...learningAttemptMessages.de,
-    ...reviewQueueMessages.de,
-    ...lessonToolbarMessages.de,
-    ...studyMessages.de,
   },
 } as const;
 

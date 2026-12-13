@@ -66,6 +66,10 @@ learner/   learning profile and memory
 exams/     practice-exam LaTeX/PDF helpers
 ```
 
+The learner screens live under `apps/web/src/study/`. Use the shared TanStack Query
+client and `useJob` for cancellable polling. See [study UI integration](docs/study-ui.md)
+for wire formats, attempt boundaries and fake-API tests.
+
 ## Workspace image
 
 All state lives under the workspace root (default `.lecturepilot/`). Files are the source

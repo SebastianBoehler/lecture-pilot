@@ -79,7 +79,7 @@ No paper here establishes the effectiveness of our exact selection policy.
 
 ### Independent checks have real application controls
 
-[`LessonWorkspace.tsx`](../../apps/web/src/lesson/LessonWorkspace.tsx) waits for
+`LessonWorkspace.tsx` waits for
 revision-matched learner state and replaces teaching with the focused task.
 It closes chat, files and outline during focus.
 `independent_attempt.py`

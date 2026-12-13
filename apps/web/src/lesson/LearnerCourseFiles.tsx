@@ -33,7 +33,7 @@ export function LearnerCourseFiles({
                 {files.map((file) => (
                   <details key={file.path}>
                     <summary>
-                      <span title={file.path}>{personalFileLabel(file.path)}</span>
+                      <span>{file.path}</span>
                       <small>{formatBytes(file.size_bytes)}</small>
                     </summary>
                     {file.content ? (
@@ -55,11 +55,4 @@ export function LearnerCourseFiles({
 function formatBytes(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
   return `${(bytes / 1024).toFixed(1)} KB`;
-}
-
-function personalFileLabel(path: string) {
-  const match = path.match(
-    /^lectures\/([^/]+)\/canvas\/(?:student|components|student-assets)\/(.+)$/,
-  );
-  return match ? `${match[1]} · ${match[2]}` : path;
 }

@@ -1,5 +1,5 @@
 import { screen } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
 import { ComponentBlock } from "./CanvasInteractiveComponents";
 import { renderWithI18n } from "../test/renderWithI18n";
@@ -30,7 +30,6 @@ it("replaces a filename caption and balances a five-step process", () => {
       }}
       className="canvas-block"
       sourceMarker={null}
-      onSubmitAnswer={vi.fn()}
     />,
   );
 
@@ -67,7 +66,6 @@ it("renders LaTeX throughout a generated process", () => {
       }}
       className="canvas-block"
       sourceMarker={null}
-      onSubmitAnswer={vi.fn()}
     />,
   );
 
@@ -101,7 +99,6 @@ it("renders generated numeric step prefixes only once", () => {
       }}
       className="canvas-block"
       sourceMarker={null}
-      onSubmitAnswer={vi.fn()}
     />,
   );
 

@@ -20,10 +20,10 @@ const profile: LearnerProfile = {
     {
       course_id: "ml-basics",
       memory: "Needs more Bayes examples.",
-      passed_lecture_ids: ["lecture-01"],
+
       files: [
         {
-          path: "lectures/lecture-01/canvas/student/summary.md",
+          path: "summary.md",
           size_bytes: 12,
           content: "# Summary",
         },
@@ -51,9 +51,7 @@ describe("LearnerProfileControls", () => {
 
     expect(screen.getByText("Stay current and close gaps from missed sessions.")).toBeVisible();
     expect(screen.getByText("Prioritize explanations, connections, and transfer.")).toBeVisible();
-    expect(
-      screen.getByText("Prioritize cumulative retrieval and exam-readiness tasks."),
-    ).toBeVisible();
+    expect(screen.getByText("Prioritize cumulative retrieval and exam practice.")).toBeVisible();
     expect(screen.getByRole("button", { name: /understand concepts deeply/i })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -110,7 +108,7 @@ describe("LearnerProfileControls", () => {
 
     expect(screen.getByText("Prefers short summaries.")).toBeInTheDocument();
     expect(screen.getByText("Needs more Bayes examples.")).toBeInTheDocument();
-    expect(screen.getByText("lecture-01 · summary.md")).toBeInTheDocument();
+    expect(screen.getByText("summary.md")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /remove analogy/i }));
     expect(removePreference).toHaveBeenCalledWith("analogy");
     await user.click(screen.getByRole("button", { name: /clear course memory/i }));

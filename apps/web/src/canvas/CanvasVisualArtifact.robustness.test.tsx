@@ -40,7 +40,6 @@ it("keeps links in visual data as non-navigable text", () => {
       }}
       className="canvas-block"
       sourceMarker={null}
-      onSubmitAnswer={vi.fn()}
     />,
   );
 
@@ -85,7 +84,6 @@ it.each([
         }}
         className="canvas-block"
         sourceMarker={null}
-        onSubmitAnswer={vi.fn()}
       />,
     );
 

@@ -13,11 +13,13 @@ const blockComponents: Components = {
 
 const inlineComponentsWithoutLinks: Components = {
   a: TextOnlyLink,
+  img: ({ alt }) => <>{alt}</>,
   p: ({ children }) => <>{children}</>,
 };
 
 const blockComponentsWithoutLinks: Components = {
   a: TextOnlyLink,
+  img: ({ alt }) => <>{alt}</>,
   pre: MarkdownCodeBlock,
 };
 

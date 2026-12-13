@@ -95,9 +95,9 @@ export function CourseForm({
         <input
           id={`${id}-minutes`}
           inputMode="numeric"
-          max={600}
-          min={5}
-          step={5}
+          max={1440}
+          min={1}
+          step={1}
           type="number"
           value={dailyMinutes}
           onChange={(event) => setDailyMinutes(event.target.value)}
@@ -106,7 +106,7 @@ export function CourseForm({
         <textarea
           aria-describedby={`${id}-notes-help`}
           id={`${id}-notes`}
-          maxLength={2000}
+          maxLength={10000}
           rows={4}
           value={examNotes}
           onChange={(event) => setExamNotes(event.target.value)}

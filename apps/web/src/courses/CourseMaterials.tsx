@@ -1,15 +1,24 @@
+import { IngestionPanel } from "../study/IngestionPanel";
 import { useI18n } from "../i18n/i18n";
 import type { Course } from "../shared/types";
 import { MaterialDropZone } from "./MaterialDropZone";
 import { MaterialFileList, UploadResultList } from "./MaterialLists";
 import { useCourseMaterials } from "./useCourseMaterials";
 
-export function CourseMaterials({ course, onBack }: { course: Course; onBack: () => void }) {
+export function CourseMaterials({
+  course,
+  onBack,
+  refresh,
+}: {
+  refresh: () => Promise<void>;
+  course: Course;
+  onBack: () => void;
+}) {
   const { t } = useI18n();
-  const state = useCourseMaterials(course.id);
+  const state = useCourseMaterials(course.id, refresh);
   const supported = state.materials?.supported_uploads ?? [];
   const done = state.uploads.filter(
-    (item) => item.status === "uploaded" || item.status === "rejected",
+    (item) => item.status !== "queued" && item.status !== "uploading",
   ).length;
 
   return (
@@ -24,7 +33,10 @@ export function CourseMaterials({ course, onBack }: { course: Course; onBack: ()
           {t("materials.backToCourse")}
         </button>
       </header>
-      <MaterialDropZone disabled={state.uploading} onFiles={(files) => void state.upload(files)} />
+      <MaterialDropZone
+        disabled={state.uploading || !state.materials}
+        onFiles={(files) => void state.upload(files)}
+      />
       {supported.length ? (
         <p className="material-format-note">
           {t("materials.limits", {
@@ -42,6 +54,7 @@ export function CourseMaterials({ course, onBack }: { course: Course; onBack: ()
           {state.error}
         </p>
       ) : null}
+      <IngestionPanel cid={course.id} uploading={state.uploading} />
       <UploadResultList items={state.uploads} />
       {state.materials ? (
         <MaterialFileList

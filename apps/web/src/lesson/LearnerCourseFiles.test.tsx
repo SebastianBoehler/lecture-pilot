@@ -23,13 +23,13 @@ describe("LearnerCourseFiles", () => {
           {
             course_id: "ml-basics",
             memory: "",
-            passed_lecture_ids: [],
+
             files: [
               { path: "summary.md", size_bytes: 12, content: "Summary" },
               { path: "notes.md", size_bytes: 10, content: "Notes" },
             ],
           },
-          { course_id: "empty", memory: "", passed_lecture_ids: [], files: [] },
+          { course_id: "empty", memory: "", files: [] },
         ]}
       />,
     );

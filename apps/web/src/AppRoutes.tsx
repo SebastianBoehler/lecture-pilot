@@ -1,5 +1,5 @@
-import { lazy, Suspense, type ReactNode } from "react";
-
+import { lazy, Suspense } from "react";
+import { Today } from "./study/Today";
 import { CourseForm } from "./courses/CourseForm";
 import { CourseList } from "./courses/CourseList";
 import { CourseMaterials } from "./courses/CourseMaterials";
@@ -8,24 +8,21 @@ import type { CoursesState } from "./courses/useCourses";
 import { LearnerOnboarding } from "./dashboard/LearnerOnboarding";
 import { useI18n } from "./i18n/i18n";
 import { DataPrivacyNote } from "./info/DataPrivacyNote";
-import type { LessonSession } from "./lesson/useLessonSession";
 import { ProfileView } from "./profile/ProfileView";
 import type { LearnerProfileState } from "./profile/useLearnerProfile";
 import type { AppRoute } from "./shell/appRoute";
 
-const LessonWorkspace = lazy(() =>
-  import("./lesson/LessonWorkspace").then((module) => ({ default: module.LessonWorkspace })),
-);
-
+const ItemCard = lazy(() => import("./study/ItemCard"));
+const Exam = lazy(() => import("./study/Exam"));
+const Lesson = lazy(() => import("./study/Lesson"));
 type AppRoutesProps = {
   courses: CoursesState;
   learnerProfile: LearnerProfileState;
-  lesson: LessonSession;
   route: AppRoute;
   go: (route: AppRoute, replace?: boolean) => void;
 };
 
-export function AppRoutes({ courses, learnerProfile, lesson, route, go }: AppRoutesProps) {
+export function AppRoutes({ courses, learnerProfile, route, go }: AppRoutesProps) {
   const { t } = useI18n();
   const profile = learnerProfile.profile;
   const needsOnboarding = Boolean(
@@ -37,6 +34,7 @@ export function AppRoutes({ courses, learnerProfile, lesson, route, go }: AppRou
       return (
         <>
           <CourseList
+            today={<Today go={go} />}
             courses={courses.courses}
             error={courses.error}
             onCreate={() => go({ view: "course-new" })}
@@ -62,32 +60,6 @@ export function AppRoutes({ courses, learnerProfile, lesson, route, go }: AppRou
       return <ProfileView courses={courses.courses ?? []} learnerProfileState={learnerProfile} />;
     case "privacy":
       return <DataPrivacyNote />;
-    case "lesson":
-      if (!lesson.lecture) return <ViewLoadingState />;
-      return deferred(
-        <LessonWorkspace
-          canvasDocument={lesson.canvasDocument}
-          publishedCanvasView={lesson.publishedCanvasView}
-          canvasError={lesson.canvasError}
-          courseId={lesson.courseId}
-          focusedSectionId={lesson.navigation.focusedSectionId}
-          highlightedBlockId={lesson.navigation.highlightedBlockId}
-          highlightedText={lesson.navigation.highlightedText}
-          lecture={lesson.lecture}
-          messages={lesson.messages}
-          tutorModel={lesson.lastTutorModel}
-          navigationVersion={lesson.navigation.version}
-          panelMode={lesson.panelMode}
-          learnerState={lesson.lessonState.state}
-          learnerStateError={lesson.lessonState.error}
-          onSendMessage={lesson.sendTutorMessage}
-          onPracticeSubmitted={lesson.lessonState.applyQuizResult}
-          onResetWorkspace={lesson.resetWorkspace}
-          onTogglePanel={(mode) => {
-            lesson.setPanelMode((current) => (current === mode ? null : mode));
-          }}
-        />,
-      );
   }
 
   const courseId = route.courseId;
@@ -103,7 +75,15 @@ export function AppRoutes({ courses, learnerProfile, lesson, route, go }: AppRou
     );
   }
   const openCourse = () => go({ view: "course", courseId, tab: "today" });
-  if (route.view === "materials") return <CourseMaterials course={course} onBack={openCourse} />;
+  if (route.view === "materials")
+    return (
+      <CourseMaterials
+        key={courseId}
+        refresh={courses.refresh}
+        course={course}
+        onBack={openCourse}
+      />
+    );
   if (route.view === "course-settings") {
     return (
       <CourseForm
@@ -120,21 +100,43 @@ export function AppRoutes({ courses, learnerProfile, lesson, route, go }: AppRou
       />
     );
   }
+  if (route.view !== "course")
+    return (
+      <main className="course-screen">
+        <header className="course-screen-header">
+          <h1>{course.title}</h1>
+          <button className="secondary-button" onClick={openCourse}>
+            {t("course.tab.today")}
+          </button>
+        </header>
+        <Suspense fallback={<ViewLoadingState />}>
+          {route.view === "attempt" ? (
+            <ItemCard cid={courseId} aid={route.attemptId} key={route.attemptId} go={go} />
+          ) : route.view === "mock" ? (
+            <Exam cid={courseId} mid={route.mockId} key={route.mockId} go={go} />
+          ) : (
+            <Lesson
+              activity={route.activity}
+              cid={courseId}
+              conceptId={route.conceptId}
+              key={route.conceptId}
+              go={go}
+            />
+          )}
+        </Suspense>
+      </main>
+    );
   return (
     <CoursePage
+      go={go}
+      key={courseId}
       course={course}
-      learnerProfileState={learnerProfile}
       tab={route.tab}
       onMaterials={() => go({ view: "materials", courseId })}
-      onOpenLecture={(lecture, options) => void lesson.openLecture(courseId, lecture, options)}
       onSettings={() => go({ view: "course-settings", courseId })}
       onTab={(tab) => go({ view: "course", courseId, tab }, true)}
     />
   );
-}
-
-function deferred(content: ReactNode) {
-  return <Suspense fallback={<ViewLoadingState />}>{content}</Suspense>;
 }
 
 function ViewLoadingState() {

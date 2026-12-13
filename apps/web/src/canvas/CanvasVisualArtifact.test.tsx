@@ -1,5 +1,5 @@
 import { fireEvent, screen } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
 import { ComponentBlock } from "./CanvasInteractiveComponents";
 import { renderWithI18n } from "../test/renderWithI18n";
@@ -48,7 +48,6 @@ it("renders a composed flow as escaped data rather than generated markup", () =>
       }}
       className="canvas-block"
       sourceMarker={<span>lecture source</span>}
-      onSubmitAnswer={vi.fn()}
     />,
   );
 
@@ -110,7 +109,6 @@ it("renders a plot with a complete accessible data equivalent", () => {
       }}
       className="canvas-block"
       sourceMarker={null}
-      onSubmitAnswer={vi.fn()}
     />,
   );
 
@@ -162,7 +160,6 @@ it("fails closed when serialized plot data is invalid", () => {
       }}
       className="canvas-block"
       sourceMarker={null}
-      onSubmitAnswer={vi.fn()}
     />,
   );
 
@@ -204,7 +201,6 @@ it("fails closed instead of crashing on malformed serialized nodes", () => {
       }}
       className="canvas-block"
       sourceMarker={null}
-      onSubmitAnswer={vi.fn()}
     />,
   );
 
