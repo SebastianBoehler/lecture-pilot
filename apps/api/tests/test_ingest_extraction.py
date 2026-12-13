@@ -2,6 +2,9 @@ import json
 
 import pytest
 
+from lecturepilot.sources import latex_compilation_client
+from lecturepilot.sources.latex_compilation_client import LatexCompilationError
+
 from lecturepilot.study.ingest.extract import extract_file, is_material
 from lecturepilot.study.ingest.page_store import read_page_image, read_page_text
 from lecturepilot.study.ingest.pages_text import text_pages
@@ -84,7 +87,11 @@ def test_office_without_converter_fails_with_actionable_error(course):
     assert manifest.pages_extracted == 0
 
 
-def test_tex_without_compiler_fails_per_file(course):
+def test_tex_without_compiler_fails_per_file(course, monkeypatch):
+    def unavailable(*_args, **_kwargs):
+        raise LatexCompilationError("TeX compiler is unavailable.", code="compiler_unavailable")
+
+    monkeypatch.setattr(latex_compilation_client, "_request_compilation", unavailable)
     add_file(course[0], course[1], "script.tex", "\\documentclass{article}\\begin{document}x")
     add_file(course[0], course[1], "chapter.tex", "Included chapter")
     add_file(course[0], course[1], "macros.sty", "% macros")
@@ -92,7 +99,7 @@ def test_tex_without_compiler_fails_per_file(course):
     uploads = course[2].uploads
     assert [f.path for f in files if is_material(f, files, uploads)] == ["script.tex"]
     manifest = _extract(course, "script.tex")
-    assert manifest.status == "failed" and "compiler" in manifest.error
+    assert manifest.status == "failed" and "compiler" in manifest.error.lower()
 
 
 def test_video_fails_with_an_actionable_message(course):
