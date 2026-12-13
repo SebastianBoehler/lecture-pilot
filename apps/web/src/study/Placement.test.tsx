@@ -30,6 +30,7 @@ it("offers one starting check from a batch and preserves the server's selected e
     return attempt;
   });
   await screen.findByText(/start with one question/i);
+  expect(screen.getAllByText("Placement check")).toHaveLength(3);
   expect(screen.queryAllByRole("button", { name: /Placement:/ })).toHaveLength(0);
   await click(/Start check/);
   expect(await screen.findByRole("group", { name: "Choose the slope" })).toBeVisible();

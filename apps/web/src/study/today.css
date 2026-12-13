@@ -1,0 +1,285 @@
+.study.plan-day,
+.study.plan-content {
+  gap: clamp(18px, 2vw, 28px);
+  align-items: start;
+}
+.plan-hero[data-neutral] {
+  background: var(--paper);
+}
+@media (min-height: 400px) {
+  .course-screen:has(.workspace-tab-panel .start-bar) {
+    height: calc(100dvh - var(--app-header-height));
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 12px;
+    padding-block: 14px max(18px, env(safe-area-inset-bottom));
+  }
+  .workspace-tab-panel:has(.start-bar) :is(.today, .plan-day) {
+    height: 100%;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .workspace-tab-panel .plan-day:has(.start-bar) {
+    grid-template-rows: minmax(100px, 1fr) auto;
+    gap: 6px;
+  }
+  .workspace-tab-panel .plan-day:has(.start-bar) .plan-content {
+    overflow: auto;
+    grid-auto-rows: max-content;
+    margin-inline: calc(-1 * var(--gutter));
+    padding: 8px var(--gutter) 18px;
+    scroll-padding-block: 12px;
+  }
+}
+.plan-hero,
+.start-bar,
+.study.placement {
+  border: var(--line);
+  border-radius: var(--card-radius);
+  box-shadow: var(--shadow);
+  padding: clamp(24px, 2.4vw, 38px) clamp(24px, 3.5vw, 52px);
+}
+.plan-hero,
+.study.placement {
+  display: grid;
+  align-items: center;
+  gap: 24px;
+  min-height: clamp(200px, 16vw, 280px);
+  background: var(--peach);
+}
+.plan-hero[data-area] {
+  background: color-mix(in srgb, var(--area) 50%, var(--paper));
+}
+:root[data-theme="dark"] .plan-hero[data-area] {
+  background: color-mix(in srgb, var(--area) 15%, var(--paper));
+}
+.plan-hero:has(figure) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.plan-hero h2,
+.study.placement h3 {
+  font: 900 clamp(2.4rem, 5vw, 4.6rem)/0.99 var(--display);
+  letter-spacing: -0.065em;
+  hyphens: auto;
+  text-wrap: balance;
+  max-width: 22ch;
+}
+.plan-hero p,
+.placement p {
+  font-size: clamp(1.05rem, 1.55vw, 1.3rem);
+  max-width: 48ch;
+  margin: 0.9em 0;
+}
+.plan-hero figure {
+  color: inherit;
+  min-width: 0;
+}
+.plan-hero figure svg {
+  width: 100%;
+  display: block;
+}
+.plan-hero figcaption {
+  margin-top: 8px;
+  font-size: 0.95rem;
+  text-align: center;
+}
+.plan-below {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: clamp(24px, 6vw, 84px);
+}
+.plan-below section,
+.plan-below aside {
+  align-content: start;
+  display: grid;
+  gap: 12px;
+}
+.plan-below .row,
+.plan-below li {
+  justify-content: space-between;
+}
+.plan-below ol {
+  list-style: none;
+  padding: 0;
+}
+.plan-below li {
+  display: grid;
+  align-items: center;
+  gap: 14px;
+  grid-template-columns: auto 1fr auto;
+  padding: 10px 0;
+}
+.plan-below li + li {
+  border-top: 1px solid var(--color-border-primary);
+}
+.plan-below li > span {
+  border: 1px solid var(--color-border-strong);
+  border-radius: 50%;
+  width: 35px;
+  height: 35px;
+  display: grid;
+  place-items: center;
+  font-size: 0.85rem;
+  font-weight: bold;
+}
+.plan-below small {
+  display: block;
+}
+.plan-below a {
+  text-underline-offset: 4px;
+  justify-self: start;
+}
+.start-bar {
+  align-self: end;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: var(--gold);
+  color: var(--ink);
+  padding: 16px clamp(14px, 2vw, 24px);
+  border: 2px solid var(--ink);
+}
+.start-bar .primary-button {
+  background: var(--ink);
+  color: #fff;
+  border: 0;
+  gap: 10px;
+  padding: 15px 25px;
+  min-height: 50px;
+}
+.start-bar .primary-button:enabled:hover {
+  background: #393c57;
+}
+.start-bar > div {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: 1fr auto;
+  width: min(36%, 360px);
+  font-size: 0.92rem;
+}
+.start-bar progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 10px;
+  border: none;
+  border-radius: 20px;
+  overflow: hidden;
+  grid-column: 1/-1;
+  background: #0003;
+}
+.start-bar progress::-webkit-progress-bar {
+  background: transparent;
+}
+.start-bar progress::-webkit-progress-value {
+  background: currentColor;
+  border-radius: 20px;
+}
+.start-bar progress::-moz-progress-bar {
+  background: currentColor;
+}
+.course-home .plan-hero h2 {
+  font-size: clamp(2rem, 4vw, 3rem);
+}
+.course-home .plan-day + .plan-day {
+  margin-top: 24px;
+}
+.course-home .plan-below {
+  grid-template-columns: 1fr;
+  gap: 18px;
+}
+@media (max-width: 850px) {
+  .plan-below,
+  .plan-hero:has(figure) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .plan-hero figure {
+    width: min(100%, 400px);
+    margin: auto;
+  }
+  .plan-hero h2,
+  .study.placement h3 {
+    font-size: clamp(2.3rem, 8vw, 3.6rem);
+  }
+  .plan-hero {
+    min-height: 0;
+  }
+  .plan-below aside {
+    order: -1;
+  }
+}
+@media (max-width: 620px) {
+  .start-bar {
+    gap: 12px;
+    padding: 12px;
+  }
+  .start-bar .primary-button {
+    font-size: 0.95rem;
+    padding: 12px 14px;
+    gap: 6px;
+  }
+  .start-bar > div {
+    font-size: 0.82rem;
+    width: 40%;
+    grid-template-columns: 1fr;
+    line-height: 1.25;
+  }
+  .start-bar span,
+  .course-home .start-bar span {
+    display: none;
+  }
+}
+.node-label,
+.timeline-row,
+.poster-math,
+.bar-label {
+  display: grid;
+  align-items: center;
+  font-weight: 700;
+  height: 100%;
+  line-height: 1.1;
+}
+.node-label {
+  text-align: center;
+  color: var(--ink);
+  padding: 0 5px;
+}
+.timeline-row {
+  grid-template-columns: 140px 1fr;
+  gap: 50px;
+  font-size: 19px;
+}
+.timeline-row b {
+  text-align: right;
+}
+.poster-math {
+  font-size: 2rem;
+  place-items: center;
+}
+.poster-math .reading {
+  font-size: inherit;
+  max-width: 100%;
+}
+.poster-math .katex-display {
+  background: none;
+}
+
+:root[data-theme="dark"] .start-bar {
+  background: #292c32;
+  color: var(--color-text-primary);
+  border: var(--line);
+}
+:root[data-theme="dark"] .start-bar .primary-button {
+  background: var(--gold);
+  color: var(--ink);
+}
+:root[data-theme="dark"] .start-bar progress {
+  color: var(--gold);
+  background: #555861;
+}
+.plan-below aside:only-child {
+  grid-column: 1/-1;
+}
+.plan-hero[data-teach] h2 {
+  font-size: clamp(2rem, 4.7vw, 4.6rem);
+}

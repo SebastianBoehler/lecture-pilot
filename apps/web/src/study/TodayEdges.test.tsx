@@ -33,7 +33,7 @@ it("starts an entry without a chosen item and lets the server pick it", async ()
 });
 
 it("explains a paused course, an unavoidable shortfall and early or overdue checks", async () => {
-  open(root, () => ({
+  const { user } = open(root, () => ({
     courses: [
       {
         ...allocation,
@@ -55,7 +55,8 @@ it("explains a paused course, an unavoidable shortfall and early or overdue chec
   }));
   expect(await screen.findByText(/paused at 0 minutes/)).toBeVisible();
   expect(screen.getByRole("button", { name: "Change daily time" })).toBeVisible();
-  expect(screen.getByText(/not everything fits before the exam/)).toBeVisible();
+  await user.click(screen.getByRole("link", { name: "View proposal" }));
+  expect(await screen.findByText(/not everything fits before the exam/)).toBeVisible();
 });
 
 it("shows when a review is early or overdue", async () => {

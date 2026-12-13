@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import { useCopy } from "./study/ui";
+import { Proposal } from "./study/Proposal";
 import { Today } from "./study/Today";
 import { CourseForm } from "./courses/CourseForm";
 import { CourseList } from "./courses/CourseList";
@@ -98,6 +99,7 @@ export function AppRoutes({ courses, learnerProfile, route, go }: AppRoutesProps
     );
   }
   const openCourse = () => go({ view: "course", courseId, tab: "today" });
+  if (route.view === "proposal") return <Proposal cid={courseId} go={go} />;
   if (route.view === "materials")
     return (
       <CourseMaterials

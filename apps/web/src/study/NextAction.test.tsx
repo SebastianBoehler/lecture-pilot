@@ -38,7 +38,7 @@ it("asks the server for more and issues only the selected entry", async () => {
 it("renders a waiting state and applies the exact deadline proposal once", async () => {
   const request = { kind: "set_course_minutes", value: 27 };
   let applied = 0;
-  const { click } = open(root, (url, method, body) => {
+  const { click, user } = open(root, (url, method, body) => {
     if (method === "POST") {
       expect(url).toBe("/study/overrides");
       expect(body).toEqual(request);
@@ -69,6 +69,7 @@ it("renders a waiting state and applies the exact deadline proposal once", async
   });
   expect(await screen.findByText(/Your next check is on/)).toBeVisible();
   expect(screen.queryByText("Start practice")).toBeNull();
+  await user.click(screen.getByRole("link", { name: "View proposal" }));
   await click(/Add 12 min per day/);
   await waitFor(() => expect(screen.queryByText(/Add 12 min/)).toBeNull());
   expect(applied).toBe(1);
