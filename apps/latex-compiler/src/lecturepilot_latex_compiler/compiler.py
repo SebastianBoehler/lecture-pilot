@@ -38,7 +38,7 @@ from lecturepilot_latex_compiler.tex_normalization import (
 )
 
 
-TECTONIC_BUNDLE = "https://data1.fullyjustified.net/tlextras-2022.0r0.tar"
+TECTONIC_BUNDLE = "https://relay.fullyjustified.net/default_bundle_v33.tar"
 TECTONIC_CACHE_DIR = "/var/cache/tectonic"
 
 

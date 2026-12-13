@@ -16,7 +16,9 @@ Point the API process at the compiler before starting Uvicorn:
 export LECTUREPILOT_LATEX_COMPILER_URL=http://127.0.0.1:8081
 ```
 
-The image pins Tectonic 0.16.9 and the `tlextras-2022.0r0` bundle. Its build
+The image pins Tectonic 0.16.9 and the `tlextras-2022.0r0` bundle through its
+versioned relay URL (`default_bundle_v33`), which redirects to a working mirror; the
+original `data1` host rate-limits downloads. Its build
 compiles representative Beamer, article, report, book, and BibTeX documents,
 then proves the same documents compile with `--only-cached`. Runtime compilation
 also uses `--only-cached --untrusted`, so uploaded sources cannot fetch packages
