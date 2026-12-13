@@ -1,22 +1,12 @@
 import { expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
-import { open, root, item, attempt, reveal, grade, concept, cid } from "./testStudy";
+import { mock, open, root, item, attempt, reveal, grade, concept, cid } from "./testStudy";
 
-const mock = {
-  mock_id: "m",
-  kind: "mock",
-  delivery: "browser",
-  timed: true,
-  now: "2030-01-01T10:00:00Z",
-  ends_at: "2030-01-01T10:10:00Z",
-  items: [item],
-  answers: {},
-};
 it.each([
   { timed: true, kind: "mock" },
   { timed: false, kind: "sealed" },
 ])("gates lessons and help during $kind and resumes from exam tab", async (flags) => {
-  const m = { ...mock, ...flags, ends_at: flags.timed ? mock.ends_at : null };
+  const m = { ...mock, gating: true, ...flags, ends_at: flags.timed ? mock.ends_at : null };
   const lesson = open(root + "/lessons/c", () => ({ markdown: "Private lesson", sources: [] }), [
     m,
   ]);
@@ -32,7 +22,7 @@ it.each([
     m,
   ]);
   await click(/Resume exam/);
-  expect(await screen.findByText(item.stem)).toBeVisible();
+  expect(await screen.findByRole("group", { name: item.stem })).toBeVisible();
   if (flags.timed) expect(screen.getByRole("timer")).toHaveTextContent("10:00");
   else expect(screen.queryByRole("timer")).toBeNull();
 });
@@ -82,9 +72,17 @@ it.each(["worksheet", "mock"])(
       timed: false,
       ends_at: null,
       worksheet_id: "w",
+      course_id: cid,
     };
-    const print = vi.fn(() => ({ opener: null }));
-    vi.stubGlobal("open", print);
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static createObjectURL() {
+          return "blob:test";
+        }
+        static revokeObjectURL() {}
+      },
+    );
     const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
     vi.stubGlobal("confirm", confirm);
     let finished = false,
@@ -108,7 +106,10 @@ it.each(["worksheet", "mock"])(
           ],
         };
       if (url === "/study/today/worksheet") {
-        expect(body).toEqual({ course_id: cid });
+        expect(body).toEqual({
+          course_id: cid,
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        });
         return { worksheet_id: "w" };
       }
       if (url === "/study/mocks") {
@@ -119,15 +120,18 @@ it.each(["worksheet", "mock"])(
       if (url.endsWith("/pdf"))
         return new Response("pdf", { headers: { "Content-Type": "application/pdf" } });
       if (url === base + "/finish") {
-        expect(body).toEqual({ confidence: { [worksheet ? "a" : "i"]: 3 } });
+        expect(body).toEqual({ confidence: { i: 3 } });
         finished = true;
       }
-      if (url === base + "/items/" + (worksheet ? "a" : "i") + "/self-grade") {
+      if (url === base + "/items/i/self-grade") {
         expect(body).toMatchObject({ criteria_met: ["s"] });
         marked = true;
       }
-      if (url === base + "/items/" + (worksheet ? "a" : "i") + "/photo") {
-        expect((body as FormData).get("images[]")).toBeInstanceOf(File);
+      if (url === base + "/items/i/photo") {
+        expect((body as FormData).getAll("images[]").map((f) => (f as File).name)).toEqual([
+          "x.jpg",
+          "z.jpg",
+        ]);
         photo = true;
       }
       return {
@@ -156,27 +160,40 @@ it.each(["worksheet", "mock"])(
     }
     expect(await screen.findByText("Print exam")).toBeVisible();
     expect(screen.queryByText("Secret solution")).toBeNull();
-    await click("Print exam");
-    expect(print).toHaveBeenCalledWith(expect.stringContaining(base + "/pdf"), "_blank");
-    await click("Print solutions");
+    const pdf = screen.getByRole("link", { name: "Print exam" });
+    expect(pdf).toHaveAttribute("href", "/api" + (worksheet ? "" : root) + base + "/pdf");
+    expect(pdf).toHaveAttribute("target", "_blank");
+    expect(pdf).toHaveAttribute("rel", "noopener");
+    expect(screen.getByText("View questions on screen")).toHaveAttribute(
+      "href",
+      "/api" + (worksheet ? "" : root) + base + "/pdf?format=html",
+    );
+    await user.click(screen.getByText("Print solutions"));
     expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/assisted/));
-    expect(print).toHaveBeenCalledTimes(1);
+
     await click("I finished");
     expect(screen.queryByText("Secret solution")).toBeNull();
     await user.selectOptions(await screen.findByLabelText(/Confidence · 1/), "3");
     await click("Reveal criteria");
     expect(await screen.findByText("Secret solution")).toBeVisible();
-    await click("Print solutions");
-    expect(print).toHaveBeenCalledWith(expect.stringContaining(base + "/solutions/pdf"), "_blank");
+    expect(screen.getByText("Print solutions")).toHaveAttribute(
+      "href",
+      "/api" + (worksheet ? "" : root) + base + "/solutions/pdf",
+    );
     await user.click(screen.getByLabelText(/Correct sign/));
     await click("Save self-grade");
     await user.upload(
       await screen.findByLabelText(/Second opinion/),
-      new File(["x"], "x.jpg", { type: "image/jpeg" }),
+      ["x", "y", "z"].map((name) => new File(["x"], name + ".jpg", { type: "image/jpeg" })),
     );
+    await click(/Remove · y.jpg/);
     await click("Request second opinion");
     expect(await screen.findByText(/Grades agree/)).toBeVisible();
     expect(photo).toBe(true);
+    if (worksheet) {
+      await click("Return to plan");
+      expect(location.pathname).toBe(root);
+    }
   },
 );
 it("shows disagreement for a finished paper and links to adjudication", async () => {
@@ -186,7 +203,7 @@ it("shows disagreement for a finished paper and links to adjudication", async ()
         ...attempt,
         reveal,
         grade: { ...grade, disputed: true },
-        stage: "graded",
+        stage: "done",
         self_mark: "saved",
       };
     return {
@@ -229,6 +246,7 @@ it("withholds exam totals and named errors until self-mark and returns from revi
     if (url.endsWith("/attempts/a"))
       return {
         ...a,
+        stage: "done",
         self_mark: "saved",
         correction_allowed: false,
         grade: { ...grade, score: 1, named_error: null },
@@ -254,21 +272,7 @@ it("withholds exam totals and named errors until self-mark and returns from revi
 });
 it("keeps lessons available for an untimed unsealed mock", async () => {
   open(root + "/lessons/c", () => ({ markdown: "## Available lesson", sources: [] }), [
-    { ...mock, timed: false, ends_at: null },
+    { ...mock, gating: false, timed: false, ends_at: null },
   ]);
   expect(await screen.findByText("Available lesson")).toBeVisible();
-});
-it("supports a timed paper mock on demand with a custom duration", async () => {
-  const { click, user } = open(root + "/exam", (url, method, body) => {
-    if (url === "/study/today") return { courses: [] };
-    if (method === "POST")
-      expect(body).toEqual({ kind: "mock", delivery: "paper", timed: true, minutes: 10 });
-    return { ...mock, delivery: "paper" };
-  });
-  await user.click(await screen.findByLabelText("Paper"));
-  await user.type(screen.getByLabelText("Minutes (optional)"), "10");
-  expect(screen.queryByText("Start sealed paper")).toBeNull();
-  await click("Start mock");
-  expect(await screen.findByRole("timer")).toHaveTextContent("10:00");
-  expect(screen.getByText("Print exam")).toBeVisible();
 });

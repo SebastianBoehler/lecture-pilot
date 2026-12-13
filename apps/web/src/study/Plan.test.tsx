@@ -274,16 +274,22 @@ it("resumes a listed worksheet with no plan entries", async () => {
 });
 it("offers today's print action only for courses without today's worksheet", async () => {
   const date = "2030-01-01";
+  const day = { ...allocation, entries: [{ ...entry, kind: "mixed", mode: "mixed" }] };
   open(
     "/",
     () => ({
       date,
-      courses: [allocation, { ...allocation, title: "Physics", course_id: "physics" }],
+      courses: [
+        day,
+        { ...day, title: "Physics", course_id: "physics" },
+        { ...allocation, course_id: "math", title: "Math" },
+      ],
     }),
     [],
     [{ worksheet_id: "w", course_id: cid, plan_date: date }],
   );
   expect(await screen.findByText(/Resume worksheet · ML/)).toBeVisible();
   expect(screen.queryByText(/Print today's set · ML/)).toBeNull();
+  expect(screen.queryByText(/Print today's set · Math/)).toBeNull();
   expect(screen.getByText(/Print today's set · Physics/)).toBeVisible();
 });

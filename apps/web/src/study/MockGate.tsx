@@ -15,21 +15,23 @@ type ExamSummary = Pick<
   | "finished_at"
   | "started_at"
   | "ends_at"
-> & { now?: string };
+> & { now: string; gating: boolean; exam_conditions_until?: string | null };
 export function useExams(cid: string) {
   const query = useRead<{ mocks: ExamSummary[] }>(study(cid) + "/mocks");
   const { refetch } = query;
   const open = query.data?.mocks.filter((m) => !m.submitted_at && !m.finished_at);
-  const blocked = open?.find((m) => m.timed || m.kind === "sealed");
+  const blocked = open?.find((m) => m.gating);
   useEffect(() => {
     function refresh() {
       void refetch();
     }
     window.addEventListener("focus", refresh);
-    const timer =
-      blocked?.ends_at && blocked.now && Date.parse(blocked.ends_at) > Date.parse(blocked.now)
-        ? setTimeout(refresh, Date.parse(blocked.ends_at) - Date.parse(blocked.now) + 500)
-        : undefined;
+    const timer = blocked?.exam_conditions_until
+      ? setTimeout(
+          refresh,
+          Math.max(500, Date.parse(blocked.exam_conditions_until) - Date.parse(blocked.now) + 250),
+        )
+      : undefined;
     return () => {
       window.removeEventListener("focus", refresh);
       clearTimeout(timer);

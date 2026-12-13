@@ -1,41 +1,76 @@
+import { hasInk } from "./drafts";
 import { Confidence } from "./Confidence";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useVersionUpdateActivity } from "../shell/VersionUpdateBoundary";
+import { apiRequest } from "../shared/apiRequest";
 import { apiUrl } from "../shared/api";
 import { id, multipart, write } from "./api";
 import { Problem, useCopy } from "./ui";
 import { AnswerEditor, emptyDraft, Stem } from "./AnswerEditor";
-import { ExamTimer, useSeconds } from "./ExamTimer";
+import { ExamTimer, useSeconds, deadlineReached } from "./ExamTimer";
 import type { Draft, Mock, Answer } from "./attemptTypes";
 import type { Item } from "./types";
 
-export function BrowserExam({ path, mock }: { path: string; mock: Mock }) {
+function answerPath(path: string, itemId: string) {
+  return path + "/answers/" + id(itemId);
+}
+export function BrowserExam({
+  path,
+  mock,
+  report,
+  waitForSubmission,
+}: {
+  path: string;
+  mock: Mock;
+  report: (questions: number[]) => void;
+  waitForSubmission: () => void;
+}) {
   const c = useCopy();
   const client = useQueryClient();
   const [saving, setSaving] = useState<Record<string, Promise<void>>>({});
-  const [ink, setInk] = useState<Record<string, boolean>>({});
+  const [ink, setInk] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(
+      mock.items.map((item) => [item.id, hasInk("study:" + answerPath(path, item.id))]),
+    ),
+  );
   const [locked, lock] = useState(false);
   const dirty = Object.values(ink).some(Boolean);
-  const send = useMutation({
-    mutationFn: async (confidence: Record<string, number>) => {
-      await Promise.all(Object.values(saving));
-      return write<Mock>(path + "/submit", { confidence });
-    },
-    onError: () => lock(false),
-    onSuccess: (m) => {
-      client.setQueryData([path], m);
-    },
-  });
+  const [ratings, setRatings] = useState<Record<string, number>>({});
   const left = useSeconds(mock);
   const expired = left === 0;
   const tried = useRef(false);
+  const send = useMutation({
+    mutationFn: async (automatic: boolean) => {
+      const tasks = mock.items.map((item) => saving[item.id]);
+      const settled = await Promise.allSettled(tasks);
+      report(
+        settled.flatMap((result, i) =>
+          result.status === "rejected" || ink[mock.items[i].id] ? [i + 1] : [],
+        ),
+      );
+      if (automatic) {
+        const current = await apiRequest<Mock>(path, "HTTP");
+        if (current.submitted_at || !deadlineReached(current)) return current;
+      }
+      return write<Mock>(path + "/submit", { confidence: ratings });
+    },
+    onError: () => {
+      if (expired) waitForSubmission();
+      else lock(false);
+    },
+    onSuccess: (m) => {
+      client.setQueryData([path], m);
+      if (!m.submitted_at && deadlineReached(m)) waitForSubmission();
+    },
+  });
   useVersionUpdateActivity(true);
   const { mutate, isPending } = send;
   useEffect(() => {
-    if (expired && !tried.current && !isPending) {
+    if (!expired) tried.current = false;
+    else if (!tried.current && !isPending) {
       tried.current = true;
-      mutate({});
+      mutate(true);
     }
   }, [expired, isPending, mutate]);
   return (
@@ -60,13 +95,19 @@ export function BrowserExam({ path, mock }: { path: string; mock: Mock }) {
       {dirty && (
         <p role="alert">
           {c(
-            "Attach your handwriting before the timer expires. Only attached pages are saved.",
-            "Hänge deine Handschrift vor Ablauf der Zeit an. Nur angehängte Seiten werden gespeichert.",
+            "Attach or clear your handwriting. Only attached pages are saved.",
+            "Hänge deine Handschrift an oder lösche sie. Nur angehängte Seiten werden gespeichert.",
           )}
         </p>
       )}
       {locked && !expired ? (
-        <Confidence ids={mock.items.map((item) => item.id)} disabled={isPending} submit={mutate} />
+        <Confidence
+          ids={mock.items.map((item) => item.id)}
+          disabled={isPending}
+          ratings={ratings}
+          setRatings={setRatings}
+          submit={() => mutate(false)}
+        />
       ) : (
         <button
           className="primary-button"
@@ -81,7 +122,7 @@ export function BrowserExam({ path, mock }: { path: string; mock: Mock }) {
                 ),
               )
             ) {
-              if (expired) mutate({});
+              if (expired) mutate(true);
               else lock(true);
             }
           }}
@@ -139,7 +180,7 @@ function MockAnswer({
       }
       const form = multipart({ ...next, images }, crypto.randomUUID());
       form.set("keep_images", JSON.stringify(refs));
-      const saved = await write<Answer>(path + "/answers/" + id(item.id), form, "PUT");
+      const saved = await write<Answer>(answerPath(path, item.id), form, "PUT");
       if (images.length) {
         if (saved?.images.length !== refs.length + images.length)
           throw Error(c("Missing saved photo references.", "Gespeicherte Fotoreferenzen fehlen."));
@@ -174,7 +215,13 @@ function MockAnswer({
             </button>
           </div>
         ))}
-        <AnswerEditor item={item} draft={draft} onChange={edit} onInk={onInk} />
+        <AnswerEditor
+          draftKey={"study:" + answerPath(path, item.id)}
+          item={item}
+          draft={draft}
+          onChange={edit}
+          onInk={onInk}
+        />
       </fieldset>
       {save.isPending ? (
         <small role="status">{c("Saving…", "Speichert…")}</small>

@@ -4,16 +4,14 @@ import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { apiUrl } from "../shared/api";
 import { id, write } from "./api";
-import type { Attempt, Mock } from "./attemptTypes";
+import type { Mock } from "./attemptTypes";
 import { Problem, useCopy } from "./ui";
-import { Stem } from "./AnswerEditor";
-import { GradeSummary } from "./Feedback";
-import { Checklist, Reference } from "./Rubric";
+import { PaperQuestion } from "./PaperQuestion";
 import { ExamTimer, useSeconds } from "./ExamTimer";
 
 export type PaperView = Pick<
   Mock,
-  "items" | "attempts" | "finished_at" | "results" | "summary" | "now" | "ends_at"
+  "items" | "course_id" | "timed" | "finished_at" | "results" | "summary" | "now" | "ends_at"
 >;
 type Props = {
   paper: PaperView;
@@ -27,32 +25,18 @@ export function Paper({ paper, path, refresh, error, worksheet, go }: Props) {
   const c = useCopy();
   const finished = !!paper.finished_at;
   const left = useSeconds(paper);
+  const [ratings, setRatings] = useState<Record<string, number>>({});
   const [locked, lock] = useState(false);
   const finish = useMutation({
     mutationFn: (confidence: Record<string, number>) => write(path + "/finish", { confidence }),
     onSuccess: () => refresh(),
   });
-  const [blocked, setBlocked] = useState(false);
+  const waiting = !worksheet && paper.timed && !paper.ends_at;
+  const start = useMutation({
+    mutationFn: () => write(path + "/start"),
+    onSuccess: () => refresh(),
+  });
   const [opened, setOpened] = useState(false);
-  function print(solutions: boolean) {
-    if (
-      solutions &&
-      !finished &&
-      !window.confirm(
-        c(
-          "Opening solutions before you finish marks these attempts as assisted. Continue?",
-          "Wenn du die Lösungen vor Abschluss öffnest, zählen diese Versuche als unterstützt. Fortfahren?",
-        ),
-      )
-    )
-      return;
-    const tab = window.open(apiUrl(path + (solutions ? "/solutions/pdf" : "/pdf")), "_blank");
-    setBlocked(!tab);
-    if (tab) {
-      tab.opener = null;
-      if (solutions && !finished) setOpened(true);
-    }
-  }
   return (
     <section className="study item">
       <h2>
@@ -60,6 +44,48 @@ export function Paper({ paper, path, refresh, error, worksheet, go }: Props) {
           ? c("Today's worksheet", "Heutiges Aufgabenblatt")
           : c("Paper exam", "Klausur auf Papier")}
       </h2>
+      {!finished && (
+        <ol>
+          <li>
+            {c(
+              "Print the questions or view them on screen.",
+              "Drucke die Aufgaben oder öffne sie am Bildschirm.",
+            )}
+          </li>
+          <li>
+            {waiting
+              ? c(
+                  "Select “Start writing” after printing to start the timer. Write by hand.",
+                  "Wähle nach dem Drucken „Schreiben starten“, um die Uhr zu starten. Schreibe von Hand.",
+                )
+              : c("Write your answers by hand.", "Schreibe deine Antworten von Hand.")}
+          </li>
+          <li>
+            {c(
+              "Select “I finished” before opening the solutions.",
+              "Wähle vor dem Öffnen der Lösungen „Ich bin fertig“.",
+            )}
+          </li>
+          <li>
+            {c(
+              "Rate your confidence for each answer.",
+              "Bewerte deine Sicherheit für jede Antwort.",
+            )}
+          </li>
+          <li>
+            {c(
+              "Check your answers against the grading criteria.",
+              "Prüfe deine Antworten anhand der Bewertungskriterien.",
+            )}
+          </li>
+          <li>
+            {c(
+              "Optionally add photos for a second opinion.",
+              "Füge bei Bedarf Fotos für eine Zweitmeinung hinzu.",
+            )}
+          </li>
+        </ol>
+      )}
       {!finished && <ExamTimer left={left} />}
       {!finished && left === 0 && (
         <p role="alert">
@@ -73,16 +99,35 @@ export function Paper({ paper, path, refresh, error, worksheet, go }: Props) {
         {paper.items.length} {c("questions", "Aufgaben")}
       </p>
       <div className="row">
-        <button onClick={() => print(false)}>{c("Print exam", "Aufgaben drucken")}</button>
-        <button disabled={locked && !finished} onClick={() => print(true)}>
-          {c("Print solutions", "Lösungen drucken")}
-        </button>
+        <a target="_blank" rel="noopener" href={apiUrl(path + "/pdf")}>
+          {c("Print exam", "Aufgaben drucken")}
+        </a>
+        <a target="_blank" rel="noopener" href={apiUrl(path + "/pdf?format=html")}>
+          {c("View questions on screen", "Aufgaben am Bildschirm ansehen")}
+        </a>
+        {(!locked || finished) && (
+          <a
+            target="_blank"
+            rel="noopener"
+            href={apiUrl(path + "/solutions/pdf")}
+            onClick={(e) => {
+              if (finished) return;
+              if (
+                !window.confirm(
+                  c(
+                    "Opening solutions before you finish marks these attempts as assisted. Continue?",
+                    "Wenn du die Lösungen vor Abschluss öffnest, zählen diese Versuche als unterstützt. Fortfahren?",
+                  ),
+                )
+              )
+                e.preventDefault();
+              else setOpened(true);
+            }}
+          >
+            {c("Print solutions", "Lösungen drucken")}
+          </a>
+        )}
       </div>
-      {blocked && (
-        <p role="alert">
-          {c("Allow pop-ups to open the print view.", "Erlaube Pop-ups für die Druckansicht.")}
-        </p>
-      )}
       {opened && (
         <p role="status">
           {c(
@@ -99,12 +144,23 @@ export function Paper({ paper, path, refresh, error, worksheet, go }: Props) {
               "Schließe alle Antworten vor dem Öffnen der Lösungen ab. Früher Zugriff zählt als unterstützte Übung.",
             )}
           </p>
-          {locked ? (
+          <Problem error={start.error} />
+          {waiting ? (
+            <button
+              className="primary-button"
+              disabled={start.isPending}
+              onClick={() => start.mutate()}
+            >
+              {c("Start writing", "Schreiben starten")}
+            </button>
+          ) : locked ? (
             <Confidence
               paper
-              ids={paper.items.map((item) => (worksheet ? paper.attempts[item.id] : item.id))}
+              ids={paper.items.map((item) => item.id)}
               disabled={finish.isPending}
-              submit={finish.mutate}
+              ratings={ratings}
+              setRatings={setRatings}
+              submit={() => finish.mutate(ratings)}
             />
           ) : (
             <button
@@ -143,7 +199,7 @@ export function Paper({ paper, path, refresh, error, worksheet, go }: Props) {
               key={a.attempt_id}
               a={a}
               number={i + 1}
-              path={path + "/items/" + id(worksheet ? a.attempt_id : a.item.id)}
+              path={path + "/items/" + id(a.item.id)}
               agree={paper.summary?.agreement.find((row) => row.item_id === a.item.id)?.agree}
               go={go}
               refresh={refresh}
@@ -152,120 +208,6 @@ export function Paper({ paper, path, refresh, error, worksheet, go }: Props) {
         </>
       )}
       <Problem error={error} retry={refresh} />
-    </section>
-  );
-}
-
-function PaperQuestion({
-  a,
-  number,
-  path,
-  agree,
-  go,
-  refresh,
-}: {
-  a: Attempt;
-  number: number;
-  path: string;
-  agree?: boolean | null;
-  go: Go;
-  refresh: Props["refresh"];
-}) {
-  const c = useCopy();
-  const [checked, setMet] = useState<string[]>([]);
-  const met = a.criteria_met ?? checked;
-  const [file, setFile] = useState<File>();
-  const saved = a.criteria_met != null;
-  const action = useMutation({
-    mutationFn: async (photo: boolean) => {
-      if (!photo) return write(path + "/self-grade", { criteria_met: met });
-      const body = new FormData();
-      body.append("images[]", file!);
-      return write(path + "/photo", body);
-    },
-    onSuccess: () => refresh(),
-  });
-  const r = a.reveal;
-  const g = a.grade;
-  if (!r)
-    return <p role="alert">{c("Missing grading criteria.", "Bewertungskriterien fehlen.")}</p>;
-  const points = r.criteria.reduce((sum, x) => sum + (met.includes(x.id) ? x.points : 0), 0);
-  const total = r.criteria.reduce((sum, x) => sum + x.points, 0);
-  return (
-    <section className="line">
-      <h3>
-        {c("Question", "Aufgabe")} {number}
-      </h3>
-      <Stem item={a.item} />
-      {a.assisted && <strong>{c("Assisted practice", "Unterstützte Übung")}</strong>}
-      <Reference item={a.item} reveal={r} />
-      <fieldset disabled={saved || action.isPending}>
-        <Checklist reveal={r} met={met} setMet={setMet} />
-        <strong>
-          {c("Self-graded", "Selbst bewertet")} · {points} / {total} P
-        </strong>
-        {!saved && (
-          <button onClick={() => action.mutate(false)}>
-            {c("Save self-grade", "Selbstbewertung speichern")}
-          </button>
-        )}
-      </fieldset>
-      {saved && (
-        <>
-          {g?.status === "done" && !g.withheld ? (
-            <>
-              <GradeSummary grade={g} />
-              {(g.disputed || agree === false) && (
-                <button
-                  onClick={() =>
-                    go({ view: "attempt", courseId: a.course_id, attemptId: a.attempt_id })
-                  }
-                >
-                  {c("Review disagreement", "Abweichung prüfen")}
-                </button>
-              )}
-              <strong>
-                {agree == null
-                  ? c("Agreement not verified", "Übereinstimmung ungeklärt")
-                  : agree
-                    ? c("Grades agree", "Bewertungen stimmen überein")
-                    : c(
-                        "Grades disagree · review needed",
-                        "Abweichende Bewertungen · Prüfung nötig",
-                      )}
-              </strong>
-            </>
-          ) : g?.status === "failed" ? (
-            <>
-              <p role="alert">{g.error ?? c("Grading failed.", "Bewertung fehlgeschlagen.")}</p>
-              <button
-                onClick={() =>
-                  go({ view: "attempt", courseId: a.course_id, attemptId: a.attempt_id })
-                }
-              >
-                {c("Review and retry grading", "Bewertung prüfen und erneut versuchen")}
-              </button>
-            </>
-          ) : g?.status === "pending" ? (
-            <p role="status">{c("Grading…", "Bewertung läuft…")}</p>
-          ) : (
-            <fieldset disabled={action.isPending}>
-              <label>
-                {c("Second opinion · photo of answer", "Zweitmeinung · Foto der Antwort")} {number}{" "}
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg"
-                  onChange={(e) => setFile(e.target.files?.[0])}
-                />
-              </label>
-              <button disabled={!file} onClick={() => action.mutate(true)}>
-                {c("Request second opinion", "Zweitmeinung einholen")}
-              </button>
-            </fieldset>
-          )}
-        </>
-      )}
-      <Problem error={action.error} />
     </section>
   );
 }

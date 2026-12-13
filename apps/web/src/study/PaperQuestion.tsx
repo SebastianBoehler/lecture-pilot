@@ -1,0 +1,131 @@
+import { lazy, Suspense, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import type { Go } from "../shell/appRoute";
+import { write } from "./api";
+import type { Attempt } from "./attemptTypes";
+import { Problem, useCopy } from "./ui";
+import { Stem } from "./AnswerEditor";
+import { GradeSummary } from "./Feedback";
+import { Checklist, Reference } from "./Rubric";
+
+const Images = lazy(() => import("./Images"));
+export function PaperQuestion({
+  a,
+  number,
+  path,
+  agree,
+  go,
+  refresh,
+}: {
+  a: Attempt;
+  number: number;
+  path: string;
+  agree?: boolean | null;
+  go: Go;
+  refresh: () => Promise<unknown>;
+}) {
+  const c = useCopy();
+  const [checked, setMet] = useState<string[]>([]);
+  const met = a.criteria_met ?? checked;
+  const [files, setFiles] = useState<File[]>([]);
+  const [ink, setInk] = useState(false);
+  const review = () => go({ view: "attempt", courseId: a.course_id, attemptId: a.attempt_id });
+  const saved = a.criteria_met != null;
+  const action = useMutation({
+    mutationFn: async (photo: boolean) => {
+      if (!photo) return write(path + "/self-grade", { criteria_met: met });
+      const body = new FormData();
+      for (const file of files) body.append("images[]", file);
+      return write(path + "/photo", body);
+    },
+    onSuccess: () => refresh(),
+  });
+  const r = a.reveal;
+  const g = a.grade;
+  if (!r)
+    return <p role="alert">{c("Missing grading criteria.", "Bewertungskriterien fehlen.")}</p>;
+  const points = r.criteria.reduce((sum, x) => sum + (met.includes(x.id) ? x.points : 0), 0);
+  const total = r.criteria.reduce((sum, x) => sum + x.points, 0);
+  return (
+    <section className="line">
+      <h3>
+        {c("Question", "Aufgabe")} {number}
+      </h3>
+      <Stem item={a.item} />
+      {a.assisted && <strong>{c("Assisted practice", "Unterstützte Übung")}</strong>}
+      <Reference item={a.item} reveal={r} />
+      <fieldset disabled={saved || action.isPending}>
+        <Checklist reveal={r} met={met} setMet={setMet} />
+        <strong>
+          {c("Self-graded", "Selbst bewertet")} · {points} / {total} P
+        </strong>
+        {!saved && (
+          <button onClick={() => action.mutate(false)}>
+            {c("Save self-grade", "Selbstbewertung speichern")}
+          </button>
+        )}
+      </fieldset>
+      {saved && (
+        <>
+          {a.correction_allowed && (
+            <button onClick={review}>{c("Correct this answer", "Antwort korrigieren")}</button>
+          )}
+          {g?.status === "done" && !g.withheld ? (
+            <>
+              <GradeSummary grade={g} />
+              {(g.disputed || agree === false) && (
+                <button onClick={review}>{c("Review disagreement", "Abweichung prüfen")}</button>
+              )}
+              {agree === false && !g.disputed && (
+                <p>
+                  {c(
+                    "Choose “Dispute grade” in the review to use your checked criteria.",
+                    "Wähle in der Prüfung „Bewertung anfechten“, um deine markierten Kriterien zu übernehmen.",
+                  )}
+                </p>
+              )}
+              <strong>
+                {agree == null
+                  ? c("Agreement not verified", "Übereinstimmung ungeklärt")
+                  : agree
+                    ? c("Grades agree", "Bewertungen stimmen überein")
+                    : c(
+                        "Grades disagree · review needed",
+                        "Abweichende Bewertungen · Prüfung nötig",
+                      )}
+              </strong>
+            </>
+          ) : g?.status === "failed" ? (
+            <>
+              <p role="alert">{g.error ?? c("Grading failed.", "Bewertung fehlgeschlagen.")}</p>
+              <button onClick={review}>
+                {c("Review and retry grading", "Bewertung prüfen und erneut versuchen")}
+              </button>
+            </>
+          ) : g?.status === "pending" ? (
+            <p role="status">{c("Photo sent · grading…", "Foto gesendet · Bewertung läuft…")}</p>
+          ) : (
+            <fieldset disabled={action.isPending}>
+              <Suspense>
+                <Images
+                  files={files}
+                  onChange={setFiles}
+                  onInk={setInk}
+                  label={
+                    c("Second opinion · photos of answer", "Zweitmeinung · Fotos der Antwort") +
+                    " " +
+                    number
+                  }
+                />
+              </Suspense>
+              <button disabled={!files.length || ink} onClick={() => action.mutate(true)}>
+                {c("Request second opinion", "Zweitmeinung einholen")}
+              </button>
+            </fieldset>
+          )}
+        </>
+      )}
+      <Problem error={action.error} />
+    </section>
+  );
+}

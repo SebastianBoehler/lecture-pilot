@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { useJob, usePlan } from "./query";
-import { id, study, write } from "./api";
+import { useJob, usePlan, useRead } from "./query";
+import type { Graph } from "./types";
+import { id, study, write, knowledge } from "./api";
 import { Loading, Problem, useCopy } from "./ui";
 import { useExams } from "./MockGate";
 import { Results } from "./ExamResults";
+import { deadlineReached } from "./ExamTimer";
 import { BrowserExam } from "./BrowserExam";
 import { Paper } from "./Paper";
 import type { Mock } from "./attemptTypes";
@@ -23,6 +25,13 @@ function Setup({ cid, go }: Props) {
   const [delivery, setDelivery] = useState<Mock["delivery"]>("browser");
   const [timed, setTimed] = useState(true);
   const [minutes, setMinutes] = useState("");
+  const sealed = plan.data?.courses
+    .find((x) => x.course_id === cid)
+    ?.entries.some((e) => e.kind === "sealed_mock");
+  const [scope, setScope] = useState(false);
+  const [concepts, setConcepts] = useState<string[]>([]);
+  const [generated, includeGenerated] = useState<boolean>();
+  const graph = useRead<Graph>(knowledge(cid) + "/concepts", scope);
   const enter = (mockId: string) => go({ view: "mock", courseId: cid, mockId });
   const start = useMutation({
     mutationFn: (kind: Mock["kind"]) =>
@@ -30,14 +39,14 @@ function Setup({ cid, go }: Props) {
         kind,
         delivery,
         timed,
+        outside_window_ok: kind === "sealed" && !sealed ? true : undefined,
+        concept_ids: kind === "mock" && concepts.length ? concepts : undefined,
+        include_generated: kind === "mock" ? generated : undefined,
         minutes: timed && minutes ? Number(minutes) : undefined,
       }),
     onSuccess: (m) => enter(m.mock_id),
   });
   if (!query.data || query.error) return <Loading query={query} />;
-  const sealed = plan.data?.courses
-    .find((x) => x.course_id === cid)
-    ?.entries.some((e) => e.kind === "sealed_mock");
   const finished = query.data.mocks.filter((m) => m.finished_at || m.submitted_at);
   const label = (d: Mock["delivery"]) =>
     d === "browser" ? c("Browser", "Browser") : c("Paper", "Papier");
@@ -47,7 +56,9 @@ function Setup({ cid, go }: Props) {
       {open?.map((m) => (
         <button key={m.mock_id} className="primary-button" onClick={() => enter(m.mock_id)}>
           {c("Resume exam", "Prüfung fortsetzen")} · {label(m.delivery)} ·{" "}
-          {new Date(m.started_at).toLocaleString()}
+          {m.started_at
+            ? new Date(m.started_at).toLocaleString()
+            : c("Not started", "Noch nicht gestartet")}
         </button>
       ))}
       {!open?.length && (
@@ -83,7 +94,50 @@ function Setup({ cid, go }: Props) {
               </label>
             )}
           </div>
-          {timed && <p>{c("The timer starts immediately.", "Die Zeit läuft ab dem Start.")}</p>}
+          <details onToggle={(e) => setScope(e.currentTarget.open)}>
+            <summary>{c("Mock scope", "Themen der Probeklausur")}</summary>
+            <p>
+              {c(
+                "Leave all topics unchecked to cover the course. These settings do not change the sealed paper.",
+                "Ohne Auswahl gilt der ganze Kurs. Die versiegelte Klausur bleibt unverändert.",
+              )}
+            </p>
+            <label className="option">
+              <input
+                type="checkbox"
+                checked={generated ?? false}
+                onChange={(e) => includeGenerated(e.target.checked)}
+              />
+              {c("Include generated questions", "Generierte Aufgaben einbeziehen")}
+            </label>
+            {graph.data?.concepts
+              .filter((x) => !x.owner_flags.not_examined)
+              .map((x) => (
+                <label className="option" key={x.id}>
+                  <input
+                    type="checkbox"
+                    checked={concepts.includes(x.id)}
+                    onChange={(e) =>
+                      setConcepts(
+                        e.target.checked ? [...concepts, x.id] : concepts.filter((k) => k !== x.id),
+                      )
+                    }
+                  />
+                  {x.title}
+                </label>
+              ))}
+            {scope && !graph.data && <Loading query={graph} />}
+          </details>
+          {timed && (
+            <p>
+              {delivery === "paper"
+                ? c(
+                    "Print first. The timer starts when you select “Start writing”.",
+                    "Drucke zuerst die Aufgaben. Die Uhr läuft erst ab „Schreiben starten“.",
+                  )
+                : c("The timer starts immediately.", "Die Zeit läuft ab dem Start.")}
+            </p>
+          )}
           <p>
             {delivery === "browser"
               ? c(
@@ -105,15 +159,20 @@ function Setup({ cid, go }: Props) {
             <button className="primary-button" onClick={() => start.mutate("mock")}>
               {c("Start mock", "Probeklausur starten")}
             </button>
-            {sealed && (
+            {plan.data && (
               <button
                 onClick={() => {
                   if (
                     window.confirm(
-                      c(
-                        "Open the reserved paper now? You cannot undo this.",
-                        "Reservierte Klausur jetzt unwiderruflich öffnen?",
-                      ),
+                      !sealed
+                        ? c(
+                            "Open the reserved paper outside its planned window? You cannot undo this.",
+                            "Reservierte Klausur außerhalb des geplanten Zeitraums unwiderruflich öffnen?",
+                          )
+                        : c(
+                            "Open the reserved paper now? You cannot undo this.",
+                            "Reservierte Klausur jetzt unwiderruflich öffnen?",
+                          ),
                     )
                   )
                     start.mutate("sealed");
@@ -130,7 +189,9 @@ function Setup({ cid, go }: Props) {
       {finished.map((m) => (
         <button key={m.mock_id} onClick={() => enter(m.mock_id)}>
           {c("Review exam", "Prüfung ansehen")} · {label(m.delivery)} ·{" "}
-          {new Date(m.started_at).toLocaleString()}
+          {m.started_at
+            ? new Date(m.started_at).toLocaleString()
+            : c("Not started", "Noch nicht gestartet")}
         </button>
       ))}
     </section>
@@ -138,22 +199,45 @@ function Setup({ cid, go }: Props) {
 }
 
 function Session({ path, cid, go }: Props & { path: string }) {
-  const query = useJob<Mock>(path, (m) =>
-    m.delivery === "browser"
-      ? !!m.submitted_at &&
-        (!m.results?.length || m.results.some((x) => !x.grade || x.grade.status === "pending"))
-      : !!m.results?.some((x) => x.grade?.status === "pending"),
-  );
+  const c = useCopy();
+  const [unsaved, report] = useState<number[]>([]);
+  const [waitingSince, setWaitingSince] = useState<string>();
+  const query = useJob<Mock>(path, (m) => {
+    if (m.delivery === "paper") return !!m.results?.some((x) => x.grade?.status === "pending");
+    if (m.submitted_at)
+      return !m.results?.length || m.results.some((x) => !x.grade || x.grade.status === "pending");
+    // After a lost response, poll until submission or a fresh server clock grants more time.
+    return !!waitingSince && (m.now === waitingSince || deadlineReached(m));
+  });
   const m = query.data;
   if (!m) return <Loading query={query} />;
   if (m.delivery === "paper")
     return <Paper go={go} path={path} paper={m} refresh={query.refetch} error={query.error} />;
-  if (m.submitted_at || m.results?.length)
-    return (
-      <section className="study">
-        <Problem error={query.error} retry={query.refetch} />
-        <Results summary={m.summary} cid={cid} results={m.results ?? []} go={go} />
-      </section>
-    );
-  return <BrowserExam path={path} mock={m} />;
+  return (
+    <>
+      {unsaved.length > 0 && (
+        <p role="alert">
+          {c("Unsaved edits in questions", "Ungespeicherte Änderungen bei Aufgaben")}{" "}
+          {unsaved.join(", ")}.{" "}
+          {c(
+            "Only the last saved answers count.",
+            "Nur die zuletzt gespeicherten Antworten zählen.",
+          )}
+        </p>
+      )}
+      <Problem error={query.error} retry={query.refetch} />
+      {m.submitted_at ? (
+        <section className="study">
+          <Results summary={m.summary} cid={cid} results={m.results ?? []} go={go} />
+        </section>
+      ) : (
+        <BrowserExam
+          path={path}
+          mock={m}
+          report={report}
+          waitForSubmission={() => setWaitingSince(m.now)}
+        />
+      )}
+    </>
+  );
 }

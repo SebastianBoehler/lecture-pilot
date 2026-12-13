@@ -11,6 +11,7 @@ export default function Worksheet({ wid, go }: { wid: string; go: Go }) {
     (m) => !!m.results?.some((x) => x.grade?.status === "pending"),
   );
   if (!query.data) return <Loading query={query} />;
+  const cid = query.data.course_id;
   return (
     <>
       <Paper
@@ -21,7 +22,10 @@ export default function Worksheet({ wid, go }: { wid: string; go: Go }) {
         error={query.error}
         worksheet
       />
-      <button className="secondary-button" onClick={() => go({ view: "courses" })}>
+      <button
+        className="secondary-button"
+        onClick={() => go({ view: "course", courseId: cid, tab: "today" })}
+      >
         {c("Return to plan", "Zurück zum Plan")}
       </button>
     </>

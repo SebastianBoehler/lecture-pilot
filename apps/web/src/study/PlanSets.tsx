@@ -58,6 +58,9 @@ export function PlanSets({
       day.entries.some(
         (e) =>
           e.item_ids.length &&
+          e.kind !== "resume" &&
+          e.mode &&
+          e.mode !== "lesson" &&
           !setMode(e.mode) &&
           e.kind !== "mock" &&
           e.kind !== "sealed_mock" &&

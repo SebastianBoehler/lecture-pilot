@@ -117,6 +117,7 @@
 .study .option:has(:checked) {
   background: var(--color-bg-secondary);
 }
+.study a,
 .study summary {
   cursor: pointer;
   color: var(--color-accent-primary);

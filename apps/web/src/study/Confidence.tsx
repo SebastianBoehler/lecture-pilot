@@ -15,11 +15,15 @@ export function Confidence({
   ids,
   disabled,
   submit,
+  ratings,
+  setRatings,
   paper = false,
 }: {
   ids: string[];
   disabled: boolean;
-  submit: (ratings: Record<string, number>) => void;
+  submit: () => void;
+  ratings: Record<string, number>;
+  setRatings: (next: Record<string, number>) => void;
   paper?: boolean;
 }) {
   const c = useCopy();
@@ -31,11 +35,7 @@ export function Confidence({
       className="study line"
       onSubmit={(e) => {
         e.preventDefault();
-        const values = new FormData(e.currentTarget);
-        const confidence = Object.fromEntries(
-          ids.filter((id) => values.get(id)).map((id) => [id, Number(values.get(id))]),
-        );
-        submit(confidence);
+        submit();
       }}
     >
       <h3 ref={heading} tabIndex={-1}>
@@ -51,7 +51,16 @@ export function Confidence({
         {ids.map((id, i) => (
           <label key={id}>
             {c("Confidence", "Sicherheit")} · {i + 1}{" "}
-            <select name={id} defaultValue="">
+            <select
+              name={id}
+              value={ratings[id] ?? ""}
+              onChange={(e) => {
+                const next = { ...ratings };
+                if (e.target.value) next[id] = Number(e.target.value);
+                else delete next[id];
+                setRatings(next);
+              }}
+            >
               <option value="">{c("Unrated", "Keine Angabe")}</option>
               {labels.map((label, j) => (
                 <option key={label} value={j + 1}>
