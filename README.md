@@ -6,6 +6,21 @@ concept and checks it with retrieval practice, worksheets and mock exams. Mock
 exams run in the browser or as printable exam and solution PDFs that you grade
 yourself. Courses, materials, answers and usage records stay on your machine.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/today-dark.png">
+  <img alt="Today: the next study step for a course, the rest of today's plan and the exam countdown" src="docs/images/today-light.png">
+</picture>
+
+| Topics by exam weight                                                                                      | Progress to the exam                                                                                      |
+| ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| ![Topics: subject areas sized by exam weight and each topic's mastery state](docs/images/topics-light.png) | ![Progress: the path to the exam, coverage, calibration and the error log](docs/images/progress-dark.png) |
+| **A lesson with a step trace**                                                                             | **Answer first, then rate, check and see the result**                                                     |
+| ![Lesson: a generated lesson with an interactive convolution trace](docs/images/lesson-light.png)          | ![Practice: a numeric question with the tutor locked until grading](docs/images/practice-dark.png)        |
+
+The screenshots show an invented demo course. Build it with
+`python scripts/demo_course.py <empty-dir>` (no model calls) and, after the setup below, serve it with
+`LECTUREPILOT_WORKSPACE_ROOT=<dir> ./scripts/start-local.sh`.
+
 ## Start locally
 
 Use a private Mac or Linux machine with [uv](https://docs.astral.sh/uv/)

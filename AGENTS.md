@@ -52,7 +52,7 @@ apps/latex-compiler/      Isolated, bounded TeX-to-PDF service (never compile Te
 apps/document-converter/  Optional isolated Office/PDF/OCR conversion service
 deploy/                   Local-only Compose (loopback)
 docs/                     Design docs and dated research notes
-scripts/                  Local start, changelog/docs checks, benchmarks
+scripts/                  Local start, changelog/docs checks, benchmarks, synthetic demo course
 ```
 
 Backend packages under `apps/api/src/lecturepilot/`:
