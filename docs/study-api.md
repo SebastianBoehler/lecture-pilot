@@ -85,7 +85,7 @@ Settings, overrides, `GET /study/today` and `POST /study/today/more` are specifi
   the open attempt issued the same mode, variant and revision). With `entry_id` the server
   resolves today's entry (same `timezone` as `/study/today`): next item, mode, variant.
   Modes: `placement|new|review|probe|mixed|lesson` (`lesson`: beside visible teaching, at
-  most `supported`). 409 `{code: "attempt_open_elsewhere", attempt_id, mode}` when the
+  most `supported`; `placement` only with an `entry_id`, else 409). 409 `{code: "attempt_open_elsewhere", attempt_id, mode}` when the
   item is open another way or answered but unfinished (never silently reused), 409
   `{mock_id}` under exam conditions, 409 `{mock_id|worksheet_id}` for an open set's item.
 - **Set attempts** (`mock_id`/`worksheet_id` set): `answer`, `confidence`, `reveal`, `help`

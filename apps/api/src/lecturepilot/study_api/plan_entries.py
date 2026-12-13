@@ -131,6 +131,8 @@ def resolve_start(
         mode, variant = entry.mode or "new", entry.variant
     if item_id is None:
         raise HTTPException(422, "Send item_id or entry_id.")
+    if mode == "placement" and wanted_entry is None:  # the plan bounds placement at issue
+        raise HTTPException(409, "Placement checks start from today's plan (send entry_id).")
     mode = mode or "new"
     if not resume and mode not in LEARNER_MODES:
         raise HTTPException(422, f"Mode {mode} is not issued from this route.")

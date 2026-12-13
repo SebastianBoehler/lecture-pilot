@@ -73,3 +73,31 @@ def test_no_practice_on_a_concept_whose_check_waits_for_sleep() -> None:
     assert held
     practised = {c for e in [*result.entries, *result.more] for c in e.concept_ids}
     assert not held & practised
+
+
+def test_open_placement_probes_count_against_the_bound() -> None:
+    from lecturepilot.study.events import ItemIssued
+    from study_test_helpers import plan_one
+
+    names = "abcdefghijkl"
+    kb = knowledge(
+        [concept(c, 1.0) for c in names],
+        [item(f"{c}{n}", [c], family=f"f{c}", est=3, form="recall") for c in names
+         for n in (1, 2, 3)],
+    )  # fmt: skip
+    s = Stream()
+    for n, c in enumerate(names[:6]):  # six issued, none answered yet (18 min reserved)
+        s.add(ItemIssued, T0 + n * timedelta(minutes=1), f"{c}1", 1,
+              attempt_id=f"open-{c}", mode="placement")  # fmt: skip
+    result = plan_one(s, kb, course(None), T0 + timedelta(minutes=10), minutes=240)
+    more = [e for e in [*result.entries, *result.more] if e.kind == "placement"]
+    assert 6 + len(more) <= 8 and 18 + sum(e.est_minutes for e in more) <= 20
+
+
+def test_placement_is_issued_only_from_the_plan(client) -> None:
+    from study_api_support import seed
+
+    course_id = seed(client)
+    url = f"/courses/{course_id}/study/attempts"
+    direct = client.post(url, json={"item_id": "fr-one", "mode": "placement"})
+    assert direct.status_code == 409

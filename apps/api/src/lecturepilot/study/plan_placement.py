@@ -1,7 +1,9 @@
 """Placement: a short, system-bounded diagnostic so the plan starts from what the learner
 already knows. It is never a learner decision and never a wall of tasks (heuristics):
 
-- At most `PLACEMENT_PROBES` probes and `PLACEMENT_MINUTES` estimated minutes in total.
+- At most `PLACEMENT_PROBES` probes and `PLACEMENT_MINUTES` estimated minutes in total,
+  reserved at issue: open probes count with their estimate, answered ones with their time.
+  Probes are issued only from the plan (the attempts route refuses a direct placement).
 - One unaided probe per concept weighted at or above the median, heaviest first, on a short
   item (estimate at most `SHORT_ITEM_MINUTES`), recall-type forms first, never a past paper.
 - It stops early once the result is clear: `STOP_AFTER_MISSES` misses in a row (start
@@ -41,8 +43,12 @@ def placement_entries(ctx: CourseContext, exclude: set[str]) -> list[PlanEntry]:
     recent = verified[-STOP_AFTER_MISSES:]
     if len(recent) == STOP_AFTER_MISSES and not any(a.full_credit for a in recent):
         return []
-    left = PLACEMENT_PROBES - len(done)
+    issued = [a for a in ctx.state.open_attempts() if a.mode == "placement"]
+    left = PLACEMENT_PROBES - len(done) - len(issued)
     minutes = PLACEMENT_MINUTES - sum(ctx.committed_minutes(a) for a in done)
+    minutes -= sum(
+        ctx.attempt_minutes(ctx.items[a.item_id]) for a in issued if a.item_id in ctx.items
+    )
     threshold = median(ctx.weight(c) for c in ctx.concepts)
     attempted = {c for a in ctx.state.attempts for c in a.concept_ids}
     entries: list[PlanEntry] = []
