@@ -28,6 +28,8 @@ class EntryView(Wire):
     variant: str
     due_on: date | None = None
     overdue_days: int | None = None
+    mock_id: str | None = None  # a resume entry for an open mock: open the mock, not an item
+    worksheet_id: str | None = None  # a resume entry for an open worksheet
 
 
 class DisplacedView(Wire):
@@ -53,6 +55,7 @@ class CourseToday(Wire):
     uncovered: list[UncoveredTopic] = []
     needs_another_problem: list[NeedsProblem] = []
     messages: list[str] = []
+    open_worksheet_id: str | None = None
 
 
 class TodayView(Wire):

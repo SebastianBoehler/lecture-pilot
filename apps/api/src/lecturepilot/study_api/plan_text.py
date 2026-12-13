@@ -23,6 +23,9 @@ TEXT = {
         "placement": ("Placement: {title}", "A short diagnostic so the plan starts from you."),
         "mock": ("Mock exam", "Timed mock exam of about {minutes} minutes."),
         "sealed_mock": ("Sealed past paper", "Your reserved past paper under exam conditions."),
+        "resume_mock": ("Resume your mock exam", "Your mock exam is still open."),
+        "resume_sealed": ("Resume the sealed paper", "Your sealed paper is still open."),
+        "resume_worksheet": ("Resume your worksheet", "Finish and grade your printed worksheet."),
         "overdue": " (overdue by {days} days)",
         "displaced": "Did not fit into today's time.",
     },
@@ -41,6 +44,12 @@ TEXT = {
         "sealed_mock": (
             "Versiegelte Altklausur",
             "Deine reservierte Altklausur unter Prüfungsbedingungen.",
+        ),
+        "resume_mock": ("Probeklausur fortsetzen", "Deine Probeklausur ist noch offen."),
+        "resume_sealed": ("Versiegelte Klausur fortsetzen", "Deine versiegelte Klausur ist offen."),
+        "resume_worksheet": (
+            "Arbeitsblatt fortsetzen",
+            "Schließe dein gedrucktes Arbeitsblatt ab und bewerte es.",
         ),
         "overdue": " (seit {days} Tagen überfällig)",
         "displaced": "Hat heute nicht mehr in die Zeit gepasst.",
@@ -77,3 +86,8 @@ def entry_text(
 
 def displaced_reason(entry: PlanEntry, raw: str, locale: str) -> str:
     return TEXT[locale]["displaced"] if entry.hide_method_title else raw
+
+
+def set_text(kind: str, locale: str) -> tuple[str, str]:
+    """Label and reason of a resume entry for an open mock (`mock`, `sealed`) or worksheet."""
+    return TEXT[locale][f"resume_{kind}"]

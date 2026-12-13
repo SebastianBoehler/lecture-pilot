@@ -94,13 +94,17 @@ def resolve_start(
     item_id: str | None,
     mode: str | None,
     wanted_entry: str | None,
+    timezone: str | None = None,
 ) -> tuple[Item, str, str, str | None]:
     """(item, mode, variant, entry id) for `POST /attempts`. A resume entry resolves to its
     open attempt's item (issuing returns that attempt)."""
     variant = "standard"
     resume = False
     if wanted_entry is not None:
-        plan_, inputs = todays_plan(store)
+        try:
+            plan_, inputs = todays_plan(store, timezone)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
         entry = find_entry(plan_, wanted_entry)
         if entry is None or entry.course_id != course_id:
             raise HTTPException(409, "This plan entry is no longer current; reload today's plan.")

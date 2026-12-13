@@ -83,3 +83,34 @@ def test_overrides_are_logged(study):
     assert client.post(url, json={"kind": "set_course_minutes"}).status_code == 422
     assert client.post(url, json={"kind": "set_course_minutes", "value": 20}).status_code == 204
     assert client.post(url, json={"kind": "skip_placement"}).status_code == 204
+
+
+def test_entry_start_uses_the_requested_timezone(study):
+    client, course_id = study
+    zone = "Pacific/Kiritimati"  # UTC+14: a different plan date than UTC for half the day
+    course = course_of(client.get("/study/today", params={"timezone": zone}).json(), course_id)
+    entry = next(e for e in course["entries"] if e["item_ids"] and e["kind"] != "resume")
+    body = {"entry_id": entry["entry_id"], "timezone": zone}
+    assert client.post(f"/courses/{course_id}/study/attempts", json=body).status_code == 201
+    bad = {"entry_id": entry["entry_id"], "timezone": "Mars/Base"}
+    assert client.post(f"/courses/{course_id}/study/attempts", json=bad).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "An open attempt needs 12 min beyond today's budget: finish it when you have time.",
+        "About 20 min already done today; 40 of 60 min left.",
+        "Placement is optional: skip it to start with worked examples instead. 2 more check(s) "
+        "did not fit today.",
+        "Review of 'Fourier' waits for the prerequisite check on 'Integrals' planned today",
+        "Sealed paper (90 min) is reserved for 2027-01-10 to 2027-01-12.",
+        "At 30 min/day, 2 topic(s) (exam weight 3.5) will not be reached before the exam: A, B",
+    ],
+)
+def test_planner_messages_are_localised(message):
+    from lecturepilot.study_api.plan_messages import localise
+
+    assert localise(message, "en") == message
+    german = localise(message, "de")
+    assert german != message and "{" not in german

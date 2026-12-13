@@ -1,9 +1,13 @@
 """Mock records (`mocks/<mid>.json`) and the exam-conditions gate.
 
-A mock issues all its attempts at start. Browser mocks keep autosaved drafts here (images are
-stored once under `mocks/<mid>/images/` and referenced by name) until submit commits them;
-paper mocks are committed by `finish`. While a timed or sealed mock is open and not past its
-deadline, the tutor, lessons, new practice and pre-commit help for that course are refused.
+A mock issues all its attempts at creation. Browser mocks start at once and keep autosaved
+drafts here (images stored once under `mocks/<mid>/images/`, referenced by URL) until submit
+commits them; paper mocks are committed by `finish`, and a timed paper mock's clock starts
+with an explicit `start` so printing does not eat exam time.
+
+Exam conditions hold while a timed or sealed mock is open (not finished or submitted) and
+not past its deadline plus a grace period: the tutor, lessons, new practice and pre-commit
+help for that course are refused.
 """
 
 from __future__ import annotations
@@ -31,16 +35,19 @@ class MockRecord(BaseModel):
     delivery: Literal["browser", "paper"]
     timed: bool
     minutes: int
-    started_at: datetime
+    created_at: datetime
+    started_at: datetime | None = None  # timed paper: set by `start`
     ends_at: datetime | None = None
     item_ids: list[str]
     attempts: dict[str, str]  # item id -> attempt id
     drafts: dict[str, StoredAnswer] = Field(default_factory=dict)
-    finished_at: datetime | None = None
-    submitted_at: datetime | None = None
-    solutions_opened_at: datetime | None = None
+    finished_at: datetime | None = None  # paper: the learner put the pen down
+    submitted_at: datetime | None = None  # browser: answers committed
+    solutions_opened_before: datetime | None = None
+    solutions_opened_after: datetime | None = None
     concept_ids: list[str] = Field(default_factory=list)
     selection_note: str = ""
+    paper: str | None = None  # sealed mocks: the sealed paper's path
 
     @property
     def closed(self) -> bool:
@@ -53,11 +60,17 @@ class MockRecord(BaseModel):
     def state(self) -> str:
         if self.submitted_at is not None:
             return "submitted"
-        return "finished" if self.finished_at is not None else "open"
+        if self.finished_at is not None:
+            return "finished"
+        return "ready" if self.started_at is None else "open"
 
     def gating(self, at: datetime | None = None) -> bool:
         """Exam conditions hold: open, timed or sealed, and not past the deadline."""
         return not self.closed and (self.timed or self.kind == "sealed") and not self.expired(at)
+
+    def exam_conditions_until(self) -> datetime | None:
+        """When the gate lifts by itself (None: only finish or submit lift it)."""
+        return self.ends_at + GRACE if self.ends_at is not None and self.gating() else None
 
 
 def read_mock(paths: StudyPaths, mock_id: str) -> MockRecord:
@@ -82,7 +95,7 @@ def all_mocks(paths: StudyPaths) -> list[MockRecord]:
                 records.append(MockRecord.model_validate(data))
             except ValueError:
                 continue
-    return sorted(records, key=lambda r: r.started_at, reverse=True)
+    return sorted(records, key=lambda r: r.created_at, reverse=True)
 
 
 def gating_mock(store: StudyStore, course_id: str) -> MockRecord | None:

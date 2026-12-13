@@ -17,6 +17,7 @@ from lecturepilot.study_api.corrections import correct
 from lecturepilot.study_api.help import open_help
 from lecturepilot.study_api.mock_store import require_no_exam_conditions
 from lecturepilot.study_api.plan_entries import resolve_start
+from lecturepilot.study_api.set_guard import require_released
 from lecturepilot.study_api.store import StudyStore
 
 router = APIRouter(prefix="/courses/{course_id}/study/attempts")
@@ -32,6 +33,7 @@ class IssueBody(Body):
     item_id: str | None = None
     mode: Literal["placement", "new", "review", "probe", "mixed", "lesson"] | None = None
     entry_id: str | None = None
+    timezone: str | None = Field(default=None, max_length=64)  # as sent to GET /study/today
 
 
 class HelpBody(Body):
@@ -69,7 +71,7 @@ def _view(store: StudyStore, course_id: str, attempt_id: str) -> AttemptView:
 def start(course_id: str, body: IssueBody, store: Store, response: Response) -> AttemptView:
     require_no_exam_conditions(store, course_id, "New practice")
     item, mode, variant, entry_id = resolve_start(
-        store, course_id, body.item_id, body.mode, body.entry_id
+        store, course_id, body.item_id, body.mode, body.entry_id, body.timezone
     )
     attempt_id, created = lifecycle.issue(
         store, course_id, item, mode, variant, **({"entry_id": entry_id} if entry_id else {})
@@ -90,6 +92,7 @@ async def get(course_id: str, attempt_id: str, store: Store, study: Services) ->
 async def help_(
     course_id: str, attempt_id: str, body: HelpBody, store: Store, study: Services
 ) -> HelpView:
+    await run_in_threadpool(require_released, store, course_id, attempt_id)
     return await open_help(store, study.models, course_id, attempt_id, body.level)
 
 
@@ -106,6 +109,7 @@ def answer(
     ordering: Annotated[str | None, Form()] = None,
     images: Annotated[list[UploadFile], File(alias="images[]")] = [],
 ) -> AttemptView:
+    require_released(store, course_id, attempt_id)
     uploads = read_uploads(images)
     stored = build_answer(
         markdown=markdown,
@@ -121,12 +125,14 @@ def answer(
 
 @router.post("/{attempt_id}/confidence")
 def confidence(course_id: str, attempt_id: str, body: ConfidenceBody, store: Store) -> AttemptView:
+    require_released(store, course_id, attempt_id)
     lifecycle.rate(store, course_id, attempt_id, body.confidence)
     return _view(store, course_id, attempt_id)
 
 
 @router.post("/{attempt_id}/reveal")
 async def reveal(course_id: str, attempt_id: str, store: Store, study: Services) -> AttemptView:
+    await run_in_threadpool(require_released, store, course_id, attempt_id)
     await run_in_threadpool(lifecycle.reveal, store, course_id, attempt_id)
     await study.grades.request(store, course_id, attempt_id)
     return await run_in_threadpool(_view, store, course_id, attempt_id)

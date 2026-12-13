@@ -23,6 +23,8 @@ from lecturepilot.study.items import Item
 from lecturepilot.study_api.answers import StoredAnswer, Upload, check_answer, store_images
 from lecturepilot.study_api.attempt_meta import read_meta, update_meta
 from lecturepilot.study_api.attempt_views import CourseData, load, machine_grade
+from lecturepilot.study_api.errors import Conflict
+from lecturepilot.study_api.set_guard import open_set
 from lecturepilot.study_api.store import StudyStore, new_id, now, read_json, write_json
 
 LEARNER_MODES = frozenset({"placement", "new", "review", "probe", "mixed", "lesson"})
@@ -43,12 +45,26 @@ def issue(
     variant: str = "standard",
     **meta,
 ) -> tuple[str, bool]:
-    """Issue `item` (returns the open attempt on it instead of a second one)."""
+    """Issue `item`, or return the open attempt on it. An attempt that belongs to an open
+    mock or worksheet is never handed out elsewhere, and a set never adopts an attempt that
+    is open outside it."""
     with store.lock(course_id):
         data = load(store, course_id)
         existing = open_attempt_on(data, item.id)
         if existing is not None:
-            return existing, False
+            current = read_meta(data.paths, existing)
+            have = current.mock_id or current.worksheet_id
+            want = meta.get("mock_id") or meta.get("worksheet_id")
+            if have == want:
+                return existing, False
+            if have is not None:
+                raise open_set(store, course_id, current) or Conflict(
+                    "This problem belongs to another set.", attempt_id=existing
+                )
+            raise Conflict(
+                "This problem is open in another attempt. Finish that attempt first.",
+                attempt_id=existing,
+            )
         if not issuable(item, mode):
             raise HTTPException(409, f"This item cannot be practised now ({item.status}).")
         if variant == "without_choices" and item.form != "mcq":
@@ -72,8 +88,10 @@ def commit(
     answer: StoredAnswer,
     uploads: list[Upload],
     *,
-    paper: bool = False,
+    validate: bool = True,
 ) -> None:
+    """Commit once (an identical retry is a no-op). Sets commit with `validate=False`:
+    paper answers live on paper and exam drafts are committed as they stand."""
     with store.lock(course_id):
         data = load(store, course_id)
         record = data.record(attempt_id)
@@ -84,7 +102,7 @@ def commit(
             if stored is not None and StoredAnswer.model_validate(stored) == answer:
                 return  # identical retry
             raise HTTPException(409, "This attempt was already committed with another answer.")
-        if not paper:
+        if validate:
             check_answer(answer, item, attempt_id, record.variant)
         store_images(directory, uploads)
         write_json(directory / "answer.json", answer.model_dump(mode="json"))

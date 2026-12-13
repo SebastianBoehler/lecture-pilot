@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -9,9 +10,12 @@ from fastapi import HTTPException
 
 from lecturepilot.study.plan_models import CoursePlan, PlanEntry
 from lecturepilot.study_api.plan_entries import attempted_today, entry_id, todays_plan
-from lecturepilot.study_api.plan_text import displaced_reason, entry_text, locale_of
+from lecturepilot.study_api.mock_store import all_mocks
+from lecturepilot.study_api.plan_messages import localise
+from lecturepilot.study_api.plan_text import displaced_reason, entry_text, locale_of, set_text
 from lecturepilot.study_api.store import StudyStore, now
 from lecturepilot.study_api.today_models import CourseToday, DisplacedView, EntryView, TodayView
+from lecturepilot.study_api.worksheet_store import all_worksheets
 
 
 class _Numbering:
@@ -66,6 +70,44 @@ def entry_view(
     )
 
 
+def set_entries(store: StudyStore, course_id: str, locale: str) -> list[EntryView]:
+    """One resume entry per open mock or worksheet of the course (never one per item)."""
+    views = []
+    sheets = [w for w in all_worksheets(store.layout, store.user_id) if w.course_id == course_id]
+    mocks = [m for m in all_mocks(store.paths(course_id)) if not m.closed]
+    sets = [(m.kind, m.mock_id, None) for m in mocks]
+    sets += [("worksheet", None, w.worksheet_id) for w in sheets if not w.closed]
+    for kind, mock_id, worksheet_id in sets:
+        label, reason = set_text(kind, locale)
+        key = mock_id or worksheet_id or ""
+        views.append(
+            EntryView(
+                entry_id="p" + hashlib.sha256(f"{course_id}\0{key}".encode()).hexdigest()[:16],
+                course_id=course_id,
+                kind="resume",
+                mode="worksheet"
+                if worksheet_id
+                else ("sealed_mock" if kind == "sealed" else "mock"),
+                label=label,
+                public_reason=reason,
+                item_ids=[],
+                concept_ids=[],
+                attempt_ids=[],
+                est_minutes=0,
+                hide_method_title=True,
+                variant="standard",
+                mock_id=mock_id,
+                worksheet_id=worksheet_id,
+            )
+        )
+    return views
+
+
+def open_worksheet(store: StudyStore, course_id: str) -> str | None:
+    sheets = all_worksheets(store.layout, store.user_id)
+    return next((w.worksheet_id for w in sheets if w.course_id == course_id and not w.closed), None)
+
+
 def today_view(store: StudyStore, timezone: str | None, locale: str | None) -> TodayView:
     at = now()
     plan_, inputs = todays_plan(store, timezone, at)
@@ -96,7 +138,8 @@ def today_view(store: StudyStore, timezone: str | None, locale: str | None) -> T
                 planned_minutes=course.planned_minutes,
                 spent_today_minutes=course.spent_today_minutes,
                 mixed_share=course.mixed_share,
-                entries=[view(e) for e in course.entries],
+                entries=set_entries(store, course.course_id, lang)
+                + [view(e) for e in course.entries],
                 pending=[view(e) for e in course.pending],
                 displaced=[
                     DisplacedView(
@@ -106,7 +149,8 @@ def today_view(store: StudyStore, timezone: str | None, locale: str | None) -> T
                 ],
                 uncovered=course.uncovered_topics,
                 needs_another_problem=course.needs_another_problem,
-                messages=course.messages,
+                messages=[localise(m, lang) for m in course.messages],
+                open_worksheet_id=open_worksheet(store, course.course_id),
             )
         )
     planned = {c.course_id for c in courses}

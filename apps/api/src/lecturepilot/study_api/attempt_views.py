@@ -133,6 +133,8 @@ def reveal_view(item: Item, attempt_id: str) -> RevealView:
         criteria_source=private.criteria_source,
         option_explanations=private.option_explanations,
         correct_choice=private.mcq_key,
+        correct_choice_text=next((c.text for c in item.choices if c.id == private.mcq_key), None),
+        choices=list(item.choices) if item.form == "mcq" else None,
         numeric_answer=private.numeric_answer,
         ordering_solution=canonical_steps(item, attempt_id) if has_steps(item) else None,
     )

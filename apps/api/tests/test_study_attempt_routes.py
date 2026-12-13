@@ -255,3 +255,22 @@ def test_unknown_attempts_and_items_are_404(study):
     assert client.get(url(course_id, "a" + "0" * 32)).status_code == 404
     assert client.post(url(course_id), json={"item_id": "nope-item"}).status_code == 404
     assert client.get(url(course_id, "../x")).status_code == 404
+
+
+def test_without_choices_reveal_names_the_right_option(study):
+    from lecturepilot.study_api.attempts import issue
+    from lecturepilot.study_api.store import StudyStore
+
+    client, course_id, fake = study
+    store = StudyStore(client.app.state.layout, "local-owner", "test")
+    item = store.item(course_id, "mcq-one")
+    aid, _ = issue(store, course_id, item, "review", "without_choices")
+    view = client.get(url(course_id, aid)).json()
+    assert view["item"]["choices"] == [] and view["variant"] == "without_choices"
+    assert answer(client, course_id, aid, markdown="It is linear").status_code == 200
+    reveal = client.post(url(course_id, aid, "reveal")).json()["reveal"]
+    assert reveal["correct_choice"] == "A" and reveal["correct_choice_text"] == "Linear"
+    assert [c["id"] for c in reveal["choices"]] == ["A", "B"]
+    fake.handlers["study.grade"] = grade_all(met=True)
+    wait_grades(client)
+    assert [c.stage for c in fake.calls] == ["study.grade"]  # rubric-graded, not by key

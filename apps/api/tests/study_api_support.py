@@ -62,7 +62,7 @@ def _item(iid: str, form: str = "free_response", **extra) -> Item:
         "form": form,
         "origin": extra.pop("origin", "exercise_sheet"),
         "est_minutes": 5,
-        "stem": f"Stem of {iid}",
+        "stem": extra.pop("stem", f"Stem of {iid}"),
         "anchors": extra.pop("anchors", [Anchor(material_digest=digest("sheet.pdf"), page=1)]),
     }
     return Item(**fields, **extra)

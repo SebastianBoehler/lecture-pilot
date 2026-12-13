@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
+from lecturepilot.study.items import McqChoice
 from lecturepilot.study_api.item_wire import ItemView, Wire
 
 Stage = Literal["issued", "committed", "rated", "revealed", "graded", "correcting", "done"]
@@ -42,6 +43,8 @@ class RevealView(Wire):
     criteria_source: str
     option_explanations: dict[str, str] | None = None
     correct_choice: str | None = None
+    correct_choice_text: str | None = None
+    choices: list[McqChoice] | None = None  # MCQ options, also for the without_choices variant
     numeric_answer: float | None = None
     ordering_solution: list[str] | None = None
 

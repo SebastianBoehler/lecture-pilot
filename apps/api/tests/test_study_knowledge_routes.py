@@ -101,7 +101,7 @@ def test_unsealing_is_refused_while_the_sealed_mock_is_open(built):
         delivery="paper",
         timed=False,
         minutes=90,
-        started_at=datetime.now(UTC),
+        created_at=datetime.now(UTC),
         item_ids=[],
         attempts={},
     )
