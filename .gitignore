@@ -35,3 +35,6 @@ workspaces/
 
 # Local research full texts (may include licensed or author manuscripts).
 docs/research/full-texts/
+
+/test-results/
+/playwright-report/

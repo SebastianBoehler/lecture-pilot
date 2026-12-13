@@ -8,6 +8,7 @@
   "scripts": {
     "build": "npm run build --workspace apps/web",
     "test": "npm run test --workspace apps/web",
+    "test:e2e": "npm run build && playwright test",
     "test:api": "pytest apps/api/tests",
     "test:compiler": "PYTHONPATH=apps/latex-compiler/src pytest apps/latex-compiler/tests",
     "test:converter": "env -u VIRTUAL_ENV uv run --project apps/document-converter --extra test --locked pytest -c apps/document-converter/pyproject.toml apps/document-converter/tests",
@@ -37,6 +38,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",
+    "@playwright/test": "^1.66.0",
     "eslint": "^9.39.4",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.3",
