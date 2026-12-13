@@ -23,10 +23,10 @@ it("records inability to start without sending an answer or revealing feedback",
     expect(form.has("choice")).toBe(false);
     return { ...attempt, stage: "rated", answer };
   });
-  await click("I can't start");
+  await click("I don't know");
   await click("Cancel");
-  await click("I can't start");
-  await click("Confirm");
+  await click("I don't know");
+  await click("Show solution");
   expect(await screen.findByText("Secret solution")).toBeVisible();
   expect(screen.queryByText("How confident are you?")).toBeNull();
 });

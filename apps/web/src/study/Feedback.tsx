@@ -16,7 +16,7 @@ export function Submitted({ item, answer }: { item: Item; answer: Answer }) {
   return (
     <section className="line">
       <h3>{c("Your answer", "Deine Antwort")}</h3>
-      {answer.could_not_start && <p>{c("I can't start", "Ich finde keinen Ansatz")}</p>}
+      {answer.could_not_start && <p>{c("I didn't know", "Wusste ich nicht")}</p>}
       {answer.markdown && <Text text={answer.markdown} />}
       {answer.numeric}
       {(answer.ordering ?? (answer.choice ? [answer.choice] : [])).map((id) => (

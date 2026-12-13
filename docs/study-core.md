@@ -246,7 +246,7 @@ ids that do not name the method, since the item id stays in the payload.
 ## 6. Item card loop (typed UI components, server-graded)
 
 stem (no method-revealing title in mixed review) → answer (typed Markdown+math, handwriting,
-photo; "I can't start") → commit → confidence 1–4 → reveal reference as a criterion checklist
+photo; "I don't know" shows the solution, no confidence, next-day retry) → commit → confidence 1–4 → reveal reference as a criterion checklist
 → owner ticks criteria while the grader runs (deterministic for MCQ/numeric; one rubric call
 with per-criterion verdicts, evidence quotes, a NAMED error with severity and one correction
 instruction; mid-band or disagreement → uncertain/disputed, no credit) → one revision of the

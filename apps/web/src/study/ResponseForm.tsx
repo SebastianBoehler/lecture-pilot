@@ -122,7 +122,7 @@ export function ResponseForm({
         </button>
         {!confirm && (
           <button disabled={ink} onClick={() => setConfirm("skip")}>
-            {c("I can't start", "Ich finde keinen Ansatz")}
+            {c("I don't know", "Weiß ich nicht")}
           </button>
         )}
         {helpAllowed && next && !confirm && (
@@ -133,17 +133,22 @@ export function ResponseForm({
         <div className="row">
           {confirm === "skip" ? (
             <>
-              {c(
-                "Record that you couldn't start and discard this draft?",
-                "Fehlenden Ansatz erfassen und Entwurf verwerfen?",
-              )}
+              <span>
+                {c(
+                  "Show the solution? This counts as not solved, so the question comes back tomorrow.",
+                  "Lösung zeigen? Das zählt als nicht gelöst, die Frage kommt morgen wieder.",
+                )}
+                {hasAnswer(draft) &&
+                  c(" Your draft is not kept.", " Dein Entwurf wird nicht gespeichert.")}
+              </span>
               <button
+                className="primary-button"
                 disabled={ink}
                 onClick={() =>
                   commit(multipart({ images: [], could_not_start: true }, a.attempt_id))
                 }
               >
-                {c("Confirm", "Bestätigen")}
+                {c("Show solution", "Lösung zeigen")}
               </button>
             </>
           ) : (
