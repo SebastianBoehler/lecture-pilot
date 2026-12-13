@@ -4,9 +4,19 @@ export function useCopy() {
   const { locale } = useI18n();
   return (en: string, de: string) => (locale === "de" ? de : en);
 }
-export function Withheld() {
+/** The machine grade is held back until the learner's own mark (`short` fits a cell). */
+export function Withheld({ short }: { short?: boolean }) {
   const c = useCopy();
-  return <span role="status">{c("Grade withheld", "Bewertung ausgeblendet")}</span>;
+  return (
+    <span role="status">
+      {short
+        ? c("Awaiting your mark", "Wartet auf deine Bewertung")
+        : c(
+            "The grade appears after you mark your answer.",
+            "Die Bewertung erscheint, nachdem du deine Antwort bewertet hast.",
+          )}
+    </span>
+  );
 }
 export function Problem({ error, retry }: { error?: Error | null; retry?: () => unknown }) {
   const c = useCopy();

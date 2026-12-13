@@ -51,11 +51,19 @@ type EditorProps = {
   onChange: (d: Draft) => void;
 };
 type FormProps = Pick<EditorProps, "item" | "draft"> & { change: (value: Partial<Draft>) => void };
+/** A spoken label for a stem: math delimiters and TeX backslashes dropped. */
+export function plainStem(stem: string): string {
+  return stem
+    .replace(/\\[()[\]]|\$+/g, "")
+    .replace(/\\([a-zA-Z]+)/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 export function MultipleChoice({ item, draft, change }: FormProps) {
   const group = useId();
   return (
     <fieldset>
-      <legend className="visually-hidden">{item.stem}</legend>
+      <legend className="visually-hidden">{plainStem(item.stem)}</legend>
       {item.choices.map((o) => (
         <label key={o.id} className="option">
           <input

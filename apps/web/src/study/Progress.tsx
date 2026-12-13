@@ -62,7 +62,13 @@ export default function Progress({ cid, go }: { cid: string; go: Go }) {
 
                     <td>{percent(row.p)}</td>
                     <td>
-                      {row.withheld ? <Withheld /> : row.outcome ? c("Yes", "Ja") : c("No", "Nein")}
+                      {row.withheld ? (
+                        <Withheld short />
+                      ) : row.outcome ? (
+                        c("Yes", "Ja")
+                      ) : (
+                        c("No", "Nein")
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -148,7 +154,7 @@ export default function Progress({ cid, go }: { cid: string; go: Go }) {
                 onClick={() => go({ view: "attempt", courseId: cid, attemptId: x.attempt_id })}
               >
                 {x.withheld ? (
-                  <Withheld />
+                  <Withheld short />
                 ) : (
                   <>
                     {x.ts.slice(0, 10)} ·{" "}

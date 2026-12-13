@@ -136,7 +136,7 @@ it("never skips paper self-mark and conceals withheld feedback", async () => {
   open(path, () => ({ ...attempt, stage: "revealed", paper: true, reveal, grade: withheld }));
   expect(await screen.findByText("Save self-mark")).toBeVisible();
   expect(screen.queryByText("Skip self-mark")).toBeNull();
-  expect(screen.getByText(/Grade withheld/)).toBeVisible();
+  expect(screen.getByText(/grade appears after you mark/)).toBeVisible();
   expect(screen.queryByText(/Model|Sign inversion/)).toBeNull();
 });
 
@@ -190,7 +190,7 @@ it("hides withheld set errors and totals even when self-mark looks saved", async
       { ...exam.results[0], grade: { ...withheld, status: "failed", error: "Private outcome" } },
     ],
   }));
-  expect(await screen.findByText(/Grade withheld/)).toBeVisible();
+  expect(await screen.findByText(/grade appears after you mark/)).toBeVisible();
   expect(screen.queryByText(/Total ·|Sign inversion|Private outcome/)).toBeNull();
 });
 
@@ -206,10 +206,10 @@ it("conceals withheld error rows and diagnostic outcomes", async () => {
           predictions: [{ model: "elo", key: "i", p: 0.5, attempt_id: "a", withheld: true }],
         },
   );
-  expect(await screen.findByText(/Grade withheld/)).toBeVisible();
+  expect(await screen.findByText(/Awaiting your mark/)).toBeVisible();
   expect(screen.queryByText(/Private error/)).toBeNull();
   await click(/Diagnostics/);
-  expect(await screen.findByRole("cell", { name: /Grade withheld/ })).toBeVisible();
+  expect(await screen.findByRole("cell", { name: /Awaiting your mark/ })).toBeVisible();
   expect(screen.queryByRole("cell", { name: "No" })).toBeNull();
 });
 
@@ -252,6 +252,6 @@ it("honors withholding on the grade endpoint while the attempt snapshot lags", a
           grade: { ...grade, status: "pending" },
         },
   );
-  expect(await screen.findByText("Grade withheld")).toBeVisible();
+  expect(await screen.findByText(/grade appears after you mark/)).toBeVisible();
   expect(screen.queryByText(/Grading…|Sign inversion|Dispute grade/)).toBeNull();
 });

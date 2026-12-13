@@ -13,11 +13,26 @@ export function Reference({
   focus?: boolean;
 }) {
   const c = useCopy();
+  const empty =
+    !r.reference_markdown &&
+    !r.worked_solution_markdown &&
+    !r.ordering_solution &&
+    r.numeric_answer == null &&
+    !r.correct_choice_text &&
+    !item.choices.length;
   return (
     <>
       <h3 tabIndex={-1} data-stage-focus={focus ? true : undefined}>
         {c("Reference", "Musterlösung")}
       </h3>
+      {empty && (
+        <p>
+          {c(
+            "Your materials have no worked solution for this task. Mark your answer against the checklist.",
+            "Deine Unterlagen enthalten keine Lösung zu dieser Aufgabe. Bewerte deine Antwort anhand der Checkliste.",
+          )}
+        </p>
+      )}
       {r.reference_markdown && <Text text={r.reference_markdown} />}
       {r.worked_solution_markdown && r.worked_solution_markdown !== r.reference_markdown && (
         <Text text={r.worked_solution_markdown} />
