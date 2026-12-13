@@ -60,7 +60,9 @@ def _plan(store: StudyStore, course_id: str, attempt_id: str, level: str):
 
 
 async def _hints(store: StudyStore, models: StudyModels, course_id: str, item: Item) -> dict:
-    path = store.paths(course_id).hint_cache(item.id, item.revision)
+    path = await run_in_threadpool(
+        lambda: store.paths(course_id).hint_cache(item.id, item.revision)
+    )
     cached = await run_in_threadpool(read_json, path)
     if isinstance(cached, dict) and {"prompt", "cue"} <= set(cached):
         return cached

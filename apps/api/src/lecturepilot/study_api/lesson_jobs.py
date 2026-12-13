@@ -72,7 +72,8 @@ class LessonJobs:
     ) -> None:
         if self._slots is None:
             self._slots = asyncio.Semaphore(LESSON_CONCURRENCY)
-        meta_path = store.paths(course_id).lesson_meta(concept_id)
+        paths = await run_in_threadpool(store.paths, course_id)
+        meta_path = paths.lesson_meta(concept_id)
         async with self._slots:
             try:
                 inputs = await run_in_threadpool(lesson_inputs, store, course_id, concept_id)
@@ -91,6 +92,6 @@ class LessonJobs:
             "knowledge_revision": inputs.revision,
             "model": reply.model,
         }
-        lesson_path = store.paths(course_id).lesson(concept_id)
+        lesson_path = paths.lesson(concept_id)
         await run_in_threadpool(atomic_write_text, lesson_path, output["markdown"])
         await run_in_threadpool(write_json, meta_path, meta)

@@ -206,8 +206,10 @@ def wait_grades(client) -> None:
 def grade_all(met: bool = True, error: str = "Sign error") -> Callable[[StudyCall], dict]:
     def handler(call: StudyCall) -> dict:
         ids = [line.split(" ")[1] for line in call.context.splitlines() if line.startswith("- k")]
+        typed = call.prompt.partition("Typed answer:\n")[2].split("\n\n")[0].strip()
+        quote = typed[:40] or None if met else None  # met verdicts cite the learner's work
         return {
-            "verdicts": [{"criterion_id": i, "met": met, "quote": None} for i in ids],
+            "verdicts": [{"criterion_id": i, "met": met, "quote": quote} for i in ids],
             "named_error": None if met else error,
             "error_severity": None if met else "major",
             "correction_hint": None if met else "Fix the sign of the exponent.",

@@ -54,8 +54,11 @@ def parse_number(text: str) -> float | None:
 
 
 def deterministic(item: Item, attempt_id: str, variant: str, answer: StoredAnswer) -> dict | None:
-    """Fields of a deterministic `graded` event, or None when a model must grade."""
+    """Fields of a deterministic `graded` event, or None when a model must grade. A number or
+    an order proves one idea unit: it decides a single-criterion rubric only, and a rubric
+    that also asks for method or reasoning goes to the model, typed working included."""
     ids = [c.id for c in item.private.criteria]
+    single = len(ids) == 1 and not answer.markdown.strip()
     if item.form == "mcq" and variant == "standard" and answer.choice:
         correct = answer.choice == item.private.mcq_key
         explanations = item.private.option_explanations or {}
@@ -66,7 +69,7 @@ def deterministic(item: Item, attempt_id: str, variant: str, answer: StoredAnswe
             "major",
             explanations.get(answer.choice) or "Compare your choice with the correct option.",
         )
-    if item.form == "numeric" and answer.numeric and not answer.images:
+    if item.form == "numeric" and answer.numeric and not answer.images and single:
         given, expected = parse_number(answer.numeric), item.private.numeric_answer
         if given is None or expected is None:
             return None
@@ -76,7 +79,7 @@ def deterministic(item: Item, attempt_id: str, variant: str, answer: StoredAnswe
         correct = abs(given - expected) <= tolerance
         hint = "Recompute step by step and compare each intermediate value with the reference."
         return _fields(ids, correct, None if correct else "Wrong numeric result", "major", hint)
-    if has_steps(item) and answer.ordering:
+    if has_steps(item) and answer.ordering and single:
         correct = answer.ordering == canonical_steps(item, attempt_id)
         hint = "Find the first step that depends on a step you placed after it."
         return _fields(ids, correct, None if correct else "Steps out of order", "major", hint)
@@ -142,13 +145,19 @@ def grade_call(
         seen = [v.criterion_id for v in parsed.verdicts]
         if sorted(seen) != sorted(ids):
             raise ValueError(f"judge exactly these criteria once each: {sorted(ids)}")
-        if any(not v.met for v in parsed.verdicts) and not parsed.named_error:
-            raise ValueError("name the main error when a criterion is not met")
+        missed = any(not v.met for v in parsed.verdicts)
+        if missed and not (parsed.named_error and parsed.error_severity and parsed.correction_hint):
+            raise ValueError(
+                "when a criterion is not met, give named_error, error_severity and correction_hint"
+            )
         result = parsed.model_dump()
         for verdict in result["verdicts"]:
             quote = verdict["quote"]
-            if quote and (not typed or _norm(quote) not in _norm(typed)):
+            shown = bool(quote) and bool(typed) and _norm(quote) in _norm(typed)
+            if quote and not shown:
                 verdict["quote"] = None  # only verifiable quotes are kept
+            if verdict["met"] and not shown and not images:
+                result["uncertain"] = True  # an affirmative verdict without visible support
         return result
 
     parts = []

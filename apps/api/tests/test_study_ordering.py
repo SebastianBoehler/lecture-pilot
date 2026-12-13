@@ -89,3 +89,17 @@ def test_the_route_grades_the_solution_order(client):
     client.post(f"{url}/reveal")
     client.post(f"{url}/self-mark", json={"skip": True})
     assert client.get(url).json()["grade"]["outcome"] == "passed"
+
+
+def test_solution_sheet_names_a_missing_reference_and_long_questions_may_break():
+    from lecturepilot.study_api.paper_sheet import Sheet, html_source, tex_source
+
+    bare = draft(["A", "B"], None)
+    bare = bare.model_copy(update={"private": bare.private.model_copy(update={"reference": ""})})
+    long = draft(["C", "A", "B"], ["A", "B", "C"])
+    sheet = Sheet("Mock", "en", None, [SheetEntry(1, bare, "a1", "standard"),
+                                       SheetEntry(2, long, "a2", "standard")], [])  # fmt: skip
+    tex = tex_source(sheet, solutions=True, markup=False)
+    assert "No reference solution is available" in tex and "minipage" not in tex
+    assert "Step A" in tex_source(sheet, solutions=False, markup=False)  # subparts printed
+    assert "break-inside:avoid" not in html_source(sheet, solutions=True)
