@@ -9,7 +9,7 @@ from __future__ import annotations
 from lecturepilot.study.ingest.artifacts import artifact_key, text_digest
 from lecturepilot.study.ingest.calls import Output, StepRunner, parser, schema
 from lecturepilot.study.ingest.join import Draft
-from lecturepilot.study.ingest.model_client import ModelRequest
+from lecturepilot.study.ingest.model_client import ModelExecutionError, ModelRequest
 
 TAG_PROMPT = "tags-v1"
 TAG_BATCH = 10
@@ -49,13 +49,30 @@ async def tag_items(
             pending.append(draft)
         else:
             tags[draft.id] = found["concept_ids"]
+
+    async def keep(batch: list[Draft]) -> None:
+        for ref, ids in (await _tag_batch(runner, batch, listing)).items():
+            draft = next(d for d in batch if d.id == ref)
+            await runner.put("tag", tag_key(draft, listing), {"concept_ids": ids})
+            tags[ref] = ids
+
     for start in range(0, len(pending), TAG_BATCH):
         batch = pending[start : start + TAG_BATCH]
-        output = await _tag_batch(runner, batch, listing)
-        for draft in batch:
-            ids = output[draft.id]
-            await runner.put("tag", tag_key(draft, listing), {"concept_ids": ids})
-            tags[draft.id] = ids
+        try:
+            await keep(batch)
+        except (ModelExecutionError, ValueError):
+            if len(batch) == 1:
+                raise
+            # One bad task must not cost its neighbours their tags: retry each on its own and
+            # keep every success before reporting the first failure.
+            failed: Exception | None = None
+            for draft in batch:
+                try:
+                    await keep([draft])
+                except (ModelExecutionError, ValueError) as exc:
+                    failed = failed or exc
+            if failed is not None:
+                raise failed
     return tags
 
 
@@ -78,7 +95,7 @@ async def _tag_batch(runner: StepRunner, batch: list[Draft], listing: list) -> d
         prompt=prompt,
         schema=schema(TagsOut),
         validate=parser(TagsOut, check),
-        max_tokens=4_000,
+        max_tokens=8_000,
         tier="utility",
     )
     key = artifact_key(

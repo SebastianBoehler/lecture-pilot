@@ -179,3 +179,28 @@ async def test_material_changed_during_a_build_leaves_knowledge_stale(course):
     assert status.stale is True
     _, status = await ingest(layout, course_id, fake_model())
     assert status.state == "succeeded" and status.stale is False
+
+
+async def test_a_rejected_tag_batch_is_retried_item_by_item(course):
+    layout, course_id = course
+    reference = fake_model()
+    service, _ = await ingest(layout, course_id, reference)
+    expected = len((await service.knowledge_snapshot(course_id)).items)
+    assert expected
+
+    second, second_id = make_course(course[0].root.parent / "batch")
+    write_course(second, second_id)
+    model = fake_model()
+    tag = model.handlers["tag"]
+
+    def only_single_tasks(request):
+        if request.prompt.count("[it-") > 1:
+            raise ValueError("tag every listed task ref exactly once")
+        return tag(request)
+
+    model.handlers["tag"] = only_single_tasks
+    service, status = await ingest(second, second_id, model)
+    assert status.state == "succeeded", status.error
+    assert not status.steps["tag"].errors
+    items = (await service.knowledge_snapshot(second_id)).items
+    assert len(items) == expected and all(item.concept_ids for item in items)
