@@ -6,7 +6,7 @@ import { multipart, write } from "./api";
 import { useCopy, Problem } from "./ui";
 import { AnswerEditor, hasAnswer, Text } from "./AnswerEditor";
 import { levels, type Attempt, type Help, type HelpLevel } from "./attemptTypes";
-import { Consent } from "./Tutor";
+import { Consent } from "./Consent";
 import { useDraft } from "./drafts";
 
 export function ResponseForm({

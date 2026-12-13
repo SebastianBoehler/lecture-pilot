@@ -13,7 +13,7 @@ from lecturepilot.study_api.paths import BadId
 
 
 class Conflict(HTTPException):
-    def __init__(self, detail: str, **extra: str) -> None:
+    def __init__(self, detail: str, **extra: object) -> None:
         super().__init__(409, detail)
         self.extra = extra
 

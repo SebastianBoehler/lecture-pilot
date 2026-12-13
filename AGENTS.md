@@ -62,9 +62,11 @@ core/      local owner context, local request guard, storage layout, durable fil
 courses/   courses (exam fields) and material upload/index
 study/     learner engine: records, event log, replay, evidence states, planner, shadow models
   ingest/  course ingestion workflow: extraction, roles, sealing, items, concept graph
-study_api/ study HTTP layer: attempts, grading, help, plan, mocks, worksheets, lessons, tutor
+study_api/ study HTTP layer: attempts, grading, help, plan, mocks, worksheets, lessons, tutor,
+           live voice (voice_*.py) and the shared tutor/canvas tools (tutor_tools.py)
 sources/   extraction primitives (PDF, LaTeX, Office via services, OCR, normalisation)
-llm/       provider gateway, structured outputs, usage log, generation slots, images
+llm/       provider gateway, structured outputs, usage log, generation slots, images,
+           OpenAI Realtime calls and sideband (realtime.py)
 canvas/    Markdown canvas format, components, math/asset validators
 tutor/     tutor harness primitives (typed tools, prompt cache ordering, turn budget)
 learner/   learning profile and memory
@@ -74,7 +76,8 @@ exams/     practice-exam LaTeX/PDF helpers
 The study wire contract is [docs/study-api.md](docs/study-api.md), with the plan surface in
 [docs/study-today.md](docs/study-today.md) and plan text codes in
 [docs/study-plan-codes.md](docs/study-plan-codes.md); keep them current with `study_api/`
-route and model changes. The server owns scheduling: never add a learner decision about when
+route and model changes, and [docs/voice.md](docs/voice.md) for the live voice tutor (server-side
+SDP exchange and sideband; tools never run in the browser). The server owns scheduling: never add a learner decision about when
 to review, and render plan text from `{code, params}`, never from English strings. The learner screens live under `apps/web/src/study/`. Use the shared TanStack Query
 client and `useJob` for cancellable polling. See [study UI integration](docs/study-ui.md)
 for wire formats, attempt boundaries and fake-API tests.

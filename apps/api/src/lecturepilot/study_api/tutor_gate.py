@@ -182,6 +182,22 @@ def open_scope(
         return TutorScope(history_id, history, "\n\n".join([header, *parts]), private)
 
 
+def append_turns(
+    store: StudyStore,
+    course_id: str,
+    history_id: str,
+    attempt_id: str | None,
+    concept_id: str | None,
+    turns: list[dict],
+) -> None:
+    """Append `{role, text, modality?}` turns; voice and text share one history file."""
+    path = store.paths(course_id).tutor_history(history_id)
+    with store.lock(course_id):
+        saved = read_json(path) or {"binding": _binding(attempt_id, concept_id), "turns": []}
+        saved["turns"] = [*saved["turns"], *turns]
+        write_json(path, saved)
+
+
 def save_turn(
     store: StudyStore,
     course_id: str,
@@ -191,8 +207,5 @@ def save_turn(
     message: str,
     reply: str,
 ) -> None:
-    path = store.paths(course_id).tutor_history(history_id)
-    saved = read_json(path) or {"binding": _binding(attempt_id, concept_id), "turns": []}
-    saved["turns"] = [*saved["turns"], {"role": "user", "text": message}]
-    saved["turns"].append({"role": "assistant", "text": reply})
-    write_json(path, saved)
+    turns = [{"role": "user", "text": message}, {"role": "assistant", "text": reply}]
+    append_turns(store, course_id, history_id, attempt_id, concept_id, turns)

@@ -40,11 +40,12 @@ class ModelUsageRecorder:
             "course_id": self.course_id or current_course.get(),
             **fields,
         }
-        try:
-            row["estimated_cost_usd"] = estimate_usd(row)
-        except Exception:
-            logger.exception("Model usage pricing failed")
-            row["estimated_cost_usd"] = None
+        if row.get("estimated_cost_usd") is None:  # callers with their own price table
+            try:
+                row["estimated_cost_usd"] = estimate_usd(row)
+            except Exception:
+                logger.exception("Model usage pricing failed")
+                row["estimated_cost_usd"] = None
         try:
             with exclusive_file_lock(self.path), self.path.open("a", encoding="utf-8") as log:
                 log.write(json.dumps(row) + "\n")

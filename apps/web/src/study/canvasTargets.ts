@@ -12,6 +12,12 @@ export function registerTarget(type: Target, id: string) {
   };
 }
 
+/** A mounted target without focusing or scrolling it (canvas commands never take focus). */
+export function findTarget(type: Target, id: string): HTMLElement | null {
+  const target = targets.get(type + ":" + id);
+  return target?.isConnected ? target : null;
+}
+
 export function focusTarget(type: Target, id: string, section?: number) {
   const target = targets.get(type + ":" + id);
   const element =

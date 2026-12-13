@@ -70,7 +70,12 @@ export default function Lesson({ cid, conceptId, go, activity, practice }: Props
   return (
     <div className="study-spread">
       <article className="study lesson-page" key={value.generated_at}>
-        <div className="study" ref={registerTarget("lesson", conceptId)}>
+        <div
+          className="study"
+          ref={registerTarget("lesson", conceptId)}
+          data-revision={value.generated_at}
+          data-reading=""
+        >
           <DocumentBody cid={cid} conceptId={conceptId} go={go} markdown={value.markdown} />
         </div>
         {practice && (
@@ -237,6 +242,7 @@ function DocumentBody({ cid, conceptId, go, markdown, activity }: Props & { mark
           title={markdown.match(/^# +(.+)$/m)?.[1] ?? c("This lesson", "Diese Lektion")}
           cid={cid}
           scope={{ concept_id: conceptId }}
+          go={go}
         />
       )}
     </>

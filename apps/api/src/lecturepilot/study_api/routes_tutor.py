@@ -1,8 +1,10 @@
 """Tutor stream (`POST /courses/{course_id}/study/tutor/stream`), NDJSON events.
 
-Events: `activity` (a real tool call), `delta` (append), then one `result {message,
-citations, history_id}` or `error {message}`. Gating happens before the stream starts
-(`tutor_gate.py`); citations are the open course pages the tutor actually read.
+Events: `activity` (a real tool call), `delta` (append), `canvas {command}` (a validated
+canvas command, as on the voice stream; text chat does not wait for an acknowledgement),
+then one `result {message, citations, history_id}` or `error {message}`. Gating happens
+before the stream starts (`tutor_gate.py`); citations are the open course pages the tutor
+actually read. The tools are the shared registry in `tutor_tools.py`.
 """
 
 from __future__ import annotations
@@ -10,25 +12,29 @@ from __future__ import annotations
 import json
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from lecturepilot.study_api.canvas_channel import TextCanvas
+from lecturepilot.study_api.canvas_lesson import read_lesson
 from lecturepilot.study_api.context import StudyServices, services, study_store
-from lecturepilot.study_api.model_seam import TutorCall, TutorTools
-from lecturepilot.study_api.page_access import open_materials, read_visible, search_pages
+from lecturepilot.study_api.model_seam import TutorCall
 from lecturepilot.study_api.store import StudyStore
 from lecturepilot.study_api.tutor_gate import open_scope, save_turn
+from lecturepilot.study_api.tutor_tools import TutorToolbox
 
 router = APIRouter(prefix="/courses/{course_id}/study/tutor")
 Store = Annotated[StudyStore, Depends(study_store)]
 Services = Annotated[StudyServices, Depends(services)]
-PAGE_CHARS = 6_000
 
-INSTRUCTIONS = """You are the learner's tutor for one university course.
+INSTRUCTIONS = """You are the learner's tutor for one course.
 - Ground explanations in the course pages: search_pages finds pages, read_page reads one.
   Cite only pages you read; never link outside the app.
+- You can show things on the learner's screen: focus or highlight a passage of the lesson
+  on screen, open_page for a course page, show_plot for a function graph, open_lesson for
+  another topic's lesson. Use them when a view helps; mention what you showed.
 - Before the learner has answered a problem, never give its solution or final result:
   ask one guiding question or point to the relevant idea instead.
 - After the reveal, explain the reference and the learner's first faulty step.
@@ -50,34 +56,9 @@ def _line(event: dict) -> bytes:
     return (json.dumps(event, ensure_ascii=False) + "\n").encode()
 
 
-def _tools(store: StudyStore, course_id: str, citations: list[dict]) -> TutorTools:
-    paths = {m.digest: m.path for m in open_materials(store, course_id)}
-
-    def read_page(material_digest: str, page: int) -> str:
-        try:
-            text = read_visible(store, course_id, material_digest, int(page))
-        except HTTPException:
-            return "This page is not available."
-        key = (material_digest, int(page))
-        if all((c["material_digest"], c["page"]) != key for c in citations):
-            excerpt = " ".join(text.split())[:200]
-            citations.append(
-                {
-                    "material_digest": material_digest,
-                    "page": int(page),
-                    "path": paths.get(material_digest),
-                    "excerpt": excerpt,
-                }
-            )
-        return text[:PAGE_CHARS]
-
-    def search(query: str) -> list[dict]:
-        try:
-            return [h.model_dump() for h in search_pages(store, course_id, query).hits]
-        except HTTPException:
-            return []
-
-    return TutorTools(read_page=read_page, search=search)
+def _outline(store: StudyStore, course_id: str, concept_id: str | None) -> str:
+    lesson = read_lesson(store, course_id, concept_id) if concept_id else None
+    return lesson.outline() if lesson else ""
 
 
 @router.post("/stream")
@@ -92,16 +73,26 @@ async def stream(course_id: str, body: TutorBody, store: Store, study: Services)
             assisted=body.assisted,
         )
     )
-    citations: list[dict] = []
-    tools = await run_in_threadpool(_tools, store, course_id, citations)
+    canvas = TextCanvas()
+    tools = TutorToolbox(
+        store,
+        course_id,
+        canvas=canvas,
+        lesson_concept=body.concept_id,
+        navigation=body.attempt_id is None,  # an attempt's chat stays on the problem
+    )
+    outline = await run_in_threadpool(_outline, store, course_id, body.concept_id)
+    context = "\n\n".join(part for part in (scope.context, outline) if part)
     call = TutorCall(
-        INSTRUCTIONS, scope.context, scope.history, body.message, tools, scope.private_context
+        INSTRUCTIONS, context, scope.history, body.message, tools, scope.private_context
     )
 
     async def events():
         reply = ""
         try:
             async for event in study.models.tutor.stream(call):
+                for command in canvas.drain():
+                    yield _line({"type": "canvas", "command": command})
                 kind = event.get("type")
                 if kind == "delta" and event.get("text"):
                     yield _line({"type": "delta", "text": event["text"]})
@@ -109,6 +100,8 @@ async def stream(course_id: str, body: TutorBody, store: Store, study: Services)
                     yield _line({"type": "activity", "tool": event.get("tool")})
                 elif kind == "final":
                     reply = event.get("text") or ""
+            for command in canvas.drain():
+                yield _line({"type": "canvas", "command": command})
             await run_in_threadpool(
                 save_turn,
                 store,
@@ -119,7 +112,11 @@ async def stream(course_id: str, body: TutorBody, store: Store, study: Services)
                 body.message,
                 reply,
             )
-            result = {"message": reply, "citations": citations, "history_id": scope.history_id}
+            result = {
+                "message": reply,
+                "citations": tools.citations,
+                "history_id": scope.history_id,
+            }
             yield _line({"type": "result", "result": result})
         except Exception as error:  # reported in-band: the HTTP status is already sent
             yield _line({"type": "error", "message": str(error)[:300] or type(error).__name__})

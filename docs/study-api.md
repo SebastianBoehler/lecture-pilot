@@ -258,9 +258,12 @@ log sqrt abs max min`, `x pi e` and optional parameters `a b c`). The server par
 `POST /courses/{cid}/study/tutor/stream` `{message, attempt_id?, concept_id?, history_id?,
 assisted?}` → `application/x-ndjson`, one JSON object per line:
 
-`{type: "activity", tool}` (a real `read_page`/`search` call), `{type: "delta", text}`, then
-`{type: "result", result: {message, citations:[{material_digest, page, path, excerpt}],
-history_id}}` (citations: open pages actually read) or `{type: "error", message}`.
+`{type: "activity", tool}` (a real tool call), `{type: "delta", text}`, `{type: "canvas",
+command: {id, seq, type, payload}}` (a validated canvas command; shapes and tools in
+[voice.md](voice.md); text chat never waits for an ack), then `{type: "result", result:
+{message, citations:[{material_digest, page, path, excerpt}], history_id}}` (citations:
+open pages actually read) or `{type: "error", message}`. Live voice uses the same tools
+and history with a stricter, course-wide gate: `/courses/{cid}/study/voice/*`, see [voice.md](voice.md).
 
 Gating (409 `{detail, code?, attempt_id?|mock_id?|worksheet_id?}` before streaming; the
 history binding is checked first; a refused request records nothing): any request while a
@@ -306,6 +309,6 @@ fsrs_retrievability, elo_theta, elo_b}`. Shadow models only: they never drive th
 - `GET /usage` → `{local_date, today, total, by_course, by_stage, unreadable_rows}`, each
   `{calls, input_tokens, output_tokens, total_tokens, cached_input_tokens,
 cache_write_input_tokens, estimated_cost_usd, unpriced_calls, unknown_token_calls}`;
-  stages `study.{grade,hint,correction,lesson,tutor}` and `ingest.*`.
+  stages `study.{grade,hint,correction,lesson,tutor,voice}` and `ingest.*`.
 
 Tests use fake model seams; `scripts/study_models_smoke.py` is an opt-in live check (not CI).
