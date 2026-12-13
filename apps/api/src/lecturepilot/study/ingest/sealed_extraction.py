@@ -31,17 +31,20 @@ class SealedRunner(StepRunner):
     def step(self, name: str):
         return super().step(name if name.startswith(PREFIX) else PREFIX + name)
 
-    async def cached(self, step: str, key: str) -> dict | None:
-        found = await super().cached(PREFIX + step, key)
+    async def cached(self, step: str, key: str, valid=None) -> dict | None:
+        found = await super().cached(PREFIX + step, key, valid)
         if found is None:
-            found = await super().cached(step, key)
+            found = await super().cached(step, key, valid)
         return found
 
-    async def call(self, request: ModelRequest, key: str, *, extra: dict | None = None) -> dict:
-        found = await self.cached(request.step, key)
+    async def call(
+        self, request: ModelRequest, key: str, *, extra: dict | None = None, recheck: bool = False
+    ) -> dict:
+        found = await self.cached(request.step, key, request.validate if recheck else None)
         if found is not None:
             return found
-        return await super().call(replace(request, step=PREFIX + request.step), key, extra=extra)
+        sealed = replace(request, step=PREFIX + request.step)
+        return await super().call(sealed, key, extra=extra, recheck=recheck)
 
     async def put(self, step: str, key: str, value: dict) -> dict:
         return await super().put(PREFIX + step, key, value)

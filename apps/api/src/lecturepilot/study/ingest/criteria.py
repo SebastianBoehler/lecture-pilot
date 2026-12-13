@@ -16,6 +16,7 @@ from lecturepilot.study.ingest.calls import Output, StepRunner, parser, schema
 from lecturepilot.study.ingest.glossary import glossary_lines
 from lecturepilot.study.ingest.join import Draft
 from lecturepilot.study.ingest.model_client import ModelRequest
+from lecturepilot.study.ingest.notation import bare_latex
 from lecturepilot.study.ingest.page_store import read_page_text
 from lecturepilot.study.ingest.paths import KnowledgePaths
 
@@ -42,7 +43,9 @@ INSTRUCTIONS = """You write grading criteria (idea units) for one exam-style tas
   (why or how: mechanism, justification), apply (carry out a method on this task), transfer
   (use an idea in a context the task explicitly changes), discriminate (choose which concept
   or method applies, or tell confusable ones apart).
-- required: false only for parts the task marks optional or as a bonus."""
+- required: false only for parts the task marks optional or as a bonus.
+- Write every formula or symbol with sub/superscripts as LaTeX inside \\( ... \\), for example
+  \\(p_{ij}(t)\\) or \\(E[W] = \\frac{E[X_W]}{\\lambda}\\); never leave LaTeX outside them."""
 
 
 class CriterionOut(Output):
@@ -75,6 +78,9 @@ def _check(points: float | None):
             raise ValueError("criteria need text and non-negative points")
         if not any(c.required for c in output.criteria):
             raise ValueError("at least one criterion must be required")
+        for c in output.criteria:
+            if fragment := bare_latex(c.text):
+                raise ValueError(f"put the math around {fragment!r} inside \\( \\): {c.text}")
         total = sum(c.points for c in output.criteria)
         if points is not None and abs(total - points) > 0.01:
             raise ValueError(f"criterion points sum to {total}, expected {points}")
@@ -141,5 +147,6 @@ async def derive_criteria(
         tier="utility",
     )
     terms = [] if draft.reference else list(terms)
-    record = await runner.call(request, criteria_key(draft, source, course, terms))
+    key = criteria_key(draft, source, course, terms)
+    record = await runner.call(request, key, recheck=True)  # older notation is redone
     return record["output"]

@@ -31,6 +31,11 @@ expand a bare `VDF` in a stem. Anchor quotes match when 80% of their tokens occu
 about twice their length on the cited page, after folding doubled math glyphs and splitting letters
 from digits.
 
+Criteria keep math inside `\( \)` (or `$ $`, `\[ \]`), because the app renders LaTeX only there; a
+criterion with a bare `\frac` or `p_{ij}` is sent back to the model. Saved criteria are checked
+against this rule on every run and redone when a model is available, so only affected items cost a
+call; offline rebuilds keep the saved ones.
+
 Deterministic steps between calls: label join of tasks and solutions, near-duplicate families
 (3-gram Jaccard ≥0.7), fuzzy anchor validation (≥80% of quote tokens in one window of the
 cited page), DAG quarantine of cycle-closing edges with the cycle as reason, exam weights,

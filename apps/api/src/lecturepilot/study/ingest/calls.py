@@ -9,6 +9,7 @@ from typing import TypeVar
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from lecturepilot.llm.model_client import ModelExecutionError
 from lecturepilot.llm.provider_json_schema import provider_json_schema
 from lecturepilot.study.ingest.artifacts import ArtifactStore
 from lecturepilot.study.ingest.model_client import IngestModel, ModelRequest
@@ -68,17 +69,38 @@ class StepRunner:
     def step(self, name: str) -> StepStatus:
         return self.status.setdefault(name, StepStatus())
 
-    async def cached(self, step: str, key: str) -> dict | None:
+    async def cached(
+        self, step: str, key: str, valid: Callable[[dict], object] | None = None
+    ) -> dict | None:
         found = await asyncio.to_thread(self.store.get, step, key)
+        if found is not None and valid is not None:
+            try:
+                valid(found["output"])
+            except (KeyError, TypeError, ValueError):
+                found = None  # fails the step's current checks: derive it again
         if found is not None:
             self.step(step).cached += 1
         return found
 
-    async def call(self, request: ModelRequest, key: str, *, extra: dict | None = None) -> dict:
-        """Return the saved artifact for `key`, or make the call and save it as a resume point."""
-        found = await self.cached(request.step, key)
+    async def call(
+        self, request: ModelRequest, key: str, *, extra: dict | None = None, recheck: bool = False
+    ) -> dict:
+        """Return the saved artifact for `key`, or make the call and save it as a resume point.
+        With `recheck`, a saved artifact that fails the request's current validator is redone
+        when a model is available; it is kept if no model can produce a valid one."""
+        valid = request.validate if recheck else None
+        found = await self.cached(request.step, key, valid)
         if found is not None:
             return found
+        try:
+            return await self._call(request, key, extra)
+        except (MissingArtifact, ModelExecutionError, ValueError):
+            stale = await self.cached(request.step, key) if valid is not None else None
+            if stale is None:
+                raise
+            return stale
+
+    async def _call(self, request: ModelRequest, key: str, extra: dict | None) -> dict:
         if self.guard is not None:
             self.guard(request)
         reply = await self.model.complete(request)
