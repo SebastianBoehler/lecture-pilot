@@ -43,7 +43,7 @@ messages:[PlanNote], reentry?, deadline_risk?, open_worksheet_id?}`
 - `time_available` is this course's minutes for today. `time_basis` says where
   they come from: `pinned` (an override), `learned` (the median minutes of the
   learner's last 14 study days on this course, from at least 3 days, and only
-  when above the default), `default` (settings), `closed` (pinned to 0) or
+  when above the default), `default` (settings), `closed` (exam passed or today, or pinned to 0) or
   `empty` (nothing to plan). `minutes` = `time_available` minus work already done
   today.
 - `next_action` is what Start opens, chosen by the server:
@@ -64,6 +64,8 @@ worksheet_id?, setup?, beyond_today}`.
   - `waiting_for_sleep`: a check counts only after a night's sleep, at `until`
     (UTC), which is still today.
   - `next_check`: the next check is due on `on`.
+  - `paused`: pinned to 0 minutes; nothing new is offered, not even by keep going
+    (open attempts stay in `pending`).
   - `needs_problems`, `exam_today`, `exam_passed`, `all_done`.
 - `more_available` counts entries offered beyond today's minutes (see below).
 - `reentry {days_away, concept_ids, remaining}`: back after at least 3 missed

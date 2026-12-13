@@ -46,6 +46,8 @@ def next_action(
 def waiting(course: CoursePlan, now: datetime, zone: ZoneInfo) -> Waiting:
     if course.status in ("exam_today", "exam_passed"):
         return Waiting(code=course.status)
+    if any(m.code == "course_paused" for m in course.messages):
+        return Waiting(code="paused")
     sleeps = [
         s.earliest_at
         for s in course.schedule

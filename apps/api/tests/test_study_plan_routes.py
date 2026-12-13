@@ -160,3 +160,19 @@ def test_every_plan_text_code_is_documented():
         re.findall(r"^\| `([a-z_]+)`", (root / "docs/study-plan-codes.md").read_text(), re.M)
     )
     assert used and used <= documented, sorted(used - documented)
+
+
+def test_a_zero_minute_pin_closes_the_course(study):
+    client, course_id = study
+    before = course_of(client.get("/study/today").json(), course_id)
+    entry_id = (before["entries"] or [{}])[0].get("entry_id")
+    url = f"/courses/{course_id}/study/overrides"
+    assert client.post(url, json={"kind": "set_course_minutes", "value": 0}).status_code == 204
+    course = course_of(client.get("/study/today").json(), course_id)
+    assert course["time_basis"] == "closed" and course["time_available"] == 0
+    assert not course.get("entries") and not course.get("more_available")
+    assert course["next_action"] is None and course["waiting"]["code"] == "paused"
+    more = client.post("/study/today/more", json={"course_id": course_id, "minutes": 60})
+    assert more.status_code == 200 and more.json()["entries"] == []
+    issued = client.post(f"/courses/{course_id}/study/attempts", json={"entry_id": entry_id})
+    assert issued.status_code != 201

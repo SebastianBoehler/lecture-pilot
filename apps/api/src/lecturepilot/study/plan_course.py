@@ -55,13 +55,19 @@ def _fund_resumes(
     return entries, pending
 
 
-def plan_course(ctx: CourseContext, minutes: int) -> CoursePlan:
+def plan_course(ctx: CourseContext, minutes: int, paused: bool = False) -> CoursePlan:
+    """`paused`: the learner pinned this course to 0 minutes. Nothing new is offered, not
+    even beyond today's minutes; open attempts stay resumable (pending)."""
     messages: list[PlanNote] = []
     needs: list[NeedsProblem] = []
     plan = _Builder(ctx, minutes, messages, needs)
     if not ctx.cal.can_study:
         messages.append(note(ctx.cal.status))  # exam_today | exam_passed
         return plan.build("none", [], [], [], [], 0)
+    if paused:
+        messages.append(note("course_paused"))
+        resumes = resume_entries(ctx, messages)
+        return plan.build(ctx.cal.phase, [], [], resumes, family_schedules(ctx), 0)
     spent = ctx.spent_today()
     funded = max(0, minutes - spent)
     if spent:

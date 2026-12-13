@@ -62,10 +62,16 @@ class NextAction(Wire):
 class Waiting(Wire):
     """Why there is no next action: `waiting_for_sleep` (a check counts from `until`),
     `next_check` (the next check is due on `on`), `needs_problems`, `exam_today`,
-    `exam_passed` or `all_done`."""
+    `exam_passed`, `paused` (pinned to 0 minutes) or `all_done`."""
 
     code: Literal[
-        "waiting_for_sleep", "next_check", "needs_problems", "exam_today", "exam_passed", "all_done"
+        "waiting_for_sleep",
+        "next_check",
+        "needs_problems",
+        "exam_today",
+        "exam_passed",
+        "paused",
+        "all_done",
     ]
     until: datetime | None = None
     on: date | None = None
