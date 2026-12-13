@@ -89,6 +89,7 @@ class Overrides(IngestRecord):
     item_flags: dict[str, ShortText] = Field(default_factory=dict)
     concept_titles: dict[str, ShortText] = Field(default_factory=dict)
     concept_merges: dict[str, str] = Field(default_factory=dict)
+    concepts_not_examined: dict[str, bool] = Field(default_factory=dict)
 
 
 StepState = Literal["pending", "running", "done", "failed", "skipped"]

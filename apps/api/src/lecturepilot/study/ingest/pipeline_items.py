@@ -29,12 +29,16 @@ def paired_solution(source: Material, materials: list[Material]) -> Material | N
     return None
 
 
+def _sealed(job: Job):
+    return job.sealed if job.sealed is not None else job.cache_only
+
+
 async def harvest_items(job: Job, materials: list[Material]) -> list[Draft]:
-    """Drafts from open sources via the model; sealed sources only from saved artifacts."""
+    """Drafts from every source; sealed papers only through isolated sealed calls."""
     sources = [m for m in materials if m.role in ITEM_ROLES and m.status == "ready"]
 
     async def one(source: Material) -> list[Draft]:
-        runner = job.cache_only if source.sealed else job.runner
+        runner = _sealed(job) if source.sealed else job.runner
         manifest = job.manifests[source.path]
         windows = await unit(
             job,
@@ -45,16 +49,15 @@ async def harvest_items(job: Job, materials: list[Material]) -> list[Draft]:
         if windows is None:
             return []
         drafts = drafts_from_tasks(source.path, source.digest, source.role, windows)
-        if not source.sealed:
-            job.coverage.setdefault(source.path, []).append(
-                task_coverage(windows, drafts, manifest.page_count)
-            )
+        job.coverage.setdefault(source.path, []).append(  # sealed coverage is never served
+            task_coverage(windows, drafts, manifest.page_count)
+        )
         solution = paired_solution(source, materials)
         if solution is not None and solution.status == "ready":
             if solution.sealed and not source.sealed:
                 return drafts  # an owner-sealed solution is never read for an open sheet
             labels = [d.label for d in drafts]
-            sol_runner = job.cache_only if solution.sealed or source.sealed else job.runner
+            sol_runner = _sealed(job) if source.sealed else job.runner
             sol_manifest = job.manifests[solution.path]
             sol_windows = await unit(
                 job,
@@ -64,10 +67,9 @@ async def harvest_items(job: Job, materials: list[Material]) -> list[Draft]:
             )
             if sol_windows is not None:
                 attach_solutions(drafts, sol_windows)
-                if not solution.sealed:
-                    job.coverage.setdefault(solution.path, []).append(
-                        solution_coverage(sol_windows, drafts, sol_manifest.page_count)
-                    )
+                job.coverage.setdefault(solution.path, []).append(
+                    solution_coverage(sol_windows, drafts, sol_manifest.page_count)
+                )
         return drafts
 
     drafts = [d for group in await bounded([one(s) for s in sources]) for d in group]
@@ -75,7 +77,7 @@ async def harvest_items(job: Job, materials: list[Material]) -> list[Draft]:
     sealed = {m.path for m in materials if m.sealed}
 
     async def criteria(draft: Draft) -> None:
-        runner = job.cache_only if draft.path in sealed else job.runner
+        runner = _sealed(job) if draft.path in sealed else job.runner
         found = await unit(job, "criteria", draft.path, lambda: derive_criteria(runner, draft))
         if found is not None:
             job.harvest.criteria[draft.id] = found

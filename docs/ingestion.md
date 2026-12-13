@@ -2,8 +2,8 @@
 
 Implements [study core](study-core.md) §5: every uploaded file becomes per-page extraction,
 material roles, a sealed past exam, an item bank and a concept graph, stored as a versioned
-`KnowledgeSnapshot`. Code lives in `apps/api/src/lecturepilot/study/ingest/`. There are no
-HTTP routes yet; callers use the service API below.
+`KnowledgeSnapshot`. Code lives in `apps/api/src/lecturepilot/study/ingest/`. HTTP routes are in
+[study API](study-api.md); they call the service API below.
 
 ## Workflow
 
@@ -38,9 +38,13 @@ file and step, and the status records `pages_extracted` against `page_count`.
 **Sealing.** Role classification is the only call that sees every file. If any role call
 fails, the job stops before any other call. After the decision a guard refuses any request
 whose text contains a sealed page line (lines shared with open files are ignored) or whose
-images match a sealed page. Sealed files are never item- or concept-extracted. If the owner
-seals a file after its items were extracted, those items stay in the snapshot with status
-`sealed`, are rebuilt only from saved artifacts and never sent again.
+images match a sealed page. A sealed paper and its paired solution are item-extracted only
+in isolated calls (`sealed_extraction.py`): steps `sealed-tasks`, `sealed-solutions`,
+`sealed-criteria` and one `sealed-tag` call per paper (its items plus the concept list), with
+their own artifacts and usage stages, behind a guard that refuses any open page line or image.
+Artifacts saved while the paper was still open are reused. Sealed files are never
+concept-extracted; their items keep status `sealed` and stay out of lessons, gap items, the
+tutor and search until the sealed mock.
 
 **Exam weights.** Past-exam points normalised per paper and averaged over papers; else the
 share of exercise items; else source emphasis; else uniform. Lower bases are scaled by 0.5,
@@ -87,6 +91,7 @@ async set_seal(course_id, path, sealed) -> IngestStatus
 async flag_item(course_id, item_id, reason) -> IngestStatus
 async rename_concept(course_id, concept_id, title) -> IngestStatus
 async merge_concepts(course_id, source_id, into_id) -> IngestStatus
+async set_not_examined(course_id, concept_id, not_examined) -> IngestStatus  # weight 0
 ```
 
 Owner edits write `overrides.json` and immediately rebuild the snapshot from saved artifacts

@@ -92,12 +92,14 @@ async def tag_all(job: Job, state: list[dict], sealed_paths: set[str]) -> None:
         chunk = ordered[start : start + TAG_BATCH]
         found = await unit(job, "tag", None, lambda c=chunk: tag_items(job.runner, c, state))
         tags.update(found or {})
-    if state and sealed_drafts:
-        for draft in sealed_drafts:  # saved tags only; sealed text is never sent again
-            found = await unit(
-                job, "tag", draft.path, lambda d=draft: tag_items(job.cache_only, [d], state)
-            )
-            tags.update(found or {})
+    papers: dict[str, list] = {}
+    for draft in sealed_drafts:
+        papers.setdefault(draft.path, []).append(draft)
+    isolated = job.sealed if job.sealed is not None else job.cache_only
+    for path, group in sorted(papers.items()) if state else ():
+        # One isolated call per sealed paper: its own items plus the concept list only.
+        found = await unit(job, "tag", path, lambda g=group: tag_items(isolated, g, state))
+        tags.update(found or {})
     job.harvest.tags = tags
 
 

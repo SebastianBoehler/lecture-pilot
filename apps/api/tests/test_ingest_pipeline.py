@@ -59,9 +59,26 @@ async def test_most_recent_past_exam_is_sealed_and_never_sent(setup):
     assert sealed == {"exams/exam-2023.pdf", "exams/exam-2023-solution.pdf"}
     for step, text in model.all_text():
         if SEALED_EXAM_MARK in text or SEALED_SOLUTION_MARK in text:
-            assert step == "role", f"sealed text reached a {step} prompt"
+            assert step == "role" or step.startswith("sealed-"), f"sealed text reached {step}"
+        if step.startswith("sealed-") and step != "sealed-tag":
+            assert "CONCEPT:" not in text and "Gaussian" not in text and REFERENCE_MARK not in text
     seal_index = max(n for n, s in enumerate(model.steps()) if s == "role")
     assert all(s == "role" for s in model.steps()[: seal_index + 1])
+
+
+async def test_sealed_paper_is_extracted_in_isolation_and_kept_sealed(setup):
+    _, course_id, service, model = setup
+    status = await run(service, course_id)
+    assert {"sealed-tasks", "sealed-solutions", "sealed-criteria"} <= set(model.steps())
+    assert status.steps["sealed-tasks"].calls == 1
+    snapshot = await service.knowledge_snapshot(course_id)
+    sealed = [i for i in snapshot.items if i.status == "sealed"]
+    assert len(sealed) == 1 and sealed[0].concept_ids
+    assert SEALED_SOLUTION_MARK in (sealed[0].private.reference or "")
+    public = (await service.public_knowledge(course_id)).model_dump_json()
+    assert SEALED_EXAM_MARK not in public and sealed[0].id not in public
+    again = await run(service, course_id)
+    assert again.steps.get("sealed-tasks") is None or again.steps["sealed-tasks"].calls == 0
 
 
 async def test_public_outputs_never_carry_private_or_sealed_text(setup):

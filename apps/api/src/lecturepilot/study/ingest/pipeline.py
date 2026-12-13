@@ -1,7 +1,8 @@
 """The ingestion workflow: extract -> roles -> seal -> items -> concepts -> gaps -> snapshot.
 
 Sealing is decided right after role classification and before any other model call; from
-then on a guard refuses requests carrying sealed text. Every model result is saved as an
+then on a guard refuses requests carrying sealed text, and sealed papers are extracted only
+in isolated calls (`sealed_extraction`). Every model result is saved as an
 artifact, so a re-run after a crash or after adding files only performs missing work.
 """
 
@@ -22,6 +23,7 @@ from lecturepilot.study.ingest.pipeline_items import harvest_items
 from lecturepilot.study.ingest.prompts import PROMPT_VERSIONS
 from lecturepilot.study.ingest.roles import classify_role
 from lecturepilot.study.ingest.seal_guard import SealGuard
+from lecturepilot.study.ingest.sealed_extraction import IsolationGuard
 from lecturepilot.study.ingest.settle import settle_materials
 from lecturepilot.study.ingest.records import FileStatus, MaterialsFile
 from lecturepilot.study.ingest.snapshot_store import (
@@ -119,6 +121,8 @@ async def run_pipeline(job: Job) -> str | None:
     open_ = [job.manifests[m.path] for m in materials if not m.sealed]
     guard = await asyncio.to_thread(SealGuard, paths, sealed, open_)
     job.runner.guard = guard
+    if job.sealed is not None:
+        job.sealed.guard = await asyncio.to_thread(IsolationGuard, paths, sealed, open_)
     job.harvest.materials = materials
 
     await harvest_items(job, materials)

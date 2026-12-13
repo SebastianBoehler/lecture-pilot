@@ -25,6 +25,7 @@ from lecturepilot.study.ingest.overrides import read_overrides, update_overrides
 from lecturepilot.study.ingest.paths import KnowledgePaths
 from lecturepilot.study.ingest.pipeline import run_pipeline
 from lecturepilot.study.ingest.records import IngestStatus, Overrides, RoleOverride
+from lecturepilot.study.ingest.sealed_extraction import SealedRunner
 from lecturepilot.study.ingest.snapshot_store import read_materials, read_snapshot
 from lecturepilot.study.ingest.status_store import read_status, write_status
 from lecturepilot.study.ingest.visibility import PublicKnowledge, public_knowledge
@@ -108,6 +109,14 @@ class IngestionService:
             course_id, lambda o: o.concept_titles.__setitem__(concept_id, title.strip()[:200])
         )
 
+    async def set_not_examined(
+        self, course_id: str, concept_id: str, not_examined: bool
+    ) -> IngestStatus:
+        """The owner says a concept is not examined: its exam weight becomes 0."""
+        return await self._owner_edit(
+            course_id, lambda o: o.concepts_not_examined.__setitem__(concept_id, not_examined)
+        )
+
     async def merge_concepts(self, course_id: str, source_id: str, into_id: str) -> IngestStatus:
         if source_id == into_id:
             raise ValueError("A concept cannot be merged into itself.")
@@ -166,4 +175,5 @@ class IngestionService:
 
         runner = StepRunner(model, store, status.steps, on_change=save)
         cache_only = StepRunner(OfflineModel(), store, {})
-        return Job(paths, runner, cache_only, status, save, offline=offline)
+        sealed = SealedRunner(model, store, status.steps, on_change=save)
+        return Job(paths, runner, cache_only, status, save, offline=offline, sealed=sealed)

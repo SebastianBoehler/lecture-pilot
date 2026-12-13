@@ -38,6 +38,7 @@ class Job:
     status: IngestStatus
     save: Callable[[], Awaitable[None]]
     offline: bool = False
+    sealed: StepRunner | None = None  # isolated sealed-paper calls; see sealed_extraction
     manifests: dict[str, PageManifest] = field(default_factory=dict)
     coverage: dict[str, list[FileCoverage]] = field(default_factory=dict)
     harvest: Harvest = field(default_factory=lambda: Harvest(materials=[], report=new_report()))
