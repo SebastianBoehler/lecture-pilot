@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from lecturepilot.study_api import (
     routes_attempts,
     routes_knowledge,
+    routes_lessons,
     routes_mocks,
     routes_plan,
     routes_progress,
@@ -31,6 +32,7 @@ def register_study_routes(app: FastAPI, models: StudyModels | None = None) -> No
     for module in (
         routes_attempts,
         routes_knowledge,
+        routes_lessons,
         routes_mocks,
         routes_plan,
         routes_progress,

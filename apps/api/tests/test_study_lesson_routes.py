@@ -1,0 +1,144 @@
+"""Lessons on demand: 202 while generating, validated components, no leaks, exam gating."""
+
+import json
+import re
+
+import pytest
+
+from lecturepilot.study_api.paths import StudyPaths
+
+from study_api_support import FakeStructured, digest, seed, use_models
+
+
+def lesson_output(call, *, prose="The transform maps a signal to its spectrum.", **component):
+    item_ids = re.findall(r"item_id=(\S+) form=", call.context)
+    check = {
+        "after_section": 0,
+        "type": "formula_answer",
+        "title": "Your turn",
+        "prompt": None,
+        "item_id": item_ids[0] if item_ids else None,
+        "reveal": None,
+        "function": None,
+        "a": None,
+        "b": None,
+        "c": None,
+        "steps": [],
+    }
+    predict = {**check, "type": "predict_reveal", "item_id": None, "title": "Predict"}
+    predict.update(prompt="What happens to a shifted signal?", reveal="Only the phase changes.")
+    return {
+        "sections": [
+            {"heading": "Idea", "markdown": prose},
+            {"heading": "Practice", "markdown": "Now apply it."},
+        ],
+        "components": [{**check, **component}, predict],
+        "sources": [{"material_digest": digest("lecture.pdf"), "page": 1}],
+    }
+
+
+@pytest.fixture
+def study(client):
+    course_id = seed(client, sealed=True)
+    fake = FakeStructured({"study.lesson": lesson_output})
+    use_models(client, fake)
+    return client, course_id, fake
+
+
+def url(course_id, concept_id="c-ft", tail=""):
+    return f"/courses/{course_id}/lessons/{concept_id}" + (f"/{tail}" if tail else "")
+
+
+def generate(client, course_id, concept_id="c-ft"):
+    first = client.get(url(course_id, concept_id))
+    assert first.status_code == 202 and first.json() == {"status": "generating"}, first.text
+    client.portal.call(client.app.state.study.lessons.wait)
+    return client.get(url(course_id, concept_id))
+
+
+def fences(markdown: str) -> list[dict]:
+    return [json.loads(b) for b in re.findall(r":::component\n(.*?)\n:::", markdown, re.S)]
+
+
+def test_lesson_is_generated_on_read_with_lesson_checks(study):
+    client, course_id, fake = study
+    ready = generate(client, course_id)
+    assert ready.status_code == 200, ready.text
+    body = ready.json()
+    assert body["concept_id"] == "c-ft" and body["markdown"].startswith("# Fourier transform")
+    assert body["sources"] == [
+        {"material_digest": digest("lecture.pdf"), "page": 1, "page_end": None,
+         "path": "lecture.pdf"}
+    ]  # fmt: skip
+    blocks = fences(body["markdown"])
+    assert [b["type"] for b in blocks] == ["formula_answer", "predict_reveal"]
+    assert blocks[0]["data"] == {"item_id": body["item_ids"][0]} and blocks[0]["version"] == 1
+    context = fake.calls[0].context
+    assert "SECRET" not in context and "exam-2025" not in context
+    assert "sheet-solution.pdf" not in context
+    # One of the two unseen siblings stays fresh for its delayed check.
+    assert len(re.findall(r"item_id=fr-", context)) == 1
+    assert "item_id=mcq-one" not in context and "item_id=num-one" not in context
+
+    concepts = client.get(f"/courses/{course_id}/knowledge/concepts").json()["concepts"]
+    assert next(c for c in concepts if c["id"] == "c-ft")["has_lesson"] is True
+
+    again = client.post(url(course_id, tail="regenerate"))
+    assert again.status_code == 202
+    rebuilt = client.get(url(course_id))
+    assert rebuilt.status_code == 202, rebuilt.text
+    client.portal.call(client.app.state.study.lessons.wait)
+    rebuilt = client.get(url(course_id)).json()
+    assert [b["id"] for b in fences(rebuilt["markdown"])] == [b["id"] for b in blocks]
+
+    attempt = client.post(
+        f"/courses/{course_id}/study/attempts",
+        json={"item_id": body["item_ids"][0], "mode": "lesson"},
+    )
+    assert attempt.status_code == 201, attempt.text
+    assert attempt.json()["assisted"] is True
+
+
+def test_a_leaking_or_invalid_lesson_fails_until_regenerated(study):
+    client, course_id, fake = study
+    leak = "SECRET reference solution text for fr-one with enough length"
+    fake.handlers["study.lesson"] = lambda call: lesson_output(call, prose=leak)
+    failed = generate(client, course_id)
+    assert failed.status_code == 502 and "SECRET" not in failed.text
+    assert client.get(url(course_id)).status_code == 502
+
+    fake.handlers["study.lesson"] = lambda call: lesson_output(call, type="mcq_check")
+    assert client.post(url(course_id, tail="regenerate")).status_code == 202
+    client.portal.call(client.app.state.study.lessons.wait)
+    assert client.get(url(course_id)).status_code == 502
+
+    fake.handlers["study.lesson"] = lambda call: lesson_output(
+        call, prose="See [here](https://example.com)."
+    )
+    client.post(url(course_id, tail="regenerate"))
+    client.portal.call(client.app.state.study.lessons.wait)
+    assert client.get(url(course_id)).status_code == 502
+
+    fake.handlers["study.lesson"] = lesson_output
+    client.post(url(course_id, tail="regenerate"))
+    client.portal.call(client.app.state.study.lessons.wait)
+    assert client.get(url(course_id)).status_code == 200
+
+
+def test_a_withdrawn_check_regenerates_the_lesson(study):
+    client, course_id, _ = study
+    assert generate(client, course_id).status_code == 200
+    meta_path = StudyPaths(client.app.state.layout, "local-owner", course_id).lesson_meta("c-ft")
+    meta = json.loads(meta_path.read_text())
+    meta_path.write_text(json.dumps({**meta, "item_ids": ["withdrawn-item"]}))
+    rebuilt = client.get(url(course_id))
+    assert rebuilt.status_code == 202, rebuilt.text
+
+
+def test_lessons_are_closed_under_exam_conditions(study):
+    client, course_id, _ = study
+    mock = client.post(f"/courses/{course_id}/study/mocks", json={"timed": True, "minutes": 30})
+    refused = client.get(url(course_id))
+    assert refused.status_code == 409 and refused.json()["mock_id"] == mock.json()["mock_id"]
+    assert client.post(url(course_id, tail="regenerate")).status_code == 409
+    assert client.get(url(course_id, "missing")).status_code == 409
