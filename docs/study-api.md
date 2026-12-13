@@ -61,8 +61,16 @@ observations}], last_attempt_at?, next_due_at?, item_count, has_lesson,
 owner_flags:{not_examined}, prerequisites[], confusable_with[]}`. `delayed_passes` (0..2)
   counts one-sleep mastery steps; `facets` is the evidence per kind of thinking (`recall,
 explain, apply, transfer, discriminate`, `unknown` for attempts graded before facets).
-- `PATCH .../concepts/{id}` one of `{title}`, `{not_examined: bool}` (weight 0) and `POST
-.../concepts/merge` `{into, from:[ids]}` → the (surviving) `ConceptView`.
+- `PATCH .../concepts/{id}` one of `{title}`, `{not_examined: bool}` (weight 0), `{area_id}`
+  (move to a subject area; 404 for an unknown area) and `POST .../concepts/merge` `{into,
+from:[ids]}` → the (surviving) `ConceptView`. `ConceptView.area_id` is null until areas exist.
+- `GET /courses/{cid}/knowledge/areas` → 200 `{areas:[{id, title, exam_weight, concept_count,
+order}]}` or 202 `{status: "generating"}` (GET starts one call over public concept titles and
+  summaries; poll). `exam_weight` sums the members' shares; `order` 0 is the heaviest. Areas
+  regenerate when a concept has none (new knowledge) or the course language changes, keeping
+  owner titles of areas that return and owner moves. 502 `{detail: {code: "areas_failed"}}`
+  until the concepts change or `POST .../areas/regenerate` (202). `PATCH .../areas/{id}`
+  `{title}` → `AreaView`. 409 `{mock_id}` under exam conditions.
 - `GET /courses/{cid}/knowledge/items?concept_id=` → `{items:[{item: ItemView, status:
 active|flagged|quarantined, origin, form, est_minutes, evidence_state, reserved}]}`.
   Sealed items are excluded. `reserved`: the family's last unseen item (practising it from
@@ -160,6 +168,17 @@ sources:[Anchor], item_ids[]}` or 202 `{status: "generating"}`. GET starts gener
   regenerates; a generation overtaken by such a change is not saved.
   409 `{mock_id}` while a mock gates; 409 when no open course page covers the concept.
 - `POST /courses/{cid}/lessons/{concept_id}/regenerate` → 202; the next GET answers 202.
+- `GET /courses/{cid}/posters/{concept_id}` → 200 `{concept_id, generated_at, caption,
+visual}` or 202 `{status: "generating"}`: one utility-tier call over the concept and its open
+  pages (no exercises, no sealed, solution or past-exam pages). `visual.type` ∈
+  `function_plot {expression, tree, parameters: {}, x_min, x_max, x_label, y_label}`, `steps
+{points:[{x, y}], x_label, y_label}`, `bars {bars:[{label, value}], cumulative}`, `flow
+{nodes:[{id, label}], edges:[{from, to, label}], layout: line|cycle|tree}`, `timeline
+{events:[{when, label}]}`, `formula {tex}`, `typographic`. Visible text that copies a
+  reference solution or names an answer of the topic's items is rejected. A poster
+  regenerates when the concept's title or summary or the course language changes. 502
+  `{detail: {code: "poster_failed"}}` until then or `POST .../regenerate`; 409 under exam
+  conditions. The UI shows posters beside teaching only, never before a check.
 - Markdown: `# title`, `## sections`, and after them version-1 fences
   `:::component\n{"version":1,"id","type","title"?,"prompt"?,"data"}\n:::`.
   `mcq_check`, `numeric_answer`, `ordering` and `formula_answer` (free response,

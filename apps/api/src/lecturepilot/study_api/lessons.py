@@ -74,7 +74,7 @@ class LessonInputs:
     revision: str
 
 
-def _excerpts(store: StudyStore, course_id: str, concept: Concept) -> list[Excerpt]:
+def concept_excerpts(store: StudyStore, course_id: str, concept: Concept) -> list[Excerpt]:
     materials = {m.digest: m for m in open_materials(store, course_id) if m.role != "past_exam"}
     pages = [(a.material_digest, a.page) for a in concept.anchors]
     if len(pages) < 2:
@@ -119,7 +119,7 @@ def lesson_inputs(store: StudyStore, course_id: str, concept_id: str) -> LessonI
         usable.append(item)
         if len(usable) == MAX_CANDIDATES:
             break
-    excerpts = _excerpts(store, course_id, concept)
+    excerpts = concept_excerpts(store, course_id, concept)
     if not excerpts:
         raise HTTPException(409, "No open course pages cover this topic yet.")
     return LessonInputs(

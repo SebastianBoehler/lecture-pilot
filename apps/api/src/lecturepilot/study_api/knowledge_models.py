@@ -120,6 +120,7 @@ class ConceptView(Wire):
     owner_flags: OwnerFlags
     prerequisites: list[str]
     confusable_with: list[str]
+    area_id: str | None = None  # null until subject areas exist
 
 
 class EdgeView(Wire):
@@ -138,6 +139,7 @@ class ConceptsView(Wire):
 class ConceptPatch(Wire):
     title: str | None = None
     not_examined: bool | None = None
+    area_id: str | None = None
 
 
 class MergeBody(Wire):

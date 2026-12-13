@@ -95,8 +95,9 @@ courses/<course-id>/
   source/{uploads/, normalized/, source-index.json}
   knowledge/{materials.json, pages/<digest>/, concepts.json, items/<item-id>.json, revision.json,
              overrides.json, ingest/}
+  areas.json
   lessons/<concept-id>.{md,json}
-  study-cache/hints/<item-id>@<revision>.json
+  study-cache/hints/<item-id>@<revision>.json, study-cache/posters/<concept-id>.json
 users/<user-key>/
   profile.json, memories/
   study/worksheets/<worksheet-id>.json

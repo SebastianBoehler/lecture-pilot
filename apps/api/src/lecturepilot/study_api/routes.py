@@ -5,11 +5,13 @@ from __future__ import annotations
 from fastapi import FastAPI
 
 from lecturepilot.study_api import (
+    routes_areas,
     routes_attempts,
     routes_knowledge,
     routes_lessons,
     routes_mocks,
     routes_plan,
+    routes_posters,
     routes_progress,
     routes_tutor,
     routes_voice,
@@ -31,11 +33,13 @@ def register_study_routes(app: FastAPI, models: StudyModels | None = None) -> No
         app.state.ingestion = ingestion_service(app)
     register_error_handlers(app)
     for module in (
+        routes_areas,
         routes_attempts,
         routes_knowledge,
         routes_lessons,
         routes_mocks,
         routes_plan,
+        routes_posters,
         routes_progress,
         routes_tutor,
         routes_voice,

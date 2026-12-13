@@ -14,6 +14,7 @@ from lecturepilot.study.ingest.service import IngestionService
 from lecturepilot.study.ingest.snapshot_store import read_snapshot
 from lecturepilot.study.ingest.status_store import read_status
 from lecturepilot.study_api.concept_views import bank, concepts_view
+from lecturepilot.study_api.area_store import assignment, read_areas
 from lecturepilot.study_api.context import study_store
 from lecturepilot.study_api.knowledge_models import (
     ConceptPatch,
@@ -30,6 +31,7 @@ from lecturepilot.study_api.knowledge_views import ingest_cost, ingestion_view
 from lecturepilot.study_api.page_access import PageView, page_image, page_view, search_pages
 from lecturepilot.study_api.page_access import SearchView
 from lecturepilot.study_api.plan_entries import course_plan
+from lecturepilot.study_api.routes_areas import move_concept
 from lecturepilot.study_api.unseal_policy import unseal_guard
 from lecturepilot.study_api.store import StudyStore
 
@@ -111,7 +113,15 @@ def _concepts(store: StudyStore, course_id: str) -> ConceptsView:
     snapshot = store.require_snapshot(course_id)
     state = store.state(course_id)
     lessons = {c.id for c in snapshot.concepts if store.paths(course_id).lesson(c.id).is_file()}
-    return concepts_view(snapshot, state, course_plan(store, course_id), lessons)
+    view = concepts_view(snapshot, state, course_plan(store, course_id), lessons)
+    areas = assignment(read_areas(store, course_id))
+    for concept in view.concepts:
+        concept.area_id = areas.get(concept.id)
+    return view
+
+
+def concept_weights(store: StudyStore, course_id: str) -> dict[str, float]:
+    return {c.id: c.exam_weight for c in _concepts(store, course_id).concepts}
 
 
 def _concept(store: StudyStore, course_id: str, concept_id: str) -> ConceptView:
@@ -132,10 +142,12 @@ async def patch_concept(
 ) -> ConceptView:
     fields = body.model_dump(exclude_unset=True)
     if len(fields) != 1 or None in fields.values():
-        raise HTTPException(422, "Send exactly one of title or not_examined.")
+        raise HTTPException(422, "Send exactly one of title, not_examined or area_id.")
     await run_in_threadpool(_concept, store, course_id, concept_id)
     try:
-        if "title" in fields:
+        if "area_id" in fields:
+            await run_in_threadpool(move_concept, store, course_id, concept_id, body.area_id)
+        elif "title" in fields:
             await service.rename_concept(course_id, concept_id, body.title)
         else:
             await service.set_not_examined(course_id, concept_id, body.not_examined)

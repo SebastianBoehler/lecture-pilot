@@ -93,6 +93,14 @@ class StudyPaths:
     def lesson_meta(self, concept_id: str) -> Path:
         return self.course_root / "lessons" / f"{require_id(concept_id, 'concept id')}.json"
 
+    def poster(self, concept_id: str) -> Path:
+        name = f"{require_id(concept_id, 'concept id')}.json"
+        return self.course_root / "study-cache" / "posters" / name
+
+    @property
+    def areas(self) -> Path:
+        return self.course_root / "areas.json"
+
     def hint_cache(self, item_id: str, revision: int) -> Path:
         name = f"{require_id(item_id, 'item id')}@{int(revision)}.json"
         return self.course_root / "study-cache" / "hints" / name
