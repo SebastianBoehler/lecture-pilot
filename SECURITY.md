@@ -20,6 +20,15 @@ The Compose stack gives the document converter and LaTeX compiler separate
 internal networks, temporary storage and resource limits. Neither service
 receives provider keys or a workspace mount.
 
+The API shares the web container's network namespace and listens only on
+loopback. nginx listens on all its IPv4 interfaces. It denies HTTP access
+from both processing subnets by peer address, including requests to `/api/`.
+Keep the two `deny` rules in `deploy/nginx.conf` aligned with the subnets in
+`deploy/compose.yml` if they conflict with local routes. These rules still
+allow a worker to connect to the nginx TCP port. The API also receives
+untrusted responses from both workers. The host, Docker and nginx must be
+trusted.
+
 ## Local document processing
 
 Use local conversion only with files you trust. MarkItDown runs inside the

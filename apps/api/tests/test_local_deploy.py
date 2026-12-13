@@ -27,3 +27,22 @@ def test_converter_profile_is_optional():
     services = yaml.safe_load((deploy / "compose.yml").read_text())["services"]
     assert services["document-converter"]["profiles"] == ["authoring"]
     assert services["api"]["depends_on"]["document-converter"]["required"] is False
+
+
+def test_nginx_blocks_both_processing_networks_before_proxying():
+    from ipaddress import ip_network
+
+    deploy = Path(__file__).resolve().parents[3] / "deploy"
+    config = yaml.safe_load((deploy / "compose.yml").read_text())
+    proxy = (deploy / "nginx.conf").read_text()
+    server = proxy.split("location ", 1)[0]
+    assert "allow " not in proxy
+    assert "real_ip_header" not in proxy
+    assert "deny " not in proxy[len(server):]
+    for service in ("latex-compiler", "document-converter"):
+        [network] = config["services"][service]["networks"]
+        [subnet] = config["networks"][network]["ipam"]["config"]
+        assert f"deny {ip_network(subnet['subnet'])};" in server
+    dockerfile = (deploy.parent / "apps/api/Dockerfile").read_text()
+    assert '"--host", "127.0.0.1"' in dockerfile
+    assert '"--no-proxy-headers"' in dockerfile

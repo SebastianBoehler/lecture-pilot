@@ -89,5 +89,9 @@ services:
 networks:
   compiler:
     internal: true
+    ipam:
+      config: [{subnet: 172.30.254.0/29}]
   converter:
     internal: true
+    ipam:
+      config: [{subnet: 172.30.254.8/29}]
