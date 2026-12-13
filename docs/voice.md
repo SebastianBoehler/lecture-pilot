@@ -43,7 +43,8 @@ validated canvas commands, activity names, usage and the deadline clock.
   **any** unanswered attempt in the course not opted into (`attempt_id`, `attempt_ids`: all
   of them), 422 unless exactly one of `attempt_id`/`concept_id`. Creation is serialized and
   ends the active call first; while the provider has not confirmed an earlier hang-up
-  (retried here) the request is 502 and no call is created, so at most one call is ever
+  (retried here; a provider call is tracked from the moment it is created, so one left by a
+  failed attach counts too) the request is 502 and no call is created, so at most one call is ever
   live. On `attempt_ids` the dock asks for assisted consent with their count and retries
   with `assisted: true, assisted_attempts`; the history file exists from the start, so the
   retry can reuse its `history_id`.
@@ -86,13 +87,16 @@ command as painted and in view; text chat results say "sent", never "visible".
 - Audio reaches the browser directly, so no "listen-only" mode can be enforced, and the
   learner can switch screens mid-call, so the voice gate is course-wide and stricter than
   text chat: no voice while any issued, uncommitted attempt in the course is unaided. Every
-  one needs the explicit assisted opt-in (`assisted` covers the call's own attempt and
-  topic, `assisted_attempts` the rest); a refused request records nothing, and every
+  one needs the explicit assisted opt-in, checked under the gate lock against the open set
+  at creation time: `assisted` covers only the call's own `attempt_id`, `assisted_attempts`
+  must list every other one (an attempt issued after the consent was shown needs a fresh
+  one, 409 with the new list); a refused request records nothing, and every
   `help_opened(tutor)` is on the event log before the call is created.
 - The gate, the help records and the snapshot of unfinished attempts (`known`) happen under
   one course lock. During the call any issued, uncommitted attempt not in `known` (any
   topic, any tab) ends it (`attempt_started`); any committed answer awaiting its reveal,
-  its own or another, assisted or not, ends it (`answer_committed`, shown as blocked); so
+  its own or another, assisted or not, ends it (`answer_committed`, shown as blocked, and
+  reported first if both happen); so
   does any open mock (`exam_conditions`).
 - The gate runs on every push-to-talk `down`/`up`, before every `response.create` (the
   opener, each reply, each continuation after tools), before every tool call and every 5 s.
@@ -101,8 +105,10 @@ command as painted and in view; text chat results say "sent", never "visible".
   call, 3 minutes without learner speech → end.
 - Voice turns join the tutor history as `{role, text, modality: "voice"}`: a learner turn
   once its transcript is final; a tutor turn once its audio played in full
-  (`output_audio_buffer.stopped`). A buffer clear or the end of the call cuts every reply
-  not yet confirmed as played. A cut, cancelled or unconfirmed tutor turn is saved as
+  (`output_audio_buffer.stopped` for its own `response_id`; the drain confirms earlier
+  bound replies too, never one whose response is still unknown). A buffer clear or the
+  end of the call cuts every reply not yet confirmed as played; a cancelled response cuts
+  its own and any unbound reply. A cut, cancelled or unconfirmed tutor turn is saved as
   `[interrupted]` without text, and an unfinished transcript is dropped, so unheard or
   provisional text never reaches a later session's instructions.
 

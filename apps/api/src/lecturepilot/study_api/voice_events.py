@@ -47,10 +47,8 @@ class VoiceEvents:
         return {"cost_usd": cost, **self.tokens}
 
     def _add_cost(self, cost: float | None) -> None:
-        if cost is None:
-            self.cost_known = False
-        else:
-            self.cost += cost
+        self.cost_known &= cost is not None
+        self.cost += cost or 0.0
 
     # -- captions -----------------------------------------------------------------------
     def _turn(self, item_id: str, role: str) -> dict:
@@ -165,17 +163,19 @@ class VoiceEvents:
 
     def _played(self, response_id: str | None) -> None:
         """The output buffer drained after `response_id`. It plays in order, so every tutor
-        turn queued up to that response's last item was heard (cut ones stay cut)."""
+        turn bound to a response and queued up to that response's last item was heard. A turn
+        whose response is still unknown is never confirmed by another response's drain."""
+        if not response_id:
+            return
         last = -1
         for index, item_id in enumerate(self.items):
             turn = self.turns[item_id]
-            if turn["role"] == "assistant" and (
-                response_id is None or turn.get("response") in (None, response_id)
-            ):
+            if turn["role"] == "assistant" and turn.get("response") == response_id:
                 last = index
         for item_id in self.items[: last + 1]:
             turn = self.turns[item_id]
-            if turn["role"] == "assistant" and not (turn.get("interrupted") or turn.get("played")):
+            bound = turn["role"] == "assistant" and turn.get("response")
+            if bound and not (turn.get("interrupted") or turn.get("played")):
                 turn["played"] = True
                 self._caption(item_id)
 
@@ -231,16 +231,16 @@ class VoiceEvents:
             outputs = {o.get("id") for o in response.get("output") or [] if isinstance(o, dict)}
             for item_id, turn in self.turns.items():
                 if turn["role"] == "assistant" and (
-                    item_id in outputs or (response_id and turn.get("response") == response_id)
+                    item_id in outputs
+                    or (response_id and turn.get("response") == response_id)
+                    or not turn.get("response")  # unbound: it may be this response's speech
                 ):
                     self._cut(item_id)
         fields = await asyncio.to_thread(
             record_response, self.recorder, self.model, self.call_id, response
         )
-        if fields is None:
-            self.cost_known = False
-        else:
-            self._add_cost(estimate_usd(self.model, fields))
+        self._add_cost(estimate_usd(self.model, fields) if fields else None)
+        if fields:
             self.tokens["input_tokens"] += fields["input_tokens"]
             self.tokens["output_tokens"] += fields["output_tokens"]
         self.tokens["responses"] += 1

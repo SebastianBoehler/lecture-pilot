@@ -6,9 +6,11 @@ gate is course-wide and stricter than the text tutor's (`tutor_gate.open_scope`)
 - Any open mock (timed or untimed, sealed or not) refuses voice.
 - Any answer in the course between commit and reveal refuses voice (409 `code`
   `confidence_required` / `reveal_required`, like the text tutor).
-- Every issued, uncommitted attempt in the course needs an explicit assisted opt-in:
-  `assisted: true` covers the call's own attempt and its topic, `assisted_attempts` lists the
-  others. Otherwise 409 with `attempt_ids` (all of them) and nothing is recorded. Each opt-in
+- Every issued, uncommitted attempt in the course needs an explicit assisted opt-in, checked
+  under the gate lock against the open set at creation time: `assisted_attempts` lists
+  them. Otherwise 409 with `attempt_ids` (all of them) and nothing is recorded.
+  `assisted: true` covers the call's own attempt only, never others on its topic, so an
+  attempt issued after the consent was shown always needs a fresh one. Each opt-in
   is recorded as tutor help on the event log before the call is created.
 
 The unfinished attempts present when the gate passed are snapshotted under the same lock
@@ -104,7 +106,7 @@ def _opt_ins(data, attempt_id, concept_id, assisted: bool, listed: set[str]) -> 
         if r.attempt_id == attempt_id or concepts & set(r.concept_ids)
     }
     unanswered = sorted(r.attempt_id for r in open_now if r.committed_at is None)
-    covered = listed | (scoped if assisted else set())
+    covered = listed | ({attempt_id} if assisted and attempt_id else set())
     if any(a not in covered for a in unanswered):
         raise NeedsOptIn(unanswered)
     return [a for a in unanswered if a not in scoped]
@@ -134,7 +136,7 @@ def open_voice_scope(
             attempt_id=attempt_id,
             concept_id=concept_id,
             history_id=history_id,
-            assisted=assisted or bool(assisted_attempts),
+            assisted=True,  # _opt_ins passed: every open attempt in the course was consented
         )
         for other in outside:  # after the scope's own checks passed: one atomic opt-in
             _record_tutor(store, course_id, data, other)
@@ -154,9 +156,9 @@ def violation(store, course_id: str, scope: VoiceScope) -> str | None:
         except Conflict:
             return "exam_conditions"
         data = load(store, course_id)
-    for record in _unfinished(data, None, None):
-        if record.committed_at is not None:
-            return "answer_committed"
-        if record.attempt_id not in scope.known:
-            return "attempt_started"
+    unfinished = _unfinished(data, None, None)
+    if any(r.committed_at is not None for r in unfinished):
+        return "answer_committed"  # reported first when both happen at once
+    if any(r.attempt_id not in scope.known for r in unfinished):
+        return "attempt_started"
     return None

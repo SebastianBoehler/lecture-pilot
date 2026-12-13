@@ -95,8 +95,43 @@ def test_a_commit_between_gate_checks_blocks_the_next_turn(study):
 def test_committing_an_assisted_attempt_ends_a_topic_call(study):
     client, course_id, fake = study
     aid = start(client, course_id, "fr-one")
-    vid = open_call(client, course_id, concept_id="c-ft", assisted=True)["voice_id"]
+    vid = open_call(client, course_id, concept_id="c-ft", assisted_attempts=[aid])["voice_id"]
     feed(client, fake)
     commit(client, course_id, aid)
+    client.portal.call(call_of(client, vid).check)
+    assert call_of(client, vid).ended == "answer_committed"
+
+
+def test_a_same_topic_attempt_issued_after_the_consent_needs_its_own(study):
+    client, course_id, fake = study
+    first = start(client, course_id, "fr-one")
+    body = {"sdp": OFFER, "concept_id": "c-ft"}
+    listed = client.post(voice_url(course_id, "calls"), json=body).json()["attempt_ids"]
+    assert listed == [first]
+    later = start(client, course_id, "fr-two")  # same topic, issued while the consent shows
+    retry = {**body, "assisted": True, "assisted_attempts": listed}
+    refused = client.post(voice_url(course_id, "calls"), json=retry)
+    assert refused.status_code == 409 and refused.json()["attempt_ids"] == sorted([first, later])
+    assert not assisted(client, course_id, first) and not assisted(client, course_id, later)
+    assert fake.created == []
+
+
+def test_assisted_covers_only_the_calls_own_attempt(study):
+    client, course_id, fake = study
+    mine, sibling = start(client, course_id, "fr-one"), start(client, course_id, "fr-two")
+    body = {"sdp": OFFER, "attempt_id": mine, "assisted": True}
+    refused = client.post(voice_url(course_id, "calls"), json=body)
+    assert refused.status_code == 409 and refused.json()["attempt_ids"] == sorted([mine, sibling])
+    open_call(client, course_id, attempt_id=mine, assisted=True, assisted_attempts=[sibling])
+    assert assisted(client, course_id, mine) and assisted(client, course_id, sibling)
+
+
+def test_a_commit_and_a_new_attempt_together_report_the_commit(study):
+    client, course_id, fake = study
+    vid = open_call(client, course_id, concept_id="c-ft")["voice_id"]
+    feed(client, fake)
+    start(client, course_id, "fr-one")  # a new attempt in another tab
+    answered = start(client, course_id, "num-one")
+    commit(client, course_id, answered, numeric="2.5")
     client.portal.call(call_of(client, vid).check)
     assert call_of(client, vid).ended == "answer_committed"
