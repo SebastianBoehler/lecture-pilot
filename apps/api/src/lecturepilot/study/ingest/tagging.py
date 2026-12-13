@@ -84,7 +84,9 @@ async def _tag_batch(runner: StepRunner, batch: list[Draft], listing: list) -> d
         if sorted(t.item_ref for t in output.tags) != sorted(refs):
             raise ValueError("tag every listed task ref exactly once")
         for tag in output.tags:
-            if not 1 <= len(tag.concept_ids) <= 3 or not set(tag.concept_ids) <= known:
+            # Unlisted ids and extras beyond three are dropped below; only a task with no
+            # listed concept at all needs another answer.
+            if not any(cid in known for cid in tag.concept_ids):
                 raise ValueError(f"{tag.item_ref}: give 1-3 listed concept ids")
 
     prompt = "Tasks:\n\n" + "\n\n".join(f"[{d.id}]\n{d.visible_text}" for d in batch)
@@ -102,4 +104,7 @@ async def _tag_batch(runner: StepRunner, batch: list[Draft], listing: list) -> d
         "tag-batch", TAG_PROMPT, refs, [text_digest(d.visible_text) for d in batch], listing
     )
     output = (await runner.call(request, key))["output"]
-    return {t["item_ref"]: list(dict.fromkeys(t["concept_ids"])) for t in output["tags"]}
+    return {
+        t["item_ref"]: [cid for cid in dict.fromkeys(t["concept_ids"]) if cid in known][:3]
+        for t in output["tags"]
+    }

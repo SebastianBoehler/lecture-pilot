@@ -204,3 +204,23 @@ async def test_a_rejected_tag_batch_is_retried_item_by_item(course):
     assert not status.steps["tag"].errors
     items = (await service.knowledge_snapshot(second_id)).items
     assert len(items) == expected and all(item.concept_ids for item in items)
+
+
+async def test_unlisted_and_extra_concept_ids_are_dropped_not_retried(course):
+    layout, course_id = course
+    model = fake_model()
+    tag = model.handlers["tag"]
+
+    def noisy(request):
+        output = tag(request)
+        for entry in output["tags"]:
+            entry["concept_ids"] = ["c-invented", *entry["concept_ids"], *entry["concept_ids"]]
+        return output
+
+    model.handlers["tag"] = noisy
+    service, status = await ingest(layout, course_id, model)
+    assert status.state == "succeeded", status.error
+    assert not status.steps["tag"].errors
+    for item in (await service.knowledge_snapshot(course_id)).items:
+        assert item.concept_ids and "c-invented" not in item.concept_ids
+        assert len(item.concept_ids) <= 3
