@@ -126,10 +126,6 @@ main h1[tabindex="-1"]:focus {
   font-weight: 730;
   letter-spacing: -0.045em;
 }
-.brand svg {
-  color: var(--color-accent-primary);
-  flex-shrink: 0;
-}
 .top-context {
   font-weight: 580;
   font-size: 1.03rem;

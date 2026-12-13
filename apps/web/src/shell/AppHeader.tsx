@@ -45,10 +45,7 @@ export function AppHeader({
   return (
     <header ref={header} className="top-bar">
       <button className="brand" type="button" onClick={() => go({ view: "courses" })}>
-        <svg width="28" height="30" viewBox="0 0 29 30" aria-hidden="true" fill="currentColor">
-          <path d="M1 6.5c5.3-.1 9.7 1.5 12 4.2v15C10.8 23.8 6.6 22 1 22Z M16 10.7C18.7 8 22.4 6.5 28 6.5V22c-5.3 0-9.4 1.7-12 3.7Z M16 3 23 .7V4c-2.7.5-5 1.6-7 3.2Z" />
-        </svg>
-        <span>LecturePilot</span>
+        LecturePilot
       </button>
       {focused && "courseId" in route ? (
         <button

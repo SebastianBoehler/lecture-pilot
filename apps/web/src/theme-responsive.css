@@ -39,16 +39,6 @@
     padding-inline: 10px;
     gap: 0 6px;
   }
-  .brand span {
-    position: absolute;
-    clip-path: inset(50%);
-    width: 1px;
-    overflow: hidden;
-  }
-  .brand {
-    width: 44px;
-    justify-content: center;
-  }
   .top-context {
     font-size: 1rem;
   }
@@ -65,5 +55,18 @@
   }
   .top-context {
     font-size: 0.94rem;
+  }
+}
+@media (max-width: 470px) {
+  .top-bar:has(.workspace-tabs) .top-context {
+    display: none;
+  }
+  .top-context:has(svg) {
+    order: 2;
+    flex-basis: 100%;
+    justify-content: space-between;
+  }
+  .top-context svg {
+    display: block;
   }
 }
