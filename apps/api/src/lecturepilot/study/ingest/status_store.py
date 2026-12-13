@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import threading
+from pathlib import Path
+
 from pydantic import ValidationError
 
 from lecturepilot.core.durable_files import atomic_write_json
@@ -16,8 +19,20 @@ def read_status(paths: KnowledgePaths) -> IngestStatus:
         return IngestStatus(course_id=paths.course_id)
 
 
+_LOCKS: dict[Path, threading.Lock] = {}
+_LOCKS_GUARD = threading.Lock()
+
+
+def _lock(path: Path) -> threading.Lock:
+    with _LOCKS_GUARD:
+        return _LOCKS.setdefault(path, threading.Lock())
+
+
 def write_status(paths: KnowledgePaths, status: IngestStatus) -> None:
-    atomic_write_json(paths.status, status.model_dump(mode="json"))
+    """Snapshot and replace under one per-file lock: a save still running in a worker thread
+    after its task was cancelled can never land an older snapshot over a newer one."""
+    with _lock(paths.status):
+        atomic_write_json(paths.status, status.model_dump(mode="json"))
 
 
 def mark_stale(paths: KnowledgePaths) -> None:
