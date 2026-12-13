@@ -60,6 +60,8 @@ class EventLog:
         self._lock_path = self.path.with_name(self.path.name + ".lock")
 
     def read(self) -> list[StudyEvent]:
+        if not self.path.exists():  # nothing acknowledged yet; do not create the directory
+            return []
         with self._locked():
             return self._load()[0]
 

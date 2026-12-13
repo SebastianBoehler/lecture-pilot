@@ -206,3 +206,8 @@ def test_sibling_worked_example_must_name_its_source() -> None:
             before_commit=True,
             attempt_id="a1",
         )
+
+
+def test_reading_a_missing_log_creates_nothing(tmp_path: Path) -> None:
+    assert EventLog(tmp_path / "course" / "events.jsonl").read() == []
+    assert not (tmp_path / "course").exists()
