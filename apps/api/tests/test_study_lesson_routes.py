@@ -198,3 +198,25 @@ def test_a_component_after_the_last_section_counted_from_one_stays_at_the_end(st
     client.portal.call(client.app.state.study.lessons.wait)
     placed = client.get(url(course_id))  # nowhere to place it: the component is left out
     assert placed.status_code == 200 and placed.json()["item_ids"] == []
+
+
+def test_a_mistyped_source_digest_resolves_and_an_unknown_one_is_left_out(study):
+    client, course_id, fake = study
+    real = digest("lecture.pdf")
+
+    def output(call):
+        result = lesson_output(call)
+        result["sources"] = [
+            {"material_digest": real[:20] + "0" * (len(real) - 20), "page": 1},
+            {"material_digest": "f" * 64, "page": 1},
+        ]
+        return result
+
+    fake.handlers["study.lesson"] = output
+    ready = generate(client, course_id)
+    assert ready.status_code == 200, ready.text
+    assert [s["material_digest"] for s in ready.json()["sources"]] == [real]
+    fake.handlers["study.lesson"] = lambda call: {**lesson_output(call), "sources": []}
+    client.post(url(course_id, tail="regenerate"))
+    client.portal.call(client.app.state.study.lessons.wait)
+    assert client.get(url(course_id)).status_code == 502  # a lesson still needs a source

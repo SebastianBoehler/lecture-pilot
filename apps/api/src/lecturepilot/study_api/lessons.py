@@ -174,13 +174,23 @@ def _visible_text(parsed: LessonOut) -> str:
     return "\n".join(parts)
 
 
+def _excerpt(digest: str, page: int, excerpts: list[Excerpt]) -> tuple[str, int] | None:
+    """The supplied excerpt a source names. Models mistype the tail of a long digest, so a
+    unique excerpt on the same page whose digest shares the first 12 characters counts; an
+    unresolved source is left out."""
+    same = [e for e in excerpts if e.page == page and e.material_digest[:12] == digest[:12]]
+    exact = [e for e in same if e.material_digest == digest]
+    found = exact or (same if len(same) == 1 and len(digest) >= 12 else [])
+    return (found[0].material_digest, page) if found else None
+
+
 def assemble(parsed: LessonOut, inputs: LessonInputs) -> dict:
     """Validate a model output and return {markdown, sources, item_ids} (ValueError if bad)."""
     if not 1 <= len(parsed.sections) <= 8 or len(parsed.components) > 8:
         raise ValueError("write 1 to 8 sections and at most 8 components")
-    excerpts = {(e.material_digest, e.page) for e in inputs.excerpts}
-    sources = list(dict.fromkeys((s.material_digest, s.page) for s in parsed.sources))
-    if not sources or any(s not in excerpts for s in sources):
+    resolved = (_excerpt(s.material_digest, s.page, inputs.excerpts) for s in parsed.sources)
+    sources = list(dict.fromkeys(s for s in resolved if s is not None))
+    if not sources:
         raise ValueError("sources must be non-empty and name supplied excerpts only")
     for section in parsed.sections:
         if ":::" in section.markdown or _LINK.search(section.markdown) or "<" in section.heading:
