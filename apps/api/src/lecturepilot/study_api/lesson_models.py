@@ -12,6 +12,11 @@ from pydantic import BaseModel, ConfigDict
 
 from lecturepilot.study.items import Item
 from lecturepilot.study_api.item_wire import AnchorView, Wire
+from lecturepilot.study_api.plot_expression import (
+    PlotExpressionError,
+    parameters_used,
+    parse_plot_expression,
+)
 
 ITEM_FORMS = {
     "mcq_check": {"mcq"},
@@ -53,7 +58,7 @@ class ComponentOut(_Out):
     prompt: str | None
     item_id: str | None
     reveal: str | None
-    function: Literal["linear", "quadratic", "sine", "exponential"] | None
+    expression: str | None  # function_plot: y = f(x) in the plot grammar
     a: float | None
     b: float | None
     c: float | None
@@ -99,12 +104,19 @@ def component_payload(component: ComponentOut, items: dict[str, Item]) -> dict:
             raise ValueError("predict_reveal needs a prompt and a reveal")
         data = {"reveal": component.reveal}
     elif kind == "function_plot":
-        values = [component.a, component.b, component.c]
-        if component.function is None or not all(
-            v is not None and math.isfinite(v) for v in values
-        ):
-            raise ValueError("function_plot needs function and finite a, b, c")
-        data = {"function": component.function, "a": values[0], "b": values[1], "c": values[2]}
+        try:
+            tree = parse_plot_expression(component.expression or "")
+        except PlotExpressionError as error:
+            raise ValueError(f"function_plot expression: {error}") from error
+        values = {"a": component.a, "b": component.b, "c": component.c}
+        used = parameters_used(tree)
+        if not all(values[p] is not None and math.isfinite(values[p]) for p in used):
+            raise ValueError(f"function_plot needs finite values for {', '.join(used)}")
+        data = {
+            "expression": component.expression.strip(),
+            "tree": tree,
+            "parameters": {p: values[p] for p in used},
+        }
     else:
         if not component.steps:
             raise ValueError("step_trace needs steps")

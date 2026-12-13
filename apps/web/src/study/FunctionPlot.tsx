@@ -1,33 +1,29 @@
 import { useEffect, useRef, useState } from "react";
 import { plot, line, ruleY } from "@observablehq/plot";
 import { useCopy } from "./ui";
-export type PlotSpec = {
-  function: "linear" | "quadratic" | "sine" | "exponential";
-  a: number;
-  b: number;
-  c: number;
-};
+import { evaluate, type PlotNode, type PlotParameters } from "./plotTree";
+
+export type PlotSpec = { expression: string; tree: PlotNode; parameters: PlotParameters };
+const LIMIT = 1e6; // values beyond this (poles, overflow) are drawn as gaps
 
 export default function FunctionPlot({ spec, title }: { spec: PlotSpec; title?: string }) {
   const c = useCopy();
-  const [params, change] = useState(spec);
-  const [values, setValues] = useState({ a: String(spec.a), b: String(spec.b), c: String(spec.c) });
+  const keys = (["a", "b", "c"] as const).filter((key) => key in spec.parameters);
+  const [params, change] = useState<PlotParameters>(spec.parameters);
+  const [values, setValues] = useState<Record<string, string>>(
+    Object.fromEntries(keys.map((key) => [key, String(spec.parameters[key])])),
+  );
   const target = useRef<HTMLDivElement>(null);
   const [error, setError] = useState(false);
   useEffect(() => {
-    const { a, b, c: k } = params;
-    const f = {
-      linear: (x: number) => a * x + b,
-      quadratic: (x: number) => a * x * x + b * x + k,
-      sine: (x: number) => a * Math.sin(b * x) + k,
-      exponential: (x: number) => a * Math.exp(b * x) + k,
-    }[params.function];
     const points = Array.from({ length: 401 }, (_, i) => {
       const x = i / 40 - 5;
-      return [x, f(x)];
+      const y = evaluate(spec.tree, x, params);
+      return [x, Number.isFinite(y) && Math.abs(y) <= LIMIT ? y : NaN];
     });
-    if (points.some((p) => !Number.isFinite(p[1]))) {
+    if (points.filter((p) => Number.isFinite(p[1])).length < 2) {
       setError(true);
+      target.current?.replaceChildren();
       return;
     }
     setError(false);
@@ -39,36 +35,22 @@ export default function FunctionPlot({ spec, title }: { spec: PlotSpec; title?: 
     });
     target.current?.replaceChildren(el);
     return () => el.remove();
-  }, [params]);
-  const names = {
-    linear: "ax + b",
-    quadratic: "ax² + bx + c",
-    sine: "a sin(bx) + c",
-    exponential: "a exp(bx) + c",
-  };
+  }, [params, spec.tree]);
+  const shown = keys.map((key) => `${key} = ${params[key]}`).join(", ");
   return (
     <figure>
       <figcaption>
-        {title} · f(x) = {names[spec.function]}
+        {title} · f(x) = {spec.expression}
       </figcaption>
       <div
         role="img"
-        aria-label={
-          "f(x) = " +
-          names[spec.function] +
-          ", x ∈ [−5, 5], a = " +
-          params.a +
-          ", b = " +
-          params.b +
-          (spec.function === "linear" ? "" : ", c = " + params.c)
-        }
+        aria-label={`f(x) = ${spec.expression}, x ∈ [−5, 5]${shown ? ", " + shown : ""}`}
         ref={target}
       />
       {error && <p role="alert">{c("Values out of range", "Werte außerhalb des Bereichs")}</p>}
-      <div className="row">
-        {(["a", "b", "c"] as const)
-          .filter((key) => key !== "c" || spec.function !== "linear")
-          .map((key) => (
+      {keys.length > 0 && (
+        <div className="row">
+          {keys.map((key) => (
             <label key={key}>
               {key}{" "}
               <input
@@ -83,7 +65,8 @@ export default function FunctionPlot({ spec, title }: { spec: PlotSpec; title?: 
               />
             </label>
           ))}
-      </div>
+        </div>
+      )}
     </figure>
   );
 }

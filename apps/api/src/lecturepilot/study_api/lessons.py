@@ -46,7 +46,10 @@ INSTRUCTIONS = """You write one short interactive lesson page for a university c
   faded_worked_example: item_id of a listed check plus the first steps of its solution as
   steps, leaving the decisive step for the learner (or a prompt without steps);
   predict_reveal: a prompt asking for a prediction and the reveal explaining it;
-  function_plot: function and finite a, b, c for y = a*f(b*x) + c;
+  function_plot: expression y = f(x) over x in [-5, 5], using + - * / ^, parentheses,
+  numbers, x, pi, e, sin cos tan tanh exp log sqrt abs and max(u, v) min(u, v), with
+  explicit * (e.g. max(0, x), a / (1 + exp(-b*x)), a*x^2 + c); optional parameters a, b, c
+  that the learner can vary need finite starting values;
   step_trace: steps of a procedure from the excerpts.
 - Use each check at most once; leave fields that a component does not use null or empty.
 - Never state the answer of any listed check anywhere in the lesson.

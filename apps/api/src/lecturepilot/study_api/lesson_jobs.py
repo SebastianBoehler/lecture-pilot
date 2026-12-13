@@ -26,6 +26,7 @@ from lecturepilot.study_api.store import StudyStore, now, read_json, write_json
 
 log = logging.getLogger(__name__)
 LESSON_CONCURRENCY = 2
+LESSON_FORMAT = 2  # bump when the stored lesson shape changes; older lessons regenerate
 
 
 def read_status(store: StudyStore, course_id: str, concept_id: str) -> dict | None:
@@ -35,7 +36,7 @@ def read_status(store: StudyStore, course_id: str, concept_id: str) -> dict | No
 
 def is_current(store: StudyStore, course_id: str, meta: dict) -> bool:
     snapshot = store.require_snapshot(course_id)
-    if meta.get("knowledge_revision") != snapshot.revision:
+    if meta.get("format") != LESSON_FORMAT or meta.get("knowledge_revision") != snapshot.revision:
         return False
     visible = {m.digest for m in open_materials(store, course_id) if m.role != "past_exam"}
     if any(s.get("material_digest") not in visible for s in meta.get("sources", [])):
@@ -110,6 +111,7 @@ class LessonJobs:
                 if i in inputs.candidates
             },
             "knowledge_revision": inputs.revision,
+            "format": LESSON_FORMAT,
             "model": reply.model,
         }
         if not await run_in_threadpool(is_current, store, course_id, meta):

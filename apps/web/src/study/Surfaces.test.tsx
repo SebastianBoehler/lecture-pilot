@@ -49,7 +49,11 @@ it("polls a generating lesson and renders prediction, trace, an adjustable plot 
         { title: "Second", text: "End here" },
       ],
     }),
-    component("function_plot", { function: "linear", a: 1, b: 0, c: 0 }),
+    component("function_plot", {
+      expression: "a*max(0, x)",
+      tree: ["*", "a", ["max", 0, "x"]],
+      parameters: { a: 1 },
+    }),
     component("mcq_check", { item_id: "i" }),
     component("faded_worked_example", {
       item_id: "i",
@@ -74,6 +78,8 @@ it("polls a generating lesson and renders prediction, trace, an adjustable plot 
   expect(screen.getByText("End here")).toBeVisible();
   const param = await screen.findByRole("spinbutton", { name: "a" });
   expect(param).toHaveValue(1);
+  expect(screen.getByText(/f\(x\) = a\*max\(0, x\)/)).toBeVisible();
+  expect(screen.queryByRole("spinbutton", { name: "b" })).toBeNull();
   await click("Try this item");
   expect(await screen.findByRole("button", { name: "Commit answer" })).toBeDisabled();
   expect(screen.getByText(/Supported practice/)).toBeVisible();
