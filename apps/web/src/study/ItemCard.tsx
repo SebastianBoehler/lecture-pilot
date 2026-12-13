@@ -9,7 +9,9 @@ import { useConfidenceGate, useRead } from "./query";
 import { useCopy, Loading, Problem } from "./ui";
 import { Stem } from "./AnswerEditor";
 import type { Attempt } from "./attemptTypes";
-import { Tutor, Sources } from "./Tutor";
+import { Conversation } from "./Session";
+import { registerTarget } from "./canvasTargets";
+import { Sources } from "./Tutor";
 import { Feedback, Submitted } from "./Feedback";
 import { clearDraft } from "./drafts";
 import { useExams } from "./MockGate";
@@ -87,11 +89,50 @@ export default function ItemCard({
   const feedback = !issued && a.stage !== "committed" && a.stage !== "rated";
   const supported = a.mode === "lesson";
   const visible = gate.available && (issued || feedback);
+  const step = issued
+    ? 0
+    : a.stage === "committed"
+      ? 1
+      : a.stage === "rated"
+        ? 2
+        : a.self_mark === "pending"
+          ? 3
+          : 4;
+  const question = (
+    <div ref={registerTarget("item", a.item.id)}>
+      <Stem item={a.item} />
+    </div>
+  );
+  const answer = a.answer && <Submitted item={a.item} answer={a.answer} />;
   return (
     <article className="study item" ref={article}>
       <Problem error={query.error} retry={query.refetch} />
-      <Stem item={a.item} />
-      {feedback && a.reveal && <Sources sources={a.item.anchors} />}
+      <ol className="attempt-steps" aria-label={c("Practice steps", "Übungsschritte")}>
+        {[
+          c("Answer", "Antwort"),
+          c("Rate", "Sicherheit"),
+          c("Reveal", "Lösung"),
+          c("Check", "Prüfen"),
+          c("Result", "Ergebnis"),
+        ].map((label, i) => (
+          <li key={label} aria-current={step === i ? "step" : undefined}>
+            {label}
+          </li>
+        ))}
+      </ol>
+      {issued ? (
+        question
+      ) : (
+        <details>
+          <summary>
+            {step === 4
+              ? c("Review question and answer", "Aufgabe und Antwort ansehen")
+              : c("Review question", "Aufgabe ansehen")}
+          </summary>
+          {question}
+          {step === 4 && answer}
+        </details>
+      )}
       {supported ? (
         <strong>
           {c(
@@ -112,10 +153,10 @@ export default function ItemCard({
           commit={(body) => action.mutate({ step: "answer", body })}
         />
       ) : (
-        a.answer && <Submitted item={a.item} answer={a.answer} />
+        step !== 4 && answer
       )}
       {a.stage === "committed" && (
-        <fieldset disabled={action.isPending}>
+        <fieldset className="rate-answer" disabled={action.isPending}>
           <legend tabIndex={-1} data-stage-focus>
             {c("How confident are you?", "Wie sicher bist du?")}
           </legend>
@@ -131,7 +172,7 @@ export default function ItemCard({
           </div>
         </fieldset>
       )}
-      {a.confidence && (
+      {step === 2 && a.confidence && (
         <p>
           {c("Confidence", "Sicherheit")} · {a.confidence}/4
         </p>
@@ -182,17 +223,34 @@ export default function ItemCard({
           void query.refetch();
         }}
       />
-      <div hidden={!visible}>
-        <Tutor
-          cid={cid}
-          scope={{ attempt_id: aid }}
-          showSources={feedback && !!a.reveal}
-          assisted={issued}
-          disabled={!visible || action.isPending}
-          onAssisted={() => void query.refetch()}
-          onBusy={setAsking}
-        />
-      </div>
+      {feedback && a.reveal && <Sources sources={a.item.anchors} />}
+      <Conversation
+        title={
+          issued
+            ? c("This question · help counts as assisted", "Diese Aufgabe · Hilfe wird vermerkt")
+            : c("This answer", "Diese Antwort")
+        }
+        blocked={
+          !gate.available
+            ? c(
+                "Tutor unavailable while exam access is checked or restricted.",
+                "Tutor während der Prüfungsbeschränkung oder Prüfung des Zugriffs nicht verfügbar.",
+              )
+            : !visible
+              ? c(
+                  "Rate your confidence and reveal the solution first.",
+                  "Gib zuerst deine Sicherheit an und zeige die Lösung an.",
+                )
+              : undefined
+        }
+        cid={cid}
+        scope={{ attempt_id: aid }}
+        showSources={feedback && !!a.reveal}
+        assisted={issued}
+        disabled={!visible || action.isPending}
+        onAssisted={() => void query.refetch()}
+        onBusy={setAsking}
+      />
     </article>
   );
 }

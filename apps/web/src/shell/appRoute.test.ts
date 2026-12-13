@@ -3,15 +3,16 @@ import { describe, expect, it } from "vitest";
 import { readAppRoute, routePath, type AppRoute } from "./appRoute";
 
 describe("app routes", () => {
-  it("opens the course list at the root and for unknown paths", () => {
+  it("distinguishes missing pages from the course list", () => {
     expect(read("/")).toEqual({ view: "courses" });
-    expect(read("/professor/courses")).toEqual({ view: "courses" });
-    expect(read("/workspaces")).toEqual({ view: "courses" });
+    expect(read("/professor/courses")).toEqual({ view: "missing" });
+    expect(read("/workspaces")).toEqual({ view: "missing" });
   });
 
   it("round-trips every route through its path", () => {
     const routes: AppRoute[] = [
       { view: "courses" },
+      { view: "missing" },
       { view: "course-new" },
       { view: "course", courseId: "machine learning", tab: "today" },
       { view: "course", courseId: "machine learning", tab: "map" },
@@ -28,6 +29,7 @@ describe("app routes", () => {
         conceptId: "c",
         activity: { blockId: "q", attemptId: "a" },
       },
+      { view: "lesson", courseId: "ml", conceptId: "c", practice: { entryId: "e", itemId: "i" } },
       { view: "profile" },
       { view: "privacy" },
     ];
@@ -36,7 +38,7 @@ describe("app routes", () => {
 
   it("opens a course on its Today tab", () => {
     expect(routePath({ view: "course", courseId: "ml", tab: "today" })).toBe("/courses/ml");
-    expect(read("/courses/ml/unknown")).toEqual({ view: "courses" });
+    expect(read("/courses/ml/unknown")).toEqual({ view: "missing" });
   });
 });
 

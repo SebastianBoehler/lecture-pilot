@@ -11,7 +11,17 @@ it.each([
 ] as const)("resumes %s without reissuing", async (stage, label) => {
   const resume = { ...entry, stage } satisfies Entry;
   const { click, fetch } = open(root, (url) =>
-    url === "/study/today" ? { courses: [{ ...allocation, entries: [resume] }] } : attempt,
+    url === "/study/today"
+      ? {
+          courses: [
+            {
+              ...allocation,
+              next_action: { kind: "attempt", attempt_id: "a", entry_id: "1" },
+              entries: [resume],
+            },
+          ],
+        }
+      : attempt,
   );
   await click(new RegExp("Continue: " + label));
   expect(location.pathname).toBe(root + "/attempts/a");
@@ -21,10 +31,12 @@ it.each([
 it("renders an unbuilt course with null phase and days in the requested language", async () => {
   localStorage.setItem("lecturepilot.locale", "de");
   const { fetch } = open(root, () => ({
-    courses: [{ ...allocation, messages: ["Lade Materialien hoch."] }],
+    courses: [
+      { ...allocation, ready: false, next_action: { kind: "setup", setup: "build_knowledge" } },
+    ],
   }));
-  expect(await screen.findByText("Lade Materialien hoch.")).toBeVisible();
-  expect(fetch.mock.calls.some(([url]) => url.includes("locale=de"))).toBe(true);
+  expect(await screen.findByRole("button", { name: "Materialien öffnen" })).toBeVisible();
+  expect(fetch.mock.calls.some(([url]) => url.includes("locale="))).toBe(false);
   expect(screen.queryByText(/null|NaN/)).toBeNull();
 });
 
@@ -32,7 +44,7 @@ it("shows a missing example without exposing a bare question or blocking practic
   const learn = {
     ...entry,
     kind: "learn",
-    label: "Learn",
+    text: { code: "learn", params: { title: "Slopes" } },
     item_id: "i",
     worked_example_item_id: "ex",
   } satisfies Entry;
@@ -42,7 +54,7 @@ it("shows a missing example without exposing a bare question or blocking practic
       return Response.json({ code: "no_worked_example" }, { status: 404 });
     return attempt;
   });
-  await click(/Learn ·/);
+  await click(/Study example/);
   expect(await screen.findByText("No worked example is available.")).toBeVisible();
   expect(screen.queryByText(attempt.item.stem)).toBeNull();
   const request = fetch.mock.calls.find(([url]) => url.includes("worked-examples"))!;
@@ -239,13 +251,13 @@ it("surfaces changed files even when a previous build says done", async () => {
   expect(screen.getByText("Upload again")).toBeVisible();
 });
 
-it("requires a fresh preparation when stored paths have changed", async () => {
+it("requires a fresh preparation when the server flags a stale snapshot", async () => {
   const { user } = open(root + "/materials", (url) =>
     url === "/materials"
       ? { files: [{ path: "new.pdf", status: "ready", size_bytes: 101 }], supported_uploads: [] }
       : {
           state: "done",
-          stale: false,
+          stale: true,
           counts: { concepts: 4, items_authentic: 1, items_generated: 0, items_hidden: 0 },
           steps: [],
           warnings: [],
@@ -257,4 +269,24 @@ it("requires a fresh preparation when stored paths have changed", async () => {
   expect(screen.queryByText("deleted.pdf")).toBeNull();
   await user.click(screen.getByText("new.pdf"));
   expect(screen.getByText("Delete file")).toBeVisible();
+});
+
+it("numbers opaque filenames within their role before searching and filtering", async () => {
+  const files = ["past_exam", "past_exam", "slides", "past_exam", "slides", "past_exam"].map(
+    (role, i) => ({ role, path: String(i).repeat(64) + ".pdf", status: "ready", size_bytes: 101 }),
+  );
+  const { user } = open(root + "/materials", (url) =>
+    url === "/materials"
+      ? { files, supported_uploads: [] }
+      : { state: "idle", counts: {}, steps: [], warnings: [], files },
+  );
+  await user.selectOptions(await screen.findByLabelText("Filter files"), "past_exam");
+  expect(screen.getAllByText(/^Past exam [0-9]+$/).map((x) => x.textContent)).toEqual([
+    "Past exam 1",
+    "Past exam 2",
+    "Past exam 3",
+    "Past exam 4",
+  ]);
+  await user.type(screen.getByRole("searchbox"), "555");
+  expect(screen.getByText("Past exam 4")).toBeVisible();
 });

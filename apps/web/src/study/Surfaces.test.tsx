@@ -27,6 +27,7 @@ it("edits a concept and issues the chosen item", async () => {
     if (url.endsWith("/a")) return attempt;
   });
   await click(/Slopes.*30%/);
+  await user.click(screen.getByText("Edit topic"));
   const field = screen.getByLabelText("Concept name");
   await user.clear(field);
   await user.type(field, "Gradient");
@@ -84,6 +85,9 @@ it("polls a generating lesson and renders prediction, trace, an adjustable plot 
   expect(await screen.findByRole("button", { name: "Commit answer" })).toBeDisabled();
   expect(screen.getByText(/Supported practice/)).toBeVisible();
   expect(window.location.pathname).toBe(root + "/lessons/c/mcq_check/a");
+  expect(screen.queryByText("It rises")).toBeNull();
+  expect(screen.queryByText("Calculus")).toBeNull();
+  await click("Back to lesson");
   await click("Complete the missing step");
   await waitFor(() =>
     expect(window.location.pathname).toBe(root + "/lessons/c/faded_worked_example/a"),
@@ -161,11 +165,16 @@ it("distinguishes observed outcomes from experimental diagnostics", async () => 
         predictions: [{ model: "elo", key: "i", p: 0.6, outcome: 1, attempt_id: "a" }],
       };
   });
+  expect(await screen.findByRole("meter", { name: /Practised/ })).toHaveAttribute(
+    "aria-valuenow",
+    "0.6",
+  );
   expect(await screen.findByText(/2 of 4 high-confidence/)).toBeVisible();
   expect(screen.getByText(/Total · 5 · Unverified · 3 · Verified · 2/)).toBeVisible();
   expect(screen.getByText(/Sign inversion/)).toBeVisible();
   await click(/Diagnostics/);
   await waitFor(() => expect(screen.getByText(/0.510/)).toBeVisible());
+  expect(screen.queryByRole("cell", { name: "i" })).toBeNull();
 });
 it("submits a numeric answer idempotently after a transport failure", async () => {
   const keys: string[] = [];

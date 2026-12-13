@@ -1,37 +1,25 @@
 import { expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import { cid, root, open, attempt, entry as resume, allocation as dayPlan } from "./testStudy";
-const entry = { ...resume, label: "Resume this problem", reason: "SECRET method" };
+const entry = { ...resume, reason: "SECRET method" };
 const allocation = {
   ...dayPlan,
-  ready: true,
-  phase: "acquisition",
   entries: [entry],
-  messages: ["Budget exceeded"],
-  pending: [],
-  displaced: [
-    {
-      entry: {
-        ...entry,
-        kind: "review",
-        label: "Mixed review",
-        public_reason: "Insufficient time",
-      },
-      reason: "SECRET error",
-    },
-  ],
-  uncovered: [{ concept_id: "t", title: "Time series", exam_weight: 0.2 }],
+  messages: [{ code: "triage", params: { minutes: 15 } }],
 };
 it.each(["/", root])("shows the allocation, triage and resume at %s", async (path) => {
   const { click } = open(path, (url) => {
     if (url === "/study/today")
-      return { date: "2026-12-10", daily_minutes: 15, courses: [allocation] };
+      return {
+        date: "2026-12-10",
+        courses: [
+          { ...allocation, next_action: { kind: "attempt", attempt_id: "a", entry_id: "1" } },
+        ],
+      };
     if (url === "/study/attempts/a") return attempt;
   });
-  expect(await screen.findByText("Insufficient time")).toBeVisible();
-  expect(screen.getByText(/Time series · 20%/)).toBeVisible();
-  expect(screen.getByText(/Finish your previous/)).toBeVisible();
-  expect(screen.getByText("Budget exceeded")).toBeVisible();
+  expect(await screen.findByText(/Resume the attempt/)).toBeVisible();
+  expect(screen.queryByText("Adjust minutes")).toBeNull();
   expect(screen.queryByText(/SECRET/)).toBeNull();
   await click(/Resume/);
   expect(await screen.findByRole("group", { name: "Choose the slope" })).toBeVisible();
@@ -79,7 +67,6 @@ it.each(["learn", "error_review", "mixed", "review", "probe", "placement"])(
     const { click, fetch } = open(root, (url, method, body) => {
       if (url === "/study/today")
         return {
-          daily_minutes: 20,
           courses: [
             {
               ...allocation,
@@ -88,7 +75,7 @@ it.each(["learn", "error_review", "mixed", "review", "probe", "placement"])(
                   ...entry,
                   kind,
                   mode,
-                  label: "Start set",
+                  text: { code: kind, params: { n: 1, title: "Slopes" } },
                   item_ids: ["j", "i"],
                   item_id: "i",
                   attempt_ids: [],
@@ -109,14 +96,14 @@ it.each(["learn", "error_review", "mixed", "review", "probe", "placement"])(
       }
       return attempt;
     });
-    await click(/Start set/);
+    await click(kind === "placement" ? /Start check/ : /Start practice/);
     expect(await screen.findByRole("group", { name: "Choose the slope" })).toBeVisible();
     const params = new URL(
       fetch.mock.calls.find(([p]) => p.includes("/study/today"))![0],
       location.href,
     ).searchParams;
     expect(params.get("timezone")).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
-    expect(params.get("locale")).toBe("en");
+    expect(params.has("locale")).toBe(false);
   },
 );
 it("requires confirmation to expose a sealed exam", async () => {
@@ -154,7 +141,7 @@ it("opens only the assigned worked example before issuing the target", async () 
             entries: [
               {
                 ...entry,
-                label: "Learn slopes",
+                text: { code: "learn", params: { title: "Slopes" } },
                 kind: "learn",
                 mode: "new",
                 item_id: "i",
@@ -168,41 +155,11 @@ it("opens only the assigned worked example before issuing the target", async () 
       return { item: attempt.item, worked_solution_markdown: "See the negative slope" };
     if (method === "POST" || url.endsWith("/a")) return attempt;
   });
-  await click(/Learn slopes/);
+  await click(/Study example/);
   expect(await screen.findByText("See the negative slope")).toBeVisible();
   expect(fetch.mock.calls.some(([, i]) => i?.method === "POST")).toBe(false);
   await click("Try the next problem");
   expect(await screen.findByText("Commit answer")).toBeVisible();
-});
-it("saves the global daily budget with the browser time zone", async () => {
-  const { user, click, fetch } = open("/", (url, method) => {
-    if (method === "PUT") return { daily_minutes: 50, timezone: "UTC" };
-    return { daily_minutes: 15, courses: [allocation] };
-  });
-  await user.click(await screen.findByText("Daily budget"));
-  const field = screen.getByLabelText("Daily minutes");
-  await user.clear(field);
-  await user.type(field, "50");
-  await click("Save budget");
-  const request = fetch.mock.calls.find(
-    ([p, i]) => p.endsWith("/study/settings") && i?.method === "PUT",
-  );
-  expect(JSON.parse(String(request?.[1]?.body))).toEqual({
-    daily_minutes: 50,
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-  });
-});
-it("uses the course override for an existing allocation", async () => {
-  const { user, click, fetch } = open(root, (url, method) =>
-    method === "POST" ? null : { daily_minutes: 60, courses: [allocation] },
-  );
-  await user.click(await screen.findByText("Adjust minutes"));
-  const field = screen.getByLabelText("Minutes");
-  await user.clear(field);
-  await user.type(field, "35");
-  await click("Apply");
-  const request = fetch.mock.calls.find(([p]) => p.endsWith("/study/overrides"));
-  expect(JSON.parse(String(request?.[1]?.body))).toEqual({ kind: "set_course_minutes", value: 35 });
 });
 it.each([
   ["lesson", "/lessons/c"],
@@ -214,13 +171,23 @@ it.each([
     if (url === "/study/today")
       return {
         courses: [
-          { ...allocation, entries: [{ ...entry, label: "Open planned entry", kind, mode: null }] },
+          {
+            ...allocation,
+            entries: [
+              {
+                ...entry,
+                text: { code: kind, params: { title: "Slopes", minutes: 60 } },
+                kind,
+                mode: null,
+              },
+            ],
+          },
         ],
       };
     if (url === "/lessons/c") return { markdown: "## Concept", sources: [] };
     if (url === "/study/attempts/a") return attempt;
   });
-  await click(/Open planned entry/);
+  await click(/Read lesson|Open exams|Start practice/);
   expect(window.location.pathname).toBe(root + destination);
   expect(fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
 });
@@ -233,6 +200,7 @@ it("collapses set resumes and never issues their questions as practice", async (
           courses: [
             {
               ...allocation,
+              next_action: { kind: "set", mock_id: "m", entry_id: "1" },
               entries: [
                 { ...entry, mode: "mock", mock_id: "m" },
                 { ...entry, entry_id: "2", mode: "mock", mock_id: "m" },
@@ -248,7 +216,7 @@ it("collapses set resumes and never issues their questions as practice", async (
     [],
     [{ worksheet_id: "w", course_id: cid }],
   );
-  expect(await screen.findByText("Budget exceeded")).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Resume exam" })).toBeVisible();
   expect(screen.queryByText(/Resume this problem/)).toBeNull();
   expect(screen.queryByText("Print today's set")).toBeNull();
   expect(await screen.findAllByText(/Resume worksheet/)).toHaveLength(1);
@@ -259,7 +227,9 @@ it("collapses set resumes and never issues their questions as practice", async (
 it("resumes a listed worksheet with no plan entries", async () => {
   const { click, fetch } = open(
     root,
-    () => ({ courses: [{ ...allocation, entries: [] }] }),
+    () => ({
+      courses: [{ ...allocation, entries: [], next_action: { kind: "set", worksheet_id: "w" } }],
+    }),
     [],
     [{ worksheet_id: "w", course_id: cid }],
   );

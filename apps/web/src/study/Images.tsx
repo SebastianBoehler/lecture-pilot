@@ -58,9 +58,10 @@ export default function Images({
           {t("recall.writeHere")}
         </button>
         <TutorCameraButton camera={camera} disabled={false} />
-        <label>
+        <label className="attach-photo">
           {label ?? c("Photo", "Foto")}{" "}
           <input
+            className="visually-hidden"
             type="file"
             multiple
             accept="image/png,image/jpeg"

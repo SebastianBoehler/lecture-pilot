@@ -5,19 +5,28 @@ The standalone client lives in `apps/web/src/study/`. All HTTP paths below use t
 knowledge and reports, and `attemptTypes.ts` for attempts, grades and exams. These are client
 projections. The server owns scheduling, permissions, time limits and evidence.
 
+## Navigation and personal data
+
+- Home shows Today alongside the course directory. Unknown paths and missing courses
+  offer an explicit return to the directory. Read failures offer retry.
+- Profile edits the tutor's examples and manages saved notes. Saving preserves prior
+  preferences without asking learners to choose a study strategy. Privacy links to
+  the profile and course directory. Keep destructive settings separate from Save.
+
 ## Courses and materials
 
 - `shared/courseApi.ts` reads `GET /courses` as an array of course records or
   `{id, error}`. A damaged record shows an error alongside the usable courses.
 - `POST /courses/{cid}/materials` repeats multipart `files` with relative paths. The response
   has `files`, `supported_uploads` and `results[{path, status, unchanged, error?}]`. Match each
-  file by path. Status is `uploaded`, `ignored` or `rejected`. An uploaded file with
+  file by path. Group allowed suffixes by the server’s per-file byte limit.
+  Status is `uploaded`, `ignored` or `rejected`. An uploaded file with
   `unchanged: true` has its own label. A missing result is an error.
 - Under `/courses/{cid}/knowledge`, `status` and `ingest` supply
   `state, stale, error, seal_decision_pending, steps[{name,state,done,total,error?}], files, counts, cost_usd_estimate, warnings`.
   Join uploaded and processed files by full path. Search original paths or display names,
-  filter by role or issues, and expand one row to edit it. Compare stored paths against the
-  snapshot and track new uploads until preparation starts. Check storage failures before
+  filter by role or issues, and expand one row to edit it. Number opaque files continuously within each role before filtering.
+  Use server `stale` after any file or classification change. Check storage failures before
   offering Today. Show one current activity and omit percentages for unknown or zero totals.
   Preparation always starts explicitly. Reserved papers and their solutions stay out of
   everyday practice. Confirm release even for an undecided paper.
@@ -29,52 +38,62 @@ pages_extracted, status, error`. PATCH one of `role`, `pairs_with` or `sealed` a
   progress. Poll only while running. On `state: "interrupted"`, **Retry** posts to `ingest`.
 - `concepts` supplies `concepts[]` and `edges[{from,to,kind}]`. Concepts carry
   `id, title, summary, kind, exam_weight, weight_basis, evidence_state, counts, last_attempt_at,
-next_due_at, item_count, has_lesson, owner_flags.not_examined`. Weights are fractions.
+next_due_at, item_count, has_lesson, owner_flags.not_examined, delayed_passes, facets`. Weights are fractions.
+  Progress groups each practised topic by skill. Each facet has `facet, state, delayed_passes, observations`.
+  Show **Mastered** only at `demonstrated_after_delay` with two delayed passes on different
+  later days. Apply this separately to the whole topic and each skill. Never infer mastery
+  from an immediate pass, assisted work, a self-mark or a total score.
   Counts include `attempts, unaided_passes, failures, self_graded_passes`. Rename and
   exclusion use PATCH. Merge posts `{into,from[]}`. Both return the surviving concept.
 - `items?concept_id=` returns `items[{item,status,reserved,origin,form,est_minutes,evidence_state}]`.
   Reserved items hide their stem until practice. Flagging posts `{reason}` to the item's
   `flag` route. Graph layout loads ELK in a worker only when the graph opens. Arrows mark
-  prerequisites and dashed lines mark confusable concepts.
+  prerequisites and dashed lines mark confusable concepts. The graph follows the selected
+  topic and its direct neighbours. Search covers all groups, even beyond the displayed ten.
+  Lessons put ready lessons first. Only the explicit lesson action opens the generation route.
 
 ## Today
 
-- `GET /study/today?timezone=&locale=` uses the browser's IANA zone and the UI language.
-  The plan supplies `date, generated_at, timezone, daily_minutes, total_minutes, allocations,
-courses`. Each course supplies `course_id, title, ready, exam_date, days_remaining, phase,
-minutes, planned_minutes, spent_today_minutes, entries, pending, messages, displaced,
-uncovered`. An unbuilt course can have null `phase` and `days_remaining`. Its messages
-  follow the requested locale. The projection uses `uncovered[{concept_id,title,exam_weight}]`
-  and `displaced[{entry,reason}]`. Both plan and concept `exam_weight` are fractions
-  of the course total (0..1), formatted as percentages.
-- Entries carry `entry_id, kind, mode, label, public_reason, hide_method_title, variant,
-item_ids, item_id, attempt_ids, concept_ids, worked_example_item_id, est_minutes, due_on,
-overdue_days`. Show the public label and reason. Hidden entries also suppress the raw
-  displacement reason. The server must make both public strings neutral.
-- A set resume carries `mock_id` or `worksheet_id`. Today groups these entries by set.
-  Only the set can commit its answers. An issued attempt in a set offers **Resume**.
-  The client never issues `mock`, `sealed_mock` or `worksheet` via the practice endpoint.
-- An ordinary `resume` opens the existing attempt by ID. Its optional `stage` gives the
-  next step. `rate_confidence`, `reveal`, `self_mark` and `correct` show **Continue** with
-  the action to take. `lesson` opens its concept. `mock` and `sealed_mock`
-  open exam setup. For `learn, review, probe, placement, mixed, error_review`, the server
-  projects the first unattempted member of `item_ids` as `item_id`. Send
-  `{entry_id,item_id,mode,timezone}` to `attempts`. The server binds the variant. An error review with
-  no issue mode opens its original attempts. If assigned, first fetch
-  `worked-examples/{id}?timezone=` for `{item,worked_solution_markdown}`. A successful
-  read counts as study. On 404 `no_worked_example`, show that the example is unavailable
-  and let the learner start the assigned problem. Other errors offer a retry.
-- On 409 `attempt_open_elsewhere` from `POST attempts`, Today, the item bank and lesson
-  checks use `mode` to explain the conflict and link directly to `attempt_id`.
-- Global edits PUT `{daily_minutes,timezone}` to `/study/settings`. A new course can set an
-  initial `daily_minutes` pin. Subsequent changes post `{kind:"set_course_minutes",value}`
-  to the course's `overrides`. Skipping placement posts `{kind:"skip_placement"}`.
+- `GET /study/today?timezone=` uses the browser's IANA zone. See [the plan contract](study-today.md)
+  and [the bilingual text codes](study-plan-codes.md). Render `PlanNote.code` and `params` in the
+  active UI language. Never render audit reasons, private method names or storage ids.
+- Display one `next_action` per course. Open `set` by mock or worksheet ID, `attempt`
+  by attempt ID, `setup` in Materials, and `entry` by matching `entry_id` in entries
+  or pending. A null action carries `waiting`. Distinguish the next check date, the
+  overnight limit, missing problems, exam day, a past exam date and completion.
+- When `beyond_today` is true, **Keep going** reads `POST /study/today/more` with
+  `{course_id,timezone,minutes:30}`. Show the first returned entry. Reading this list
+  never issues an attempt. A re-entry warm-up does not name its topic.
+- `deadline_risk.proposal.accept` sends the provided POST body to this course's override
+  path only. Refresh the plan on success. The only pacing controls are this proposal
+  and Keep going. Each course has its own time allowance, including learned pace.
+- Pass `{entry_id,item_id,mode,timezone}` to `attempts` for practice. A lesson opens its
+  concept, exams open the launcher and an error review without an issue mode opens a
+  previous attempt. On `attempt_open_elsewhere` offer the linked attempt. Open any
+  assigned `worked-examples/{id}?timezone=` first. A 404 `no_worked_example` allows
+  practice, other failures have retry. Never issue set items as individual practice.
+- Keep worksheet printing and unfinished review available. Deduplicate open sets against
+  the action the server chose.
+
+## Study session
+
+- `SessionProvider` lives above the routes. The dock uses the active course and exactly
+  one server-issued lesson or attempt scope. Replies retain the server's `history_id`
+  in memory per scope. The service has no cross-scope conversation identifier.
+- The dock collapses to a bottom sheet below 1100 px. No composer while a mock gates,
+  while checking restrictions or between commitment and reveal. Before commitment
+  assistance requires explicit consent. Show citations only for a normal lesson or
+  after reveal. All tutor requests remain subject to server gating.
+- `canvasTargets.ts` registers only mounted lesson, block, item and source elements.
+  Focusing a missing target fails without opening or generating material.
 
 ## Attempts, lessons and tutor
 
 - An item carries `id, revision, family_id, concept_ids, form, origin, points, est_minutes,
-stem, subparts[{label,stem,points?}], choices[{id,text}], anchors, variant, ordering_steps`.
-  Numeric and multiple-choice forms also accept optional working and photos.
+stem, subparts[{label,stem,points?}], choices[{id,text}], anchors, variant, ordering_steps, final_answer?, asks_working`.
+  Final answers (`number` or `expression`) use the numeric field. Numeric and choice
+  questions accept working as Markdown and photos. Prompt for the reasoning explicitly
+  when `asks_working` is true because those steps count toward the grade.
   Only after reveal show attempt anchors and tutor citations.
   Ordering uses shuffled `ordering_steps[{id,text}]` with opaque IDs. A move or **Keep this
   order** records a response. An MCQ with `without_choices` uses free response.
@@ -94,13 +113,16 @@ criteria_met, grade, correction_allowed, correction`. Nullable values can be abs
   inability to start goes directly to `rated`. A 409 `confidence_required` on reveal or
   help restores the confidence step and hides feedback.
 - `reveal` returns the attempt with `reference_markdown, worked_solution_markdown,
-criteria[{id,text,points}], criteria_source, option_explanations, correct_choice, correct_choice_text,
+criteria[{id,text,points,facet?,required}], criteria_source, option_explanations, correct_choice, correct_choice_text,
 numeric_answer, ordering_solution` in its reveal object. The UI uses `self_mark` for
   gating across `revealed, graded, correcting, done`. Only `saved` or `skipped` exposes
   feedback. POST `self-mark` with `{criteria_met}`. Only non-paper items allow `{skip:true}`.
-- `grade` carries `status, grader, withheld, verdicts[{criterion_id,met,quote?}], score,
+- `grade` carries `status, grader, withheld, verdicts[{criterion_id,met,outcome,basis?,quote?,region?}], score,
 max_score, named_error, error_severity, correction_hint, uncertain, disputed, verified,
 outcome, error, dispute_allowed`. Only `dispute_allowed: true` offers **Dispute grade**.
+  Match verdicts to criterion text by ID. Display `met`, `unmet`, `unclear` (couldn’t
+  verify) and `not_elicited` (not assessed) separately. An unclear required criterion
+  withholds evidence. Show supporting quotes and number the photos from one.
   Severity is `minor|major|conceptual`. Poll `pending`, retry `failed` via
   `regrade`. With `withheld: true`, display **Grade withheld** without any grade, error,
   correction or verdict. Set totals and concept scores wait for all marks. After grading,
@@ -115,7 +137,9 @@ outcome, error, dispute_allowed`. Only `dispute_allowed: true` offers **Dispute 
   posts to `regenerate` before polling the lesson again.
   Version 1 component fences use stable block IDs. Checks (`mcq_check`, `numeric_answer`,
   `formula_answer`, `ordering`, `faded_worked_example`) issue `{item_id,mode:"lesson"}`.
-  They count as supported practice. The route retains block and attempt IDs.
+  They count as supported practice. The route retains block and attempt IDs. While a check
+  is open, render only that block with its own scaffolding and the attempt. Omit the
+  surrounding lesson, its sources and its tutor. Offer an explicit return to the lesson.
   `predict_reveal` uses `reveal`, `step_trace` uses `steps`, and `function_plot` uses
   `expression,tree,parameters`: `plotTree.ts` evaluates the server-parsed tree (never
   text), draws non-finite values as gaps and offers inputs only for parameters it uses.
@@ -143,7 +167,8 @@ started_at,ends_at,submitted_at,finished_at,now,gating,exam_conditions_until`.
 - GET `mocks/{mid}` includes `state,items,answers,attempts,results,summary`. Each new
   server `now` resets the clock offset. At expiry the client checks the server clock
   again before submitting. If the response is lost, it polls for `submitted_at`.
-- The browser shows one question at a time. Drafts, uploads and saves belong to the exam.
+- The browser shows one question at a time. On phones, sets with more than five questions
+  use a question picker with answer status. Switching questions moves focus to the selected heading. Drafts, uploads and saves belong to the exam.
   Browser answers serialize PUTs to `answers/{item_id}` with a fresh key, JSON `keep_images`
   and only new `images[]`. The answer lists retained API-relative URLs first, then new URLs
   in upload order. Local ink uses the answer path until attached. Submission waits for all
@@ -164,7 +189,10 @@ started_at,ends_at,submitted_at,finished_at,now,gating,exam_conditions_until`.
   with repeated multipart `images[]`. Both mocks and worksheets use item IDs here.
   Enable photos only after `self_mark: "saved"` with `criteria_met` (possibly empty).
   On 409 `self_grade_required`, refresh the checklist and keep the selected photos.
-  Refetch after each write and poll pending grades. Match
+  Refetch after each write and poll pending grades.
+  `summary.unresolved_items` gates the totals for both formats. After every mark, distinguish
+  `verified_score` from `self_graded_score` when reporting the final score. Use
+  `summary.unresolved_item_ids` to flag outstanding questions. Match
   `summary.agreement[{item_id,agree}]` by item. Corrections and disputes open the attempt.
 
 ## Reports and checks

@@ -84,7 +84,7 @@ describe("local course setup", () => {
     const api = courseApi();
     await api("/courses", { method: "POST" });
     render(<App />);
-    await screen.findByText("Accepted: .pdf, .tex");
+    await screen.findByText(".pdf, .tex");
     await userEvent.upload(
       screen.getByTestId("material-folder-input"),
       folderFile("prior.pdf", "new"),
@@ -103,7 +103,6 @@ describe("local course setup", () => {
     await user.selectOptions(screen.getByLabelText("Course language"), "de");
     await user.type(screen.getByLabelText("Exam date (optional)"), "2027-02-15");
     await user.click(screen.getByText("Exam details (optional)"));
-    await user.type(screen.getByLabelText("Daily study minutes (optional)"), "45");
     await user.type(screen.getByLabelText("Exam notes (optional)"), "Closed book");
     await user.click(screen.getByRole("button", { name: "Create course" }));
 
@@ -116,7 +115,6 @@ describe("local course setup", () => {
       title: "Statistics II",
       language: "de",
       exam_date: "2027-02-15",
-      daily_minutes: 45,
       exam_notes: "Closed book",
     });
     expect(new Headers(init?.headers).has("X-User-Id")).toBe(false);
@@ -130,7 +128,7 @@ describe("local course setup", () => {
     render(<App />);
 
     await user.click(await screen.findByText("Supported formats"));
-    expect(screen.getByText("Accepted: .pdf, .tex")).toBeVisible();
+    expect(screen.getByText(".pdf, .tex")).toBeVisible();
     await user.upload(screen.getByTestId("material-folder-input"), [
       folderFile("week-01/slides.pdf", "%PDF-1"),
       folderFile("week-01/broken.pdf", "%PDF-2"),
@@ -205,7 +203,7 @@ it("distinguishes unchanged uploads and ignored files from new files", async () 
   });
   window.history.pushState({}, "", "/courses/stats/materials");
   render(<App />);
-  await screen.findByText("Accepted: .pdf, .tex");
+  await screen.findByText(".pdf, .tex");
   await userEvent.upload(
     screen.getByTestId("material-folder-input"),
     ["a", "b", "c"].map((x) => folderFile(x + ".pdf", "content")),

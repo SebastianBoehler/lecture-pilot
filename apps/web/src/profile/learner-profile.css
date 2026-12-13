@@ -7,94 +7,16 @@
 }
 
 .learner-profile-section {
-  padding: 24px 0;
+  padding: 28px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+  gap: 20px clamp(32px, 6vw, 80px);
+  align-items: start;
+  overflow-wrap: anywhere;
 }
 
 .learner-profile-section .profile-section-content {
-  margin-top: 18px;
-}
-
-.profile-goal-options {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.profile-goal-options button {
-  position: relative;
-  display: grid;
-  grid-template-rows: auto 1fr;
-  justify-items: start;
-  min-height: 142px;
-  gap: 14px;
-  border: 1px solid var(--color-border-primary);
-  border-radius: 9px;
-  padding: 16px;
-  color: var(--color-text-primary);
-  background: var(--color-bg-primary);
-  text-align: left;
-  transition:
-    border-color 140ms ease,
-    background-color 140ms ease,
-    box-shadow 140ms ease;
-}
-
-.profile-goal-options button:hover:not(:disabled) {
-  border-color: var(--color-border-strong);
-  background: var(--color-bg-secondary);
-}
-
-.profile-goal-options button[aria-pressed="true"] {
-  border-color: var(--color-accent-primary);
-  background: color-mix(in srgb, var(--color-accent-primary) 7%, var(--color-bg-primary));
-  box-shadow: inset 0 0 0 1px var(--color-accent-primary);
-}
-
-.profile-goal-options button:disabled,
-.stored-memory-block button:disabled,
-.preference-list button:disabled {
-  cursor: wait;
-  opacity: 0.55;
-}
-
-.profile-goal-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
-  color: var(--color-text-secondary);
-  background: var(--color-bg-secondary);
-}
-
-.profile-goal-options button[aria-pressed="true"] .profile-goal-icon {
-  color: var(--color-accent-primary);
-  background: color-mix(in srgb, var(--color-accent-primary) 12%, var(--color-bg-primary));
-}
-
-.profile-goal-copy {
-  display: grid;
-  align-content: start;
-  gap: 5px;
-}
-
-.profile-goal-copy strong {
-  font-size: 14px;
-  line-height: 1.35;
-}
-
-.profile-goal-copy small {
-  color: var(--color-text-secondary);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.profile-goal-check {
-  position: absolute;
-  top: 17px;
-  right: 15px;
-  color: var(--color-accent-primary);
+  min-width: 0;
 }
 
 .stored-memory-block,
@@ -121,7 +43,7 @@
 
 .stored-memory-block button,
 .preference-list button {
-  min-height: 36px;
+  min-height: var(--control-height);
   flex: 0 0 auto;
   border: 1px solid var(--color-border-primary);
   border-radius: 7px;
@@ -161,11 +83,8 @@
 .profile-empty-state {
   display: flex;
   gap: 13px;
-  padding: 16px;
-  border: 1px dashed var(--color-border-primary);
-  border-radius: 8px;
+
   color: var(--color-text-secondary);
-  background: var(--color-bg-secondary);
 }
 
 .profile-empty-state svg {
@@ -189,11 +108,4 @@
   margin: 0;
   color: var(--color-text-secondary);
   font-size: 14px;
-}
-
-.profile-status {
-  padding: 15px;
-  border: 1px dashed var(--color-border-primary);
-  border-radius: 8px;
-  background: var(--color-bg-secondary);
 }

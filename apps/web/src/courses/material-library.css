@@ -127,3 +127,19 @@
     align-items: center;
   }
 }
+
+.material-formats > div {
+  display: grid;
+  grid-template-columns: minmax(110px, auto) 1fr;
+  border-top: 1px solid var(--color-border-primary);
+  padding-block: 10px;
+  gap: 12px;
+}
+.material-formats dt {
+  font-weight: 600;
+}
+.material-formats dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text-secondary);
+}

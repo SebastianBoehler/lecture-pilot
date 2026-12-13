@@ -1,3 +1,4 @@
+import { registerTarget } from "./canvasTargets";
 import { materialName } from "../courses/materialName";
 import { useEffect, useRef, useState } from "react";
 import { TutorComposer } from "../lesson/TutorComposer";
@@ -16,7 +17,7 @@ export function Sources({ sources }: { sources: Anchor[] }) {
         {c("Sources", "Quellen")} ({sources.length})
       </summary>
       {sources.map((s, i) => (
-        <div key={i}>
+        <div ref={registerTarget("source", s.material_digest + ":" + s.page)} key={i}>
           <strong>
             {s.path
               ? materialName(s.path, i, c("Source", "Quelle"))
@@ -51,6 +52,10 @@ export function Consent({ accept, tutor = false }: { accept: () => void; tutor?:
 export function Tutor({
   cid,
   scope,
+  title,
+  blocked,
+  history,
+  remember,
   assisted = false,
   disabled = false,
   showSources = true,
@@ -59,6 +64,10 @@ export function Tutor({
 }: {
   cid: string;
   scope: TutorScope;
+  title: string;
+  blocked?: string;
+  history?: { question: string; reply: Reply }[];
+  remember: (turns: { question: string; reply: Reply }[]) => void;
   assisted?: boolean;
   showSources?: boolean;
   disabled?: boolean;
@@ -68,7 +77,7 @@ export function Tutor({
   const { t } = useI18n();
   const [needsConsent, setNeedsConsent] = useState(false);
   const [accepted, setAccepted] = useState(false);
-  const [turns, setTurns] = useState<{ question: string; reply: Reply }[]>([]);
+  const [turns, setTurns] = useState<{ question: string; reply: Reply }[]>(history ?? []);
   const [live, setLive] = useState("");
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
@@ -89,7 +98,9 @@ export function Tutor({
         setLive,
         t("chat.failed"),
       );
-      setTurns([...turns, { question: message, reply }]);
+      const updated = [...turns, { question: message, reply }];
+      setTurns(updated);
+      remember(updated);
       if (assisted) onAssisted?.();
     } catch (error) {
       if (error instanceof AttemptConsentRequired) setNeedsConsent(true);
@@ -100,28 +111,32 @@ export function Tutor({
     }
   }
   return (
-    <details className="line">
-      <summary>{t("chat.title")}</summary>
-      {assisted && !accepted ? (
-        <Consent tutor accept={() => setAccepted(true)} />
-      ) : (
-        <>
-          {turns.map(({ question, reply }, i) => (
-            <div key={i}>
-              <strong>{question}</strong>
-              <Text text={reply.message} />
-              {showSources && <Sources sources={reply.citations ?? []} />}
-            </div>
-          ))}
-          {live && (
-            <div role="status">
-              <Text text={live} />
-            </div>
-          )}
-          {needsConsent && !accepted && <Consent tutor accept={() => setAccepted(true)} />}
-          <TutorComposer pending={disabled || (needsConsent && !accepted)} onSendMessage={send} />
-        </>
-      )}
-    </details>
+    <>
+      <div className="scope">{title}</div>
+      {blocked && <small role="status">{blocked}</small>}
+      <details hidden={!!blocked}>
+        <summary>{t("chat.title")}</summary>
+        {blocked ? null : assisted && !accepted ? (
+          <Consent tutor accept={() => setAccepted(true)} />
+        ) : (
+          <>
+            {turns.map(({ question, reply }, i) => (
+              <div key={i}>
+                <strong>{question}</strong>
+                <Text text={reply.message} />
+                {showSources && <Sources sources={reply.citations ?? []} />}
+              </div>
+            ))}
+            {live && (
+              <div role="status">
+                <Text text={live} />
+              </div>
+            )}
+            {needsConsent && !accepted && <Consent tutor accept={() => setAccepted(true)} />}
+            <TutorComposer pending={disabled || (needsConsent && !accepted)} onSendMessage={send} />
+          </>
+        )}
+      </details>
+    </>
   );
 }

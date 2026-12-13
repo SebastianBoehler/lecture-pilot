@@ -1,3 +1,4 @@
+import { Verdicts } from "./Verdicts";
 import { lazy, Suspense, useState, useEffect, type RefObject } from "react";
 import { useMutation } from "@tanstack/react-query";
 import type { Go } from "../shell/appRoute";
@@ -14,6 +15,7 @@ export function PaperQuestion({
   a,
   editingRef,
   number,
+  heading,
   path,
   agree,
   go,
@@ -22,6 +24,7 @@ export function PaperQuestion({
   a: Attempt;
   editingRef: RefObject<boolean>;
   number: number;
+  heading: RefObject<HTMLHeadingElement | null>;
   path: string;
   agree?: boolean | null;
   go: Go;
@@ -60,7 +63,7 @@ export function PaperQuestion({
   const total = r.criteria.reduce((sum, x) => sum + x.points, 0);
   return (
     <section className="line">
-      <h3>
+      <h3 tabIndex={-1} ref={heading}>
         {c("Question", "Aufgabe")} {number}
       </h3>
       <Stem item={a.item} />
@@ -88,6 +91,7 @@ export function PaperQuestion({
           {g?.status === "done" ? (
             <>
               <GradeSummary grade={g} />
+              <Verdicts grade={g} reveal={r} />
               {(g.disputed || agree === false) && (
                 <button onClick={review}>{c("Review disagreement", "Abweichung prüfen")}</button>
               )}

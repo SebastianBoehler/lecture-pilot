@@ -1,3 +1,5 @@
+import { useReviewHeading } from "./QuestionJump";
+import { SetTotal } from "./SetTotal";
 import type { Go } from "../shell/appRoute";
 import { Confidence } from "./Confidence";
 import { useRef, useState } from "react";
@@ -57,6 +59,7 @@ export function Paper({ paper, path, refresh, error, worksheet, go }: Props) {
   const next = results.findIndex((a) => a.self_mark !== "saved");
   const index = selected ?? Math.max(0, next);
   const a = results[index];
+  const heading = useReviewHeading(index);
   const count = paper.items.length;
   return (
     <section className="study paper-exam">
@@ -144,7 +147,11 @@ export function Paper({ paper, path, refresh, error, worksheet, go }: Props) {
                 "Markiere nur aufgeschriebene Gedanken. Die Selbstbewertung steuert die Planung.",
               )}
             </p>
+            {next === -1 && !results.some((x) => x.grade?.withheld) && (
+              <SetTotal summary={paper.summary} />
+            )}
             <PaperQuestion
+              heading={heading}
               key={a.attempt_id}
               editingRef={editingRef}
               a={a}
@@ -168,6 +175,11 @@ export function Paper({ paper, path, refresh, error, worksheet, go }: Props) {
             )}
           </div>
           <ReviewNavigation
+            unresolved={
+              paper.summary && !paper.summary.withheld
+                ? paper.summary.unresolved_item_ids
+                : undefined
+            }
             cid={paper.course_id}
             results={results}
             index={index}

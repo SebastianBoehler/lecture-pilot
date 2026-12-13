@@ -21,7 +21,6 @@ export const courseMessages = {
     "courseForm.language.de": "German",
     "courseForm.language.en": "English",
     "courseForm.examDate": "Exam date (optional)",
-    "courseForm.dailyMinutes": "Daily study minutes (optional)",
     "courseForm.examNotes": "Exam notes (optional)",
     "courseForm.examNotesHelp":
       "Format, duration, allowed aids — anything that shapes your preparation.",
@@ -37,7 +36,6 @@ export const courseMessages = {
     "materials.dropTitle": "Drop files or folders here",
     "materials.chooseFiles": "Choose files",
     "materials.chooseFolder": "Choose folder",
-    "materials.limits": "Accepted: {types}",
     "materials.uploading": "Uploading {done} of {total}…",
     "materials.results": "Upload results",
     "materials.files": "Files in this course",
@@ -106,7 +104,6 @@ export const courseMessages = {
     "courseForm.language.de": "Deutsch",
     "courseForm.language.en": "Englisch",
     "courseForm.examDate": "Prüfungsdatum (optional)",
-    "courseForm.dailyMinutes": "Tägliche Lernminuten (optional)",
     "courseForm.examNotes": "Hinweise zur Prüfung (optional)",
     "courseForm.examNotesHelp":
       "Format, Dauer, erlaubte Hilfsmittel – alles, was deine Vorbereitung prägt.",
@@ -122,7 +119,6 @@ export const courseMessages = {
     "materials.dropTitle": "Dateien oder Ordner hier ablegen",
     "materials.chooseFiles": "Dateien wählen",
     "materials.chooseFolder": "Ordner wählen",
-    "materials.limits": "Erlaubt: {types}",
     "materials.uploading": "{done} von {total} werden hochgeladen…",
     "materials.results": "Upload-Ergebnisse",
     "materials.files": "Dateien in diesem Kurs",

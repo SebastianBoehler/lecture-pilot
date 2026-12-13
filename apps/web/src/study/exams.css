@@ -53,6 +53,9 @@
 .exam-session .study-margin h2 {
   font-size: 1.16rem;
 }
+.study .question-picker {
+  display: none;
+}
 .exam-jump {
   display: grid;
   max-height: 46vh;
@@ -131,8 +134,13 @@
   .exam-answer .stem .reading {
     font-size: 1.1rem;
   }
-  .exam-jump {
-    max-height: none;
+  .study .question-picker {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+  }
+  .question-picker + .exam-jump {
+    display: none;
   }
 }
 

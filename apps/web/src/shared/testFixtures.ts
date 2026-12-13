@@ -17,7 +17,7 @@ export function mockLocalApi() {
     if (url.endsWith("/courses")) return json([testCourse]);
     if (url.endsWith("/me/learning-profile")) return json(learnerProfilePayload());
     if (url.includes("/study/worksheets?status=")) return json({ worksheets: [] });
-    if (url.includes("/study/today?")) return json({ courses: [], daily_minutes: 0 });
+    if (url.includes("/study/today?")) return json({ courses: [], total_minutes: 0 });
     throw new Error(url);
   });
 }

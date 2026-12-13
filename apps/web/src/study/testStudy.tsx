@@ -23,6 +23,7 @@ export const item = {
   form: "mcq",
   subparts: [],
   anchors: [],
+  asks_working: false,
   concept_ids: ["c"],
   est_minutes: 3,
 } satisfies Item;
@@ -69,8 +70,8 @@ export const entry = {
   item_ids: ["i"],
   concept_ids: ["c"],
   variant: "standard",
-  label: "Resume",
-  public_reason: "Finish your previous answer",
+  text: { code: "resume", params: { started: "2026-12-01" } },
+  pulled_forward: false,
   est_minutes: 4,
   hide_method_title: true,
 } satisfies Entry;
@@ -78,7 +79,11 @@ export const allocation = {
   course_id: cid,
   title: "ML",
   minutes: 15,
-  ready: false,
+  ready: true,
+  time_available: 15,
+  more_available: 0,
+  needs_another_problem: [],
+  next_action: { kind: "entry", entry_id: "1", beyond_today: false },
   phase: null,
   days_remaining: null,
   planned_minutes: 0,
@@ -103,7 +108,7 @@ export const progress = {
 } satisfies Progress;
 export const reveal = {
   criteria_source: "reference",
-  criteria: [{ id: "s", text: "Correct sign", points: 1 }],
+  criteria: [{ id: "s", text: "Correct sign", points: 1, required: true }],
   reference_markdown: "Secret solution",
   correct_choice: "b",
   option_explanations: { a: "Sign is wrong", b: "Slope is negative" },
@@ -113,6 +118,8 @@ export const concept = {
   title: "Slopes",
   kind: "method",
   weight_basis: "exam",
+  delayed_passes: 0,
+  facets: [],
   has_lesson: true,
   summary: "Change over time",
   exam_weight: 0.3,
@@ -144,6 +151,9 @@ export function submitted(exam: Mock) {
       score: 0,
       max_score: 1,
       verified_score: 0,
+      self_graded_score: 0,
+      unresolved_items: 0,
+      unresolved_item_ids: [],
       agreement: [],
       by_concept: [
         {

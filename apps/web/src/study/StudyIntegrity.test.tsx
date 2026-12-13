@@ -35,6 +35,7 @@ it("never displays a total for an uncertain score", async () => {
   const exam = submitted(mock);
   open(root + "/mocks/m", () => ({
     ...exam,
+    summary: { ...exam.summary, unresolved_items: 1, unresolved_item_ids: [item.id] },
     results: [{ ...exam.results[0], grade: { ...grade, uncertain: true } }],
   }));
   expect(await screen.findByText(/Result incomplete/)).toBeVisible();

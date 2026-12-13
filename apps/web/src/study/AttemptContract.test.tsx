@@ -73,7 +73,14 @@ it.each([
         courses: [
           {
             ...allocation,
-            entries: [{ ...entry, label: "Start practice", kind: "learn", item_id: "i" }],
+            entries: [
+              {
+                ...entry,
+                text: { code: "learn", params: { title: "Slopes" } },
+                kind: "learn",
+                item_id: "i",
+              },
+            ],
           },
         ],
       };

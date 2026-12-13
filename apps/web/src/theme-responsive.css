@@ -39,6 +39,9 @@
     padding-inline: 10px;
     gap: 0 6px;
   }
+  .brand + .top-context:not(:has(svg)) {
+    margin-inline-start: 10px;
+  }
   .top-context {
     font-size: 1rem;
   }

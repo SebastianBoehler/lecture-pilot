@@ -1,3 +1,4 @@
+import type { PlanNote } from "../i18n/planNotes";
 export type Anchor = {
   material_digest: string;
   page: number;
@@ -21,6 +22,8 @@ export type Item = {
   points: number | null;
   est_minutes: number;
   anchors: Anchor[];
+  final_answer?: "number" | "expression" | null;
+  asks_working: boolean;
 };
 export type Evidence =
   | "untested"
@@ -29,7 +32,10 @@ export type Evidence =
   | "independent_once"
   | "demonstrated_after_delay"
   | "relearning";
+export type Facet = "recall" | "explain" | "apply" | "transfer" | "discriminate" | "unknown";
 export type Concept = {
+  delayed_passes: number;
+  facets: { facet: Facet; state: Evidence; delayed_passes: number; observations: number }[];
   id: string;
   title: string;
   summary: string;
@@ -82,6 +88,7 @@ export type Entry = {
   stage?: "rate_confidence" | "reveal" | "self_mark" | "correct" | null;
   item_id?: string | null;
   kind:
+    | "reentry"
     | "resume"
     | "review"
     | "learn"
@@ -102,8 +109,11 @@ export type Entry = {
   est_minutes: number;
   hide_method_title: boolean;
   variant: "standard" | "without_choices";
-  label: string;
-  public_reason: string;
+  text: PlanNote;
+  check_phase?: "mastery" | "maintenance" | null;
+  mastery_step?: number | null;
+  pulled_forward: boolean;
+  attempt_id?: string | null;
   due_on?: string | null;
   overdue_days?: number | null;
 };
@@ -128,17 +138,58 @@ export type Allocation = {
     | null;
   entries: Entry[];
   pending: Entry[];
-  messages: string[];
-  displaced: { entry: Entry; reason: string }[];
-  uncovered: { concept_id: string; title: string; exam_weight: number }[];
+  time_available: number;
+  time_basis?: "pinned" | "learned" | "default" | "closed" | "empty" | null;
+  next_action: {
+    kind: "entry" | "attempt" | "setup" | "set";
+    entry_id?: string;
+    attempt_id?: string;
+    mock_id?: string;
+    worksheet_id?: string;
+    setup?: "build_knowledge";
+    beyond_today: boolean;
+  } | null;
+  waiting?: {
+    code:
+      | "waiting_for_sleep"
+      | "next_check"
+      | "needs_problems"
+      | "exam_today"
+      | "exam_passed"
+      | "all_done";
+    until?: string;
+    on?: string;
+  } | null;
+  more_available: number;
+  reentry?: { days_away: number; concept_ids: string[]; remaining: string[] } | null;
+  deadline_risk?: {
+    needed_minutes: number;
+    capacity_minutes: number;
+    proposal: {
+      kind: "add_minutes" | "deprioritise";
+      minutes_per_day?: number;
+      concept_ids: string[];
+      accept: { method: "POST"; path: string; body: Record<string, unknown> };
+    };
+  } | null;
+  needs_another_problem: { concept_id: string; family_id: string; reason: PlanNote }[];
+  messages: PlanNote[];
+  displaced: { entry: Entry; reason: PlanNote }[];
+  uncovered: {
+    concept_id: string;
+    title: string;
+    exam_weight: number;
+    reason: PlanNote;
+    at_risk: boolean;
+    state: string;
+  }[];
 };
 export type Plan = {
   date: string;
   total_minutes: number;
   generated_at: string;
   timezone: string;
-  daily_minutes: number;
-  allocations: { course_id: string; minutes: number }[];
+
   courses: Allocation[];
 };
 export const roles = [

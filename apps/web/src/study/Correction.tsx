@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { write } from "./api";
 import type { Attempt, Correction, Help } from "./attemptTypes";
 import { Problem, useCopy } from "./ui";
-import { AnswerEditor, emptyDraft, Text } from "./AnswerEditor";
+import { MultipleChoice, emptyDraft, Text } from "./AnswerEditor";
 
 export function Revise({
   attempt: a,
@@ -73,7 +73,11 @@ export function Revise({
           {wrongChoice && (
             <>
               <legend>{c("Choose the correct answer", "Wähle die richtige Antwort")}</legend>
-              <AnswerEditor item={a.item} draft={draft} onChange={change} onInk={() => {}} />
+              <MultipleChoice
+                item={a.item}
+                draft={draft}
+                change={(patch) => change({ ...draft, ...patch })}
+              />
             </>
           )}
           <label>
@@ -83,6 +87,7 @@ export function Revise({
             <textarea value={markdown} onChange={(e) => setMarkdown(e.target.value)} />
           </label>
           <button
+            className="primary-button"
             disabled={!markdown.trim() || (wrongChoice && draft.choice !== correct)}
             onClick={() => correction.mutate()}
           >

@@ -1,3 +1,4 @@
+import { formatBytes } from "./materialUpload";
 import { IngestionPanel } from "../study/IngestionPanel";
 import { useCopy } from "../study/ui";
 import { useI18n } from "../i18n/i18n";
@@ -19,6 +20,12 @@ export function CourseMaterials({
   const c = useCopy();
   const state = useCourseMaterials(course.id, refresh);
   const supported = state.materials?.supported_uploads ?? [];
+  const limits = new Map<number, string[]>();
+  for (const { max_bytes, suffix } of supported) {
+    const group = limits.get(max_bytes) ?? [];
+    group.push(suffix);
+    limits.set(max_bytes, group);
+  }
   const done = state.uploads.filter(
     (item) => item.status !== "queued" && item.status !== "uploading",
   ).length;
@@ -49,8 +56,6 @@ export function CourseMaterials({
           cid={course.id}
           uploading={state.uploading}
           stored={state.materials.files}
-          changedFiles={state.changedFiles}
-          prepared={state.prepared}
           remove={(path) => void state.remove(path)}
           reload={state.reload}
           onReady={onBack}
@@ -64,9 +69,18 @@ export function CourseMaterials({
             {supported.length > 0 && (
               <details>
                 <summary>{c("Supported formats", "Unterstützte Formate")}</summary>
-                <p className="material-format-note">
-                  {t("materials.limits", { types: supported.map((x) => x.suffix).join(", ") })}
-                </p>
+                <dl className="material-formats">
+                  {[...limits]
+                    .sort(([a], [b]) => a - b)
+                    .map(([bytes, types]) => (
+                      <div key={bytes}>
+                        <dt>
+                          {c("Up to", "Bis")} {formatBytes(bytes)}
+                        </dt>
+                        <dd>{types.join(", ")}</dd>
+                      </div>
+                    ))}
+                </dl>
               </details>
             )}
           </div>

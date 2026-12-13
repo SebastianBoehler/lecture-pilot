@@ -1,3 +1,4 @@
+import { Verdicts } from "./Verdicts";
 import { Reference, Checklist } from "./Rubric";
 import { Revise } from "./Correction";
 import { useEffect, useState, type ReactNode } from "react";
@@ -88,22 +89,31 @@ export function Feedback({
     <>
       {r && (
         <section className="line">
-          <Reference item={a.item} reveal={r} focus={!saved} />
-          <fieldset disabled={pending || resolution.isPending || (saved && !grade?.disputed)}>
-            <Checklist reveal={r} met={met} setMet={setMet} />
-            {!saved && (
-              <div className="row">
-                <button onClick={() => mark(met)}>
-                  {c("Save self-mark", "Selbsteinschätzung speichern")}
-                </button>
-                {!a.paper && (
-                  <button onClick={() => mark()}>
-                    {c("Skip self-mark", "Selbsteinschätzung überspringen")}
+          {saved ? (
+            <details>
+              <summary>{c("Review solution", "Lösung ansehen")}</summary>
+              <Reference item={a.item} reveal={r} />
+            </details>
+          ) : (
+            <Reference item={a.item} reveal={r} focus />
+          )}
+          {(!saved || grade?.disputed) && (
+            <fieldset disabled={pending || resolution.isPending}>
+              <Checklist reveal={r} met={met} setMet={setMet} />
+              {!saved && (
+                <div className="row">
+                  <button className="primary-button" onClick={() => mark(met)}>
+                    {c("Save self-mark", "Selbsteinschätzung speichern")}
                   </button>
-                )}
-              </div>
-            )}
-          </fieldset>
+                  {!a.paper && (
+                    <button onClick={() => mark()}>
+                      {c("Skip self-mark", "Selbsteinschätzung überspringen")}
+                    </button>
+                  )}
+                </div>
+              )}
+            </fieldset>
+          )}
         </section>
       )}
       {withheld && <Withheld />}
@@ -135,15 +145,7 @@ export function Feedback({
           {grade?.status === "done" && (
             <section className="line">
               <GradeSummary grade={grade} />
-              {grade.verdicts.map((v) => (
-                <div key={v.criterion_id}>
-                  <strong>{v.met ? c("Met", "Erfüllt") : c("Missing", "Fehlt")}</strong>
-                  <Text
-                    text={r?.criteria.find((x) => x.id === v.criterion_id)?.text ?? v.criterion_id}
-                  />
-                  {v.quote && <blockquote>{v.quote}</blockquote>}
-                </div>
-              ))}
+              <Verdicts grade={grade} reveal={r} />
               <fieldset disabled={resolution.isPending || pending} className="row">
                 {grade.disputed ? (
                   <>
@@ -212,12 +214,21 @@ export function GradeSummary({ grade: g }: { grade: Extract<Grade, { withheld: f
         <strong>
           {g.disputed
             ? c("Disputed · no credit", "Angefochten · kein Nachweis")
-            : c("Uncertain · no credit", "Unsicher · kein Nachweis")}
+            : c(
+                "Couldn’t verify this answer. No credit recorded.",
+                "Antwort nicht überprüfbar. Kein Nachweis erfasst.",
+              )}
         </strong>
       )}
       {g.named_error && (
         <p>
-          <strong>{g.named_error}</strong> {g.error_severity && severity[g.error_severity]}
+          <strong>{g.named_error}</strong>
+          {g.error_severity && (
+            <>
+              {" "}
+              · <small>{severity[g.error_severity]}</small>
+            </>
+          )}
         </p>
       )}
       {g.correction_hint && <Text text={g.correction_hint} />}

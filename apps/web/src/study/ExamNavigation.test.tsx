@@ -74,3 +74,38 @@ it("self-marks a browser exam in place and advances to the next open question", 
   expect(screen.queryByText(/Total ·/)).toBeNull();
   expect(location.pathname).toBe(root + "/mocks/m");
 });
+it("takes an unprepared course to materials without opening an exam", async () => {
+  const { fetch } = open(
+    root + "/exam",
+    () => Response.json({ detail: "Prepare course" }, { status: 409 }),
+    [],
+    [],
+    Response.json({ detail: "Prepare course" }, { status: 409 }),
+  );
+  expect(await screen.findByRole("button", { name: "Open materials" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Start practice exam" })).toBeNull();
+  expect(
+    fetch.mock.calls.some(([u, init]) => u.endsWith("/mocks") && init?.method === "POST"),
+  ).toBe(false);
+});
+it("jumps within a long review and focuses the selected question", async () => {
+  const { user } = open(root + "/mocks/m", () => ({
+    ...mock,
+    submitted_at: mock.now,
+    summary: { withheld: true },
+    results: Array.from({ length: 24 }, (_, i) => ({
+      ...attempt,
+      item: { ...item, id: String(i), stem: "Problem " + (i + 1) },
+      attempt_id: String(i),
+      grade,
+      reveal,
+      stage: "revealed",
+      mock_id: "m",
+      self_mark: "pending",
+    })),
+  }));
+  const picker = await screen.findByLabelText("Go to question");
+  await user.selectOptions(picker, "23");
+  expect(await screen.findByText("Problem 24")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Question 24" })).toHaveFocus();
+});

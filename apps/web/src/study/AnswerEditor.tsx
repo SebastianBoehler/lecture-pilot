@@ -16,7 +16,7 @@ export function Text({ text }: { text: string }) {
 export function Stem({ item }: { item: Item }) {
   return (
     <div className="stem">
-      <Text text={item.stem} />
+      <Text text={item.stem.replace(/\n(?=\(\([a-z]\)\))/gi, "  \n")} />
       {item.form !== "ordering" &&
         item.subparts.map((p) => (
           <div key={p.label}>
@@ -51,7 +51,7 @@ type EditorProps = {
   onChange: (d: Draft) => void;
 };
 type FormProps = Pick<EditorProps, "item" | "draft"> & { change: (value: Partial<Draft>) => void };
-function MultipleChoice({ item, draft, change }: FormProps) {
+export function MultipleChoice({ item, draft, change }: FormProps) {
   const group = useId();
   return (
     <fieldset>
@@ -70,13 +70,16 @@ function MultipleChoice({ item, draft, change }: FormProps) {
     </fieldset>
   );
 }
-function Numeric({ draft, change }: FormProps) {
+function Numeric({ item, draft, change }: FormProps) {
+  const expression = item.final_answer === "expression";
   const c = useCopy();
   return (
     <label>
-      {c("Numeric answer", "Zahlenwert")}{" "}
+      {expression
+        ? c("Final expression", "Endergebnis als Term")
+        : c("Numeric answer", "Zahlenwert")}{" "}
       <input
-        inputMode="decimal"
+        inputMode={expression ? "text" : "decimal"}
         value={draft.numeric ?? ""}
         onChange={(e) => change({ numeric: e.target.value })}
       />
@@ -107,7 +110,9 @@ export function AnswerEditor({ item, draft, variant, onInk, draftKey, onChange }
   const Form =
     item.form === "mcq" && (variant ?? item.variant) === "without_choices"
       ? null
-      : forms[item.form];
+      : item.final_answer
+        ? Numeric
+        : forms[item.form];
   const [formula, setFormula] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   function change(value: Partial<Draft>) {
@@ -121,9 +126,11 @@ export function AnswerEditor({ item, draft, variant, onInk, draftKey, onChange }
   }
   const control = Form && <Form item={item} draft={draft} change={change} />;
   if (item.form === "ordering") return control;
-  const label = Form
-    ? c("Working (optional)", "Lösungsweg (optional)")
-    : c("Your answer", "Deine Antwort");
+  const label = item.asks_working
+    ? c("Show your working", "Zeige deinen Lösungsweg")
+    : Form
+      ? c("Working (optional)", "Lösungsweg (optional)")
+      : c("Your answer", "Deine Antwort");
   return (
     <>
       {control}
@@ -131,11 +138,11 @@ export function AnswerEditor({ item, draft, variant, onInk, draftKey, onChange }
         {label}
         <textarea
           ref={field}
-          rows={Form ? 2 : 5}
+          rows={Form && !item.asks_working ? 2 : 5}
           aria-label={label}
           placeholder={c(
-            "Write your reasoning in Markdown or LaTeX…",
-            "Schreibe deinen Lösungsweg in Markdown oder LaTeX…",
+            item.asks_working ? "Your steps count towards the grade." : "Write here…",
+            item.asks_working ? "Deine Schritte zählen für die Bewertung." : "Hier schreiben…",
           )}
           value={draft.markdown ?? ""}
           onChange={(e) => change({ markdown: e.target.value })}

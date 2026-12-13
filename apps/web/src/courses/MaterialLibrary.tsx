@@ -39,13 +39,9 @@ export function MaterialLibrary({ files, stored, disabled, edit, remove }: Props
   const byPath = new Map(files.map((f) => [f.path, f]));
   const uploads = new Map(stored.map((f) => [f.path, f]));
   const paths = [...uploads.keys()].sort();
-  const names = new Map(
-    paths.map((path, i) => {
-      const role = byPath.get(path)?.role;
-      return [path, materialName(path, i, role ? labels[role] : c("File", "Datei"))];
-    }),
-  );
   const counts = new Map<string, number>();
+  const ordinals = new Map<string, number>();
+  const names = new Map<string, string>();
   const attention = (path: string) =>
     byPath.get(path)?.status === "failed" ||
     byPath.get(path)?.seal_decision_pending ||
@@ -53,6 +49,11 @@ export function MaterialLibrary({ files, stored, disabled, edit, remove }: Props
   for (const path of paths) {
     const role = byPath.get(path)?.role;
     if (role) counts.set(role, (counts.get(role) ?? 0) + 1);
+    const kind = role ? labels[role] : c("File", "Datei");
+    const ordinal = ordinals.get(kind) ?? 0;
+    const name = materialName(path, ordinal, kind);
+    if (name !== path) ordinals.set(kind, ordinal + 1);
+    names.set(path, name);
   }
   const rows = paths.filter(
     (path) =>
@@ -67,12 +68,14 @@ export function MaterialLibrary({ files, stored, disabled, edit, remove }: Props
     failed: c("Failed", "Fehlgeschlagen"),
   };
   return (
-    <section className="study file-library" aria-labelledby="file-list">
-      <h2 id="file-list">
-        {t("materials.files")} ({paths.length})
-      </h2>
+    <section className="study file-library" aria-label={t("materials.files")}>
+      {paths.length > 0 && (
+        <h2>
+          {t("materials.files")} ({paths.length})
+        </h2>
+      )}
       {!paths.length ? (
-        <p>{t("materials.noFiles")}</p>
+        <small role="status">{t("materials.noFiles")}</small>
       ) : (
         <>
           <div className="row">

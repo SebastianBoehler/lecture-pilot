@@ -1,3 +1,4 @@
+import { QuestionJump } from "./QuestionJump";
 import { useMutation } from "@tanstack/react-query";
 import { useCopy, Problem } from "./ui";
 import { id, knowledge, write } from "./api";
@@ -8,12 +9,14 @@ export function ReviewNavigation({
   index,
   select,
   paper = false,
+  unresolved,
 }: {
   cid: string;
   results: Attempt[];
   index: number;
   select: (index: number) => void;
   paper?: boolean;
+  unresolved?: string[];
 }) {
   const c = useCopy();
   const current = results[index];
@@ -22,24 +25,20 @@ export function ReviewNavigation({
       <h3>
         {c("Review", "Nachbesprechung")} {index + 1} {c("of", "von")} {results.length}
       </h3>
-      <nav className="exam-jump" aria-label={c("Review questions", "Aufgaben prüfen")}>
-        {results.map((a, i) => (
-          <button
-            key={a.attempt_id}
-            aria-current={index === i ? "step" : undefined}
-            onClick={() => select(i)}
-          >
-            {c("Question", "Aufgabe")} {i + 1}
-            <span>
-              {a.self_mark === "pending"
-                ? c("Unmarked", "Offen")
-                : a.self_mark === "skipped"
-                  ? c("Skipped", "Übersprungen")
-                  : c("Marked", "Bewertet")}
-            </span>
-          </button>
-        ))}
-      </nav>
+      <QuestionJump
+        label={c("Review questions", "Aufgaben prüfen")}
+        index={index}
+        select={select}
+        statuses={results.map((a) =>
+          a.self_mark === "pending"
+            ? c("Unmarked", "Offen")
+            : unresolved?.includes(a.item.id)
+              ? c("Needs review", "Prüfen")
+              : a.self_mark === "skipped"
+                ? c("Skipped", "Übersprungen")
+                : c("Marked", "Bewertet"),
+        )}
+      />
       {!current.worksheet_id && <Report key={current.item.id} cid={cid} itemId={current.item.id} />}
       {paper && (
         <small>

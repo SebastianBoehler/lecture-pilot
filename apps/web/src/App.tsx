@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 
 import { AppHeader } from "./shell/AppHeader";
+import { SessionProvider } from "./study/Session";
 import { AppRoutes } from "./AppRoutes";
 import { routePath, type AppRoute } from "./shell/appRoute";
 import { useCourses } from "./courses/useCourses";
@@ -77,7 +78,9 @@ function App() {
               localStorage.setItem("lecturepilot.theme", next);
             }}
           />
-          <AppRoutes courses={courses} learnerProfile={learnerProfile} route={route} go={go} />
+          <SessionProvider>
+            <AppRoutes courses={courses} learnerProfile={learnerProfile} route={route} go={go} />
+          </SessionProvider>
         </div>
       </I18nProvider>
     </QueryClientProvider>

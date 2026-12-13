@@ -25,7 +25,7 @@ export function LearnerCourseFiles({
             <details key={course_id}>
               <summary>
                 <span>
-                  <strong>{titles.get(course_id) ?? course_id}</strong>
+                  <strong>{titles.get(course_id) ?? t("course.notFound")}</strong>
                   <small>{t("profile.files.count", { count: files.length })}</small>
                 </span>
               </summary>

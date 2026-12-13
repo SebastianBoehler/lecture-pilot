@@ -1,6 +1,7 @@
 export type CourseTab = "today" | "map" | "lessons" | "exam" | "progress";
 
 export type AppRoute =
+  | { view: "missing" }
   | { view: "courses" }
   | { view: "course-new" }
   | { view: "course"; courseId: string; tab: CourseTab }
@@ -10,6 +11,7 @@ export type AppRoute =
       view: "lesson";
       courseId: string;
       conceptId: string;
+      practice?: { entryId: string; itemId: string };
       activity?: { blockId: string; attemptId: string };
     }
   | { view: "attempt"; courseId: string; attemptId: string }
@@ -30,12 +32,20 @@ export function readAppRoute(location: Pick<Location, "pathname">): AppRoute {
     return { view: "worksheet", worksheetId: courseId };
   if (root === "profile" && segments.length === 1) return { view: "profile" };
   if (root === "privacy" && segments.length === 1) return { view: "privacy" };
-  if (root !== "courses" || !courseId) return { view: "courses" };
+  if (!root || (root === "courses" && !courseId)) return { view: "courses" };
+  if (root !== "courses") return { view: "missing" };
   if (courseId === "new" && segments.length === 2) return { view: "course-new" };
   if (segments.length === 4 && conceptId) {
     if (section === "attempts") return { view: "attempt", courseId, attemptId: conceptId };
     if (section === "mocks") return { view: "mock", courseId, mockId: conceptId };
   }
+  if (section === "lessons" && conceptId && segments[4] === "practice" && segments.length === 7)
+    return {
+      view: "lesson",
+      courseId,
+      conceptId,
+      practice: { entryId: segments[5], itemId: segments[6] },
+    };
   if (section === "lessons" && conceptId && segments.length === 6) {
     return {
       view: "lesson",
@@ -53,11 +63,13 @@ export function readAppRoute(location: Pick<Location, "pathname">): AppRoute {
   if (segments.length === 2 || (segments.length === 3 && tab)) {
     return { view: "course", courseId, tab: tab ?? "today" };
   }
-  return { view: "courses" };
+  return { view: "missing" };
 }
 
 export function routePath(route: AppRoute): string {
   switch (route.view) {
+    case "missing":
+      return "/404";
     case "courses":
       return "/";
     case "course-new":
@@ -83,12 +95,17 @@ export function routePath(route: AppRoute): string {
     case "lesson":
       return (
         `${coursePath(route.courseId)}/lessons/${encodeURIComponent(route.conceptId)}` +
-        (route.activity
-          ? "/" +
-            encodeURIComponent(route.activity.blockId) +
+        (route.practice
+          ? "/practice/" +
+            encodeURIComponent(route.practice.entryId) +
             "/" +
-            encodeURIComponent(route.activity.attemptId)
-          : "")
+            encodeURIComponent(route.practice.itemId)
+          : route.activity
+            ? "/" +
+              encodeURIComponent(route.activity.blockId) +
+              "/" +
+              encodeURIComponent(route.activity.attemptId)
+            : "")
       );
   }
 }
