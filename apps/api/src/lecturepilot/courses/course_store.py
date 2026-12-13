@@ -1,7 +1,7 @@
 """Filesystem course metadata. Lock the existing course directory for reads and changes."""
 
 from contextlib import contextmanager
-from datetime import date
+from datetime import UTC, date, datetime
 import fcntl
 import os
 import re
@@ -10,9 +10,13 @@ from typing import Annotated, Literal
 from uuid import uuid4
 
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
-from lecturepilot.core.durable_files import atomic_write_json
+from lecturepilot.core.durable_files import (
+    atomic_write_json,
+    ensure_durable_directory,
+    fsync_directory,
+)
 from lecturepilot.core.workspace_fs import WorkspaceFSError
 from lecturepilot.core.storage_layout import StorageLayout
 from lecturepilot.sources.source_index import read_course_source_index
@@ -61,9 +65,11 @@ class CoursePatch(ExamFields):
 
 class Course(CourseInput):
     id: str
+    created_at: AwareDatetime | None = None
 
 
 class CourseSummary(Course):
+    created_at: AwareDatetime | None = Field(default=None, exclude=True)
     material_count: int
 
 
@@ -125,8 +131,11 @@ def _save(layout: StorageLayout, course: Course) -> None:
 
 
 def create_course(layout: StorageLayout, data: CourseInput) -> CourseSummary:
-    course = Course(id=uuid4().hex, **data.model_dump())
-    _course_root(layout, course.id).mkdir(mode=0o700, parents=True)
+    course = Course(id=uuid4().hex, created_at=datetime.now(UTC), **data.model_dump())
+    root = _course_root(layout, course.id)
+    ensure_durable_directory(root.parent)
+    root.mkdir(mode=0o700)
+    fsync_directory(root.parent)
     _save(layout, course)
     return CourseSummary(**course.model_dump(), material_count=0)
 
@@ -137,20 +146,22 @@ def summary(layout: StorageLayout, course: Course) -> CourseSummary:
 
 
 def list_courses(layout: StorageLayout) -> list[CourseSummary | CourseError]:
-    result = []
+    result: list[CourseSummary] = []
+    errors: list[CourseError] = []
     for path in sorted((layout.root / "courses").glob("*/course.json")):
         try:
             with locked_course_state(layout, path.parent.name) as course:
                 result.append(summary(layout, course))
         except HTTPException as exc:
             if exc.status_code != 404:
-                result.append(CourseError(id=path.parent.name, error=exc.detail))
+                errors.append(CourseError(id=path.parent.name, error=exc.detail))
             # A concurrent delete can remove the directory before we acquire its lock.
         except WorkspaceFSError as exc:
-            result.append(CourseError(id=path.parent.name, error=str(exc)))
+            errors.append(CourseError(id=path.parent.name, error=str(exc)))
         except OSError:
-            result.append(CourseError(id=path.parent.name, error="Cannot read course files."))
-    return result
+            errors.append(CourseError(id=path.parent.name, error="Cannot read course files."))
+    result.sort(key=lambda row: (row.created_at is None, row.created_at, row.id))
+    return [*result, *errors]
 
 
 def update_course(layout: StorageLayout, course_id: str, patch: CoursePatch) -> CourseSummary:

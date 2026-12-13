@@ -24,10 +24,10 @@ files. Readiness checks directory permissions without writing a probe file.
 Only loopback clients with Host `localhost` or `127.0.0.1` are
 accepted. The local owner comes from `core.local_owner.request_context`.
 
-Course creation requires a nonempty `title` and `language` (`en` or `de`).
+Course creation returns HTTP 201 and requires a nonempty `title` and `language` (`en` or `de`).
 Optional fields are `exam_date` (YYYY-MM-DD), `daily_minutes` (1–1440) and
 `exam_notes`. PATCH preserves omitted fields and accepts null to clear optional
-fields. A course response adds `id` and `material_count`. GET returns an array.
+fields. A course response adds `id` and `material_count`. GET lists courses in creation order.
 An unreadable course appears as `{id, error}` so other courses remain available.
 
 ## Folder uploads

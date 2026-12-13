@@ -172,3 +172,17 @@ def test_source_directory_cannot_redirect_uploads(client, course, tmp_path):
     response = client.post(course + "/materials", files={"files": ("a.md", b"data")})
     assert response.status_code == 400
     assert not list(outside.iterdir())
+
+
+def test_created_courses_have_stable_order_after_edits(client, monkeypatch):
+    from uuid import UUID
+
+    ids = iter([UUID(int=2), UUID(int=1)])
+    monkeypatch.setattr("lecturepilot.courses.course_store.uuid4", lambda: next(ids))
+    created = []
+    for title in ["Statistics", "Algebra"]:
+        response = client.post("/courses", json={"title": title, "language": "en"})
+        assert response.status_code == 201
+        created.append(response.json()["id"])
+    client.patch("/courses/" + created[0], json={"title": "Probability"}).raise_for_status()
+    assert [row["id"] for row in client.get("/courses").json()] == created

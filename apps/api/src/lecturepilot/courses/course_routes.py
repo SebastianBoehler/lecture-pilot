@@ -35,7 +35,7 @@ def register_course_routes(app: FastAPI) -> None:
     def courses() -> list[CourseSummary | CourseError]:
         return list_courses(layout)
 
-    @app.post("/courses")
+    @app.post("/courses", status_code=201)
     def create(data: CourseInput) -> CourseSummary:
         return create_course(layout, data)
 
