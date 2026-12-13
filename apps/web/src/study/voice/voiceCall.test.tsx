@@ -54,6 +54,11 @@ beforeEach(() => {
       calls.push({ url: String(url), method: init?.method ?? "GET", body });
       if (String(url).endsWith("/voice/calls")) {
         if (status === 503) return Response.json({ detail: "no key" }, { status: 503 });
+        if (status === 409)
+          return Response.json(
+            { detail: "Asking now counts as help.", attempt_id: "a1" },
+            { status: 409 },
+          );
         return Response.json(
           { sdp: "v=0 answer", voice_id: "v1", history_id: "h1", mode: "tutor" },
           { status: 201 },
@@ -151,4 +156,12 @@ it("ends with a clear reason when the server closes the call", async () => {
   emit({ type: "ended", reason: "silence", ...clock } as never);
   expect(screen.getByRole("status")).toHaveTextContent("Call ended after 3 minutes of silence.");
   expect(screen.getByRole("button", { name: "Start again" })).toBeVisible();
+});
+
+it("asks for assisted consent when the topic has an unanswered problem", async () => {
+  status = 409;
+  renderWithI18n(<Harness />);
+  fireEvent.click(screen.getByText("Go"));
+  expect(await screen.findByText("Asking now counts as help.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull(); // retrying would fail again
 });

@@ -23,6 +23,7 @@ export type Problem =
   | "exam"
   | "activity"
   | "hangup_unconfirmed"
+  | "consent"
   | EndReason;
 export type Caption = {
   itemId: string;

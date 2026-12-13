@@ -38,7 +38,9 @@ validated canvas commands, activity names, usage and the deadline clock.
 history_id, mode: tutor|listen, model}`. 503 without a key or with an unsupported model,
   502 when OpenAI refuses, 409 exactly like the text tutor (exam conditions `mock_id`, open
   sets, unanswered attempts on the topic `attempt_id`, unrevealed answers `code`), 422
-  unless exactly one of `attempt_id`/`concept_id`. A new call hangs up the active one.
+  unless exactly one of `attempt_id`/`concept_id`. A new call hangs up the active one. On
+  the `attempt_id` conflict for a concept the dock asks for assisted consent and retries
+  with `assisted: true`, as text chat does.
 - `GET {voice_id}/events` (SSE, `Last-Event-ID` resumes): `ready {voice_id, history_id,
 mode, model, started_at, …clock}`, `caption {item_id, role, order, text, final,
 interrupted?, unavailable?}`, `state {state: thinking|speaking|ready|interrupted}`,

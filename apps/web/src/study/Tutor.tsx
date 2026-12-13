@@ -210,6 +210,16 @@ export function Tutor({
         {voice.live && calling && call.state.mode === "tutor" && helpGranted && assisted && (
           <small>{c("Assisted practice", "Unterstützte Übung")}</small>
         )}
+        {voice.live && phase === "error" && call.state.problem === "consent" && (
+          <Consent
+            tutor
+            accept={() => {
+              setNeedsConsent(true);
+              setAccepted(true);
+              startVoice(true);
+            }}
+          />
+        )}
         {voice.live && calling && call.state.mode === "listen" && !accepted && (
           <Consent
             tutor

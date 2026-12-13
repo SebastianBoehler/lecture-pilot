@@ -41,13 +41,16 @@ async function microphone(): Promise<MediaStream> {
   }
 }
 
-async function exchange(cid: string, body: object) {
+async function exchange(cid: string, body: VoiceScope & { assisted?: boolean; sdp: string }) {
   const response = await fetch(apiUrl(study(cid) + "/voice/calls"), jsonPost(body));
   const payload = await response.json().catch(() => null);
   if (response.status === 503) throw new VoiceFailure("key", readApiError(payload, "503"));
   if (response.status === 409) {
-    const exam = payload && typeof payload === "object" && "mock_id" in payload;
-    throw new VoiceFailure(exam ? "exam" : "activity", readApiError(payload, "409"));
+    const p = (payload && typeof payload === "object" ? payload : {}) as Record<string, unknown>;
+    // An unanswered attempt on this topic: help is possible, but only as assisted practice.
+    const consent = p.attempt_id && !p.code && !p.worksheet_id && "concept_id" in body && !body.assisted; // prettier-ignore
+    const problem = "mock_id" in p ? "exam" : consent ? "consent" : "activity";
+    throw new VoiceFailure(problem, readApiError(payload, "409"));
   }
   if (!response.ok) throw new VoiceFailure("failed", readApiError(payload, "HTTP"));
   return payload as { sdp: string; voice_id: string; history_id: string; mode: VoiceMode };
@@ -90,7 +93,10 @@ export async function connect(
     const offer = await peer.createOffer();
     await peer.setLocalDescription(offer);
     check();
-    const call = await exchange(cid, { sdp: peer.localDescription?.sdp ?? offer.sdp, ...request });
+    const call = await exchange(cid, {
+      sdp: peer.localDescription?.sdp ?? offer.sdp ?? "",
+      ...request,
+    });
     let open = false; // until returned, an abandoned call is hung up here
     cleanup.push(() => {
       if (!open) void hangUp(cid, call.voice_id).catch(() => undefined);

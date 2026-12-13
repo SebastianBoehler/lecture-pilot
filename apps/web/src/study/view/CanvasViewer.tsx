@@ -77,7 +77,7 @@ export function CanvasViewer({ cid, canvas }: { cid: string; canvas: CanvasContr
   if (!viewer) return null;
   const { command } = viewer;
   return (
-    <section className="canvas-viewer" aria-label={c("Tutor view", "Tutor-Ansicht")}>
+    <section className="study canvas-viewer" aria-label={c("Tutor view", "Tutor-Ansicht")}>
       <div className="row canvas-viewer-actions">
         <button onClick={canvas.close}>{c("Close view", "Ansicht schließen")}</button>
         <button onClick={canvas.undo}>{c("Undo view", "Ansicht zurücknehmen")}</button>

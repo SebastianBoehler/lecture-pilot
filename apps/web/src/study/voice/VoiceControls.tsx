@@ -208,7 +208,7 @@ export function VoiceControls({
       )}
       {(state.phase === "error" || state.phase === "ended") && (
         <div className="row">
-          <button onClick={onRetry}>
+          <button onClick={onRetry} hidden={state.problem === "consent"}>
             {state.phase === "ended"
               ? c("Start again", "Neu starten")
               : c("Retry", "Erneut versuchen")}
