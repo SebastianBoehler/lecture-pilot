@@ -55,10 +55,12 @@ async def tag_items(
     drafts: list[Draft],
     concepts: list[dict],
     glossary: dict[str, str] | None = None,
+    into: dict[str, list[str]] | None = None,
 ) -> dict[str, list[str]]:
+    """Tag drafts; every cached or fresh tag lands in `into` even if a later task fails."""
     glossary = glossary or {}
     listing = concept_listing(concepts)
-    tags: dict[str, list[str]] = {}
+    tags: dict[str, list[str]] = {} if into is None else into
     pending = []
     for draft in sorted(drafts, key=lambda d: d.id):
         found = await runner.cached("tag", tag_key(draft, listing, glossary))

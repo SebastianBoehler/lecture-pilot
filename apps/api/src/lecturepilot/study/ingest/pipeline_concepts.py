@@ -105,10 +105,11 @@ async def tag_all(job: Job, state: list[dict], sealed_paths: set[str]) -> None:
     ordered = sorted(open_drafts, key=lambda d: d.id)
     for start in range(0, len(ordered) if state else 0, TAG_BATCH):
         chunk = ordered[start : start + TAG_BATCH]
-        found = await unit(
-            job, "tag", None, lambda c=chunk: tag_items(job.runner, c, state, job.glossary)
+        # `into=tags` keeps the chunk's cached and fresh tags when one task fails (an edited
+        # concept list or a new glossary key misses the cache for that task only).
+        await unit(
+            job, "tag", None, lambda c=chunk: tag_items(job.runner, c, state, job.glossary, tags)
         )
-        tags.update(found or {})
     papers: dict[str, list] = {}
     for draft in sealed_drafts:
         papers.setdefault(draft.path, []).append(draft)
@@ -116,8 +117,7 @@ async def tag_all(job: Job, state: list[dict], sealed_paths: set[str]) -> None:
     for path, group in sorted(papers.items()) if state else ():
         # One isolated call per sealed paper: its own items plus the concept list only (no
         # glossary: it is read from open material).
-        found = await unit(job, "tag", path, lambda g=group: tag_items(isolated, g, state))
-        tags.update(found or {})
+        await unit(job, "tag", path, lambda g=group: tag_items(isolated, g, state, into=tags))
     job.harvest.tags = tags
 
 

@@ -1,7 +1,11 @@
 """Resumability and incremental ingestion: re-runs only do missing work."""
 
+import re
+import shutil
+
 import pytest
 
+from lecturepilot.study.ingest.paths import KnowledgePaths
 from lecturepilot.study.ingest.service import IngestionService
 
 from ingest_course import SHEET2, fake_model, write_course
@@ -224,3 +228,30 @@ async def test_unlisted_and_extra_concept_ids_are_dropped_not_retried(course):
     for item in (await service.knowledge_snapshot(course_id)).items:
         assert item.concept_ids and "c-invented" not in item.concept_ids
         assert len(item.concept_ids) <= 3
+
+
+async def test_one_untaggable_task_keeps_its_neighbours_tags(course):
+    layout, course_id = course
+    first = fake_model()
+    service, _ = await ingest(layout, course_id, first)
+    reference = {item.id for item in (await service.knowledge_snapshot(course_id)).items}
+    tagged = [r.prompt for r in first.requests if r.step == "tag"]
+    victim = min(re.findall(r"\[(it-[0-9a-f]+)\]", tagged[0]))
+    for step in ("tag", "tag-batch"):  # the tag step runs again; every other step is cached
+        shutil.rmtree(
+            KnowledgePaths(layout, course_id).ingest_dir / "artifacts" / step, ignore_errors=True
+        )
+    model = fake_model()
+    tag = model.handlers["tag"]
+
+    def refuse_victim(request):
+        if f"[{victim}]" in request.prompt:
+            raise ValueError("give 1-3 listed concept ids")
+        return tag(request)
+
+    model.handlers["tag"] = refuse_victim
+    service, status = await ingest(layout, course_id, model)
+    assert status.steps["tag"].errors  # the failure is reported, not hidden
+    kept = {item.id for item in (await service.knowledge_snapshot(course_id)).items}
+    authentic = {i for i in reference if not i.startswith("it-g-")}  # gap filling may add one
+    assert {i for i in kept if not i.startswith("it-g-")} == authentic - {victim}
