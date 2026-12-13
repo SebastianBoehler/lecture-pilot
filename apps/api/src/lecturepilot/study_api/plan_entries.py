@@ -15,7 +15,8 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException
 
 from lecturepilot.study.items import Item, SealedItemError
-from lecturepilot.study.plan_models import CoursePlanInput, Plan, PlanEntry, StudyBudget
+from lecturepilot.study.plan_models import CoursePlan, CoursePlanInput, Plan, PlanEntry
+from lecturepilot.study.plan_models import StudyBudget
 from lecturepilot.study.planner import plan
 from lecturepilot.study.replay import replay
 from lecturepilot.study_api.attempts import LEARNER_MODES
@@ -54,6 +55,17 @@ def todays_plan(
     inputs = plan_inputs(store, at)
     budget = StudyBudget(daily_minutes=settings.daily_minutes, timezone=zone)
     return plan(inputs, at, budget), inputs
+
+
+def course_plan(store: StudyStore, course_id: str) -> CoursePlan | None:
+    """This course's plan for today (settings timezone), or None before the first build."""
+    settings = read_settings(store.layout)
+    at = now()
+    inputs = plan_inputs(store, at, [course_id])
+    if not inputs:
+        return None
+    budget = StudyBudget(daily_minutes=settings.daily_minutes, timezone=settings.timezone)
+    return plan(inputs, at, budget).course(course_id)
 
 
 def attempted_today(store_inputs: list[CoursePlanInput], course_id: str, day: date, zone) -> set:

@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 
-from lecturepilot.study_api import routes_attempts, routes_plan
+from lecturepilot.study_api import routes_attempts, routes_knowledge, routes_plan
 from lecturepilot.study_api.context import StudyServices
 from lecturepilot.study_api.errors import register_error_handlers
 from lecturepilot.study_api.grade_jobs import GradeJobs
+from lecturepilot.study_api.ingest_wiring import ingestion_service
 from lecturepilot.study_api.model_seam import StudyModels, native_models
 
 
@@ -16,6 +17,8 @@ def register_study_routes(app: FastAPI, models: StudyModels | None = None) -> No
     app.state.study = StudyServices(
         layout=app.state.layout, models=models, grades=GradeJobs(models)
     )
+    if not hasattr(app.state, "ingestion"):
+        app.state.ingestion = ingestion_service(app)
     register_error_handlers(app)
-    for module in (routes_attempts, routes_plan):
+    for module in (routes_attempts, routes_knowledge, routes_plan):
         app.include_router(module.router)
