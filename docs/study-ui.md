@@ -167,7 +167,8 @@ started_at,ends_at,submitted_at,finished_at,now,gating,exam_conditions_until`.
 - GET `mocks/{mid}` includes `state,items,answers,attempts,results,summary`. Each new
   server `now` resets the clock offset. At expiry the client checks the server clock
   again before submitting. If the response is lost, it polls for `submitted_at`.
-- The browser shows one question at a time. Drafts, uploads and saves belong to the exam.
+- The browser shows one question at a time. On phones, sets with more than five questions
+  use a question picker with answer status. Switching questions moves focus to the selected heading. Drafts, uploads and saves belong to the exam.
   Browser answers serialize PUTs to `answers/{item_id}` with a fresh key, JSON `keep_images`
   and only new `images[]`. The answer lists retained API-relative URLs first, then new URLs
   in upload order. Local ink uses the answer path until attached. Submission waits for all

@@ -1,3 +1,4 @@
+import { useReviewHeading } from "./QuestionJump";
 import { SetTotal } from "./SetTotal";
 import type { Go } from "../shell/appRoute";
 import { Confidence } from "./Confidence";
@@ -58,6 +59,7 @@ export function Paper({ paper, path, refresh, error, worksheet, go }: Props) {
   const next = results.findIndex((a) => a.self_mark !== "saved");
   const index = selected ?? Math.max(0, next);
   const a = results[index];
+  const heading = useReviewHeading(index);
   const count = paper.items.length;
   return (
     <section className="study paper-exam">
@@ -149,6 +151,7 @@ export function Paper({ paper, path, refresh, error, worksheet, go }: Props) {
               <SetTotal summary={paper.summary} />
             )}
             <PaperQuestion
+              heading={heading}
               key={a.attempt_id}
               editingRef={editingRef}
               a={a}

@@ -1,3 +1,4 @@
+import { QuestionJump } from "./QuestionJump";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useVersionUpdateActivity } from "../shell/VersionUpdateBoundary";
@@ -206,18 +207,13 @@ export function BrowserExam({
         </div>
         <aside className="study study-margin">
           <h2>{c("Practice exam", "Probeklausur")}</h2>
-          <nav className="exam-jump" aria-label={c("Questions", "Aufgaben")}>
-            {mock.items.map((entry, i) => (
-              <button
-                key={entry.id}
-                disabled={isPending}
-                aria-current={index === i && !reviewing ? "step" : undefined}
-                onClick={() => move(i)}
-              >
-                {label(i)} <span>{state(entry.id)}</span>
-              </button>
-            ))}
-          </nav>
+          <QuestionJump
+            statuses={mock.items.map((entry) => state(entry.id))}
+            disabled={isPending}
+            label={c("Questions", "Aufgaben")}
+            index={reviewing ? undefined : index}
+            select={move}
+          />
           {mock.timed && (
             <p>
               {c(

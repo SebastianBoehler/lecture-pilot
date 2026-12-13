@@ -1,3 +1,4 @@
+import { useReviewHeading } from "./QuestionJump";
 import { SetTotal } from "./SetTotal";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -34,6 +35,7 @@ export function Results({
       results.findIndex((a) => a.self_mark === "pending"),
     );
   const a = results[index];
+  const heading = useReviewHeading(index);
   const client = useQueryClient();
   const mark = useMutation({
     mutationFn: ({ aid, ids }: { aid: string; ids?: string[] }) =>
@@ -79,7 +81,7 @@ export function Results({
         <div className="study-spread">
           <div className="study">
             <section className="line" key={a.attempt_id}>
-              <h3>
+              <h3 tabIndex={-1} ref={heading}>
                 {c("Question", "Aufgabe")} {index + 1}
               </h3>
               <Stem item={a.item} />
