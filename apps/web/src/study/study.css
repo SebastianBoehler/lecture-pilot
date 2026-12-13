@@ -163,3 +163,56 @@
     font-size: 0.94rem;
   }
 }
+
+.report.study-spread {
+  grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr);
+  gap: clamp(24px, 4vw, 56px);
+}
+.report-body {
+  max-width: 680px;
+}
+.coverage-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.coverage-row meter {
+  grid-column: 1/-1;
+  width: 100%;
+  height: 16px;
+}
+.coverage-row meter::-webkit-meter-bar {
+  border: 0;
+  background: var(--color-bg-tertiary);
+}
+.coverage-row meter::-webkit-meter-optimum-value {
+  background: var(--color-accent-primary);
+}
+.coverage-row meter::-moz-meter-bar {
+  background: var(--color-accent-primary);
+}
+.study .review-error {
+  text-align: left;
+  min-height: 44px;
+  background: transparent;
+  color: var(--color-accent-primary);
+  border: none;
+  padding: 0;
+}
+.study .review-error:hover {
+  text-decoration: underline;
+}
+.report th,
+.report td {
+  padding: 6px 3px;
+  font-size: 0.9rem;
+}
+.report aside h3 {
+  margin: 0;
+}
+@media (max-width: 800px) {
+  .report.study-spread {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

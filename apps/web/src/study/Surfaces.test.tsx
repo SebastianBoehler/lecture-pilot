@@ -159,11 +159,16 @@ it("distinguishes observed outcomes from experimental diagnostics", async () => 
         predictions: [{ model: "elo", key: "i", p: 0.6, outcome: 1, attempt_id: "a" }],
       };
   });
+  expect(await screen.findByRole("meter", { name: /Practised/ })).toHaveAttribute(
+    "aria-valuenow",
+    "0.6",
+  );
   expect(await screen.findByText(/2 of 4 high-confidence/)).toBeVisible();
   expect(screen.getByText(/Total · 5 · Unverified · 3 · Verified · 2/)).toBeVisible();
   expect(screen.getByText(/Sign inversion/)).toBeVisible();
   await click(/Diagnostics/);
   await waitFor(() => expect(screen.getByText(/0.510/)).toBeVisible());
+  expect(screen.queryByRole("cell", { name: "i" })).toBeNull();
 });
 it("submits a numeric answer idempotently after a transport failure", async () => {
   const keys: string[] = [];
