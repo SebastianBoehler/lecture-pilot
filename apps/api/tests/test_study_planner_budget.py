@@ -140,7 +140,8 @@ def test_partial_sealed_paper_resumes_only_outstanding_items() -> None:
     s = _passed()
     s.add(ItemIssued, SEALED_DAY - DAY, "s1", 1, attempt_id="o1", mode="sealed_mock")
     result = plan_one(s, _sealed_kb(), course(EXAM), SEALED_DAY, minutes=120)
-    assert [e.item_ids for e in result.entries if e.kind == "resume"] == [["s1"]]
+    # The open sealed attempt is resumed with its mock (the API lists open sets), never alone.
+    assert not [e for e in result.entries if e.kind == "resume"]
     assert [e.item_ids for e in result.entries if e.kind == "sealed_mock"] == [["s2"]]
 
 
@@ -150,7 +151,8 @@ def test_flagged_sealed_item_is_dropped_with_a_message() -> None:
     s.add(ItemFlagged, SEALED_DAY - DAY + timedelta(minutes=1), "s2", 1, reason="illegible")
     result = plan_one(s, _sealed_kb(), course(EXAM), SEALED_DAY, minutes=120)
     assert not [e for e in result.entries if e.kind == "sealed_mock"]
-    assert any("s2" in m and "flagged" in m for m in result.messages)
+    assert any("1 flagged problem" in m for m in result.messages)
+    assert not any("s2" in m for m in result.messages)  # no raw ids in learner text
 
 
 def test_one_committed_sealed_item_does_not_complete_the_paper() -> None:

@@ -19,17 +19,23 @@ QUEUE_ORDER = ("due", "new", "mixed")
 REPORT_DISPLACED = frozenset({"due", "new"})  # unpicked mixed items are optional fill
 
 
+# Exam and worksheet attempts are resumed as their set (the API lists open sets), never
+# one item at a time: answering one alone would reveal its solution mid-exam.
+SET_MODES = frozenset({"mock", "sealed_mock", "worksheet"})
+
+
 def resume_entries(ctx: CourseContext, messages: list[str]) -> list[PlanEntry]:
     entries = []
     for attempt in sorted(ctx.state.open_attempts(), key=lambda a: (a.issued_at, a.attempt_id)):
+        if attempt.mode in SET_MODES:
+            continue
         item = ctx.items.get(attempt.item_id)
         resumable = item is not None and item.revision == attempt.item_revision
         if resumable and item.status != "active":
             resumable = item.status == "sealed" and attempt.mode == "sealed_mock"
         if not resumable or ctx.state.is_flagged(attempt.item_id, attempt.item_revision):
             messages.append(
-                f"Open attempt {attempt.attempt_id} on {attempt.item_id} cannot be resumed: "
-                "the item was revised or withdrawn"
+                "An open attempt cannot be resumed: its problem was revised or withdrawn."
             )
             continue
         started = ctx.cal.local_date(attempt.issued_at).isoformat()
@@ -84,10 +90,7 @@ def due_entries(
         if choice is None:
             covering = [probed[c] for c in schedule.concept_ids if c in probed]
             if same_day and covering:
-                messages.append(
-                    f"The prerequisite check on {covering[0].item_ids[0]} today serves as the "
-                    f"same-day rehearsal of {schedule.family_id}"
-                )
+                messages.append("Today's prerequisite check also serves as a same-day rehearsal.")
                 continue
             needs.append(
                 NeedsProblem(
