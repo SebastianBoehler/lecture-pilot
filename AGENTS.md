@@ -1,6 +1,11 @@
 # AGENTS.md
 
 > Standalone transition. The institutional setup, workflows, routes and storage below are obsolete.
+> The standalone runtime uses apps/api/uv.lock, `lecturepilot serve` and Vite's /api proxy.
+> Use `uv sync --project apps/api --locked --extra test` and activate apps/api/.venv.
+> Keep TeX in the bounded local worker or isolated service. MarkItDown handles Office
+> documents locally. Whistle downloads only on first use. Run `npm run test:e2e`
+> separately after installing Playwright Chromium.
 > Follow the [local setup](README.md) and [API contract](apps/api/README.md). The engineering standards still apply.
 
 This file is for coding agents working on LecturePilot. Keep it current when

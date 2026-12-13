@@ -24,20 +24,14 @@ authority for model requests.
 
 ## Assets and deployment
 
-`npm run dev --workspace apps/web` and `npm run build --workspace apps/web`
-prepare the assets through `tooling/prepareWhistle.mjs`. The script downloads
-revision-pinned files from the official Hugging Face repositories and verifies
-SHA-256 digests from `speech/whistleAssets.json`. Missing downloads or mismatched
-digests fail the command. Verified local files are reused without a network call.
-Build machines need outbound HTTPS for the first download. The web Docker build
-runs the same preparation step.
-
-Generated assets live in ignored `apps/web/public/speech/whistle-*/` directories
-and are copied into the web build. The upstream JavaScript receives only an ES
-module export; model and WebAssembly bytes are unchanged. The upstream Apache
-2.0 license is distributed beside the assets. The browser loads those files from
-LecturePilot's own origin, with immutable caching on the pinned directory.
-`/speech/` returns 404 for missing files instead of the application HTML.
+On first use the worker requests `/api/speech/<version>/<file>`. The API
+accepts only entries from `apps/web/src/speech/whistleAssets.json`.
+It downloads each file from its pinned Hugging Face revision, verifies SHA-256
+and stores the original bytes under `cache/<version>/` in the workspace.
+The API checks cached bytes before serving them. It adds the pinned ES module
+export to JavaScript only. The same endpoint serves the upstream license.
+Download and checksum failures return HTTP 503. Unknown assets return 404.
+Development and production builds need no speech downloads.
 
 The web CSP permits same-origin workers and WebAssembly compilation through
 `wasm-unsafe-eval`. It still restricts connections to the application origin.
