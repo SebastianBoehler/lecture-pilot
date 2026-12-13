@@ -38,7 +38,7 @@ def evaluate_track(key: str, observations: list[EvidenceObservation]) -> Evidenc
     transitions: list[StateTransition] = []
     failures_since_pass = 0
     last_pass = last_failure = None
-    ordered = sorted(observations, key=lambda o: (o.ts, o.attempt_id))
+    ordered = sorted(observations, key=lambda o: (o.seq, o.ts))
     for obs in ordered:
         before = state
         if obs.passed:

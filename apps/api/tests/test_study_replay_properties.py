@@ -79,7 +79,10 @@ def test_replay_is_deterministic_and_order_independent(seed: int) -> None:
 @pytest.mark.parametrize("seed", SEEDS)
 def test_independent_states_always_rest_on_fresh_unaided_verified_passes(seed: int) -> None:
     state = replay(_random_stream(seed).events, _kb(), T0 + timedelta(days=60))
-    for track in [*state.concepts.values(), *state.criteria.values()]:
+    for track in [
+        *state.concepts.values(),
+        *(t for f in state.criteria.values() for t in f.values()),
+    ]:
         independent = [o for o in track.history if o.passed and o.fresh and not o.assisted]
         if track.state in ("independent_once", "demonstrated_after_delay"):
             assert independent, track
