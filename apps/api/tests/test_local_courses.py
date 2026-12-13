@@ -148,3 +148,18 @@ def test_not_found_and_path_aliases_cannot_touch_course(client, course):
     assert client.delete(course + "!").status_code == 404
     assert client.get(course + "/materials").is_success
     assert client.get("/courses/not-real/materials").status_code == 404
+
+
+def test_clearing_memory_cannot_create_a_missing_course(client):
+    response = client.delete("/me/learning-profile/memory", params={"course_id": "bad"})
+    assert response.status_code == 404
+    assert client.get("/me/learning-profile").json()["courses"] == []
+
+
+def test_source_directory_cannot_redirect_uploads(client, course, tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (tmp_path / course.strip("/") / "source").symlink_to(outside, target_is_directory=True)
+    response = client.post(course + "/materials", files={"files": ("a.md", b"data")})
+    assert response.status_code == 400
+    assert not list(outside.iterdir())

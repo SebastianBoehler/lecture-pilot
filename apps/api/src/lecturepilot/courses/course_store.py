@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from lecturepilot.core.durable_files import atomic_write_json, exclusive_file_lock
+from lecturepilot.core.workspace_fs import WorkspaceFSError
 from lecturepilot.core.storage_layout import StorageLayout
 from lecturepilot.sources.source_index import indexed_course_files
 
@@ -67,15 +68,30 @@ class CourseSummary(Course):
 def _course_root(layout: StorageLayout, course_id: str):
     if not re.fullmatch("[0-9a-f]{32}", course_id):
         raise HTTPException(404, "Course not found.")
-    return layout.course_root(course_id)
+    root = layout.course_root(course_id)
+    if root.parent.is_symlink() or root.is_symlink():
+        raise WorkspaceFSError("Course directories cannot be symbolic links.")
+    return root
 
 
 def read_course(layout: StorageLayout, course_id: str) -> Course:
     root = _course_root(layout, course_id)
     path = root / "course.json"
-    if root.is_symlink() or path.is_symlink() or not path.is_file():
+    if path.is_symlink() or not path.is_file():
         raise HTTPException(404, "Course not found.")
-    course = Course.model_validate_json(path.read_bytes())
+    if any(
+        p.is_symlink()
+        for p in (
+            layout.course_source_root(course_id),
+            layout.course_uploads_dir(course_id),
+            layout.course_source_index_path(course_id),
+        )
+    ):
+        raise WorkspaceFSError("Source paths cannot be symbolic links.")
+    try:
+        course = Course.model_validate_json(path.read_bytes())
+    except ValueError as exc:
+        raise HTTPException(500, "Invalid course metadata.") from exc
     if course.id != course_id:
         raise HTTPException(500, "Course metadata does not match the workspace.")
     return course
@@ -93,7 +109,7 @@ def _save(layout: StorageLayout, course: Course) -> None:
 
 def create_course(layout: StorageLayout, data: CourseInput) -> CourseSummary:
     course = Course(id=uuid4().hex, **data.model_dump())
-    with exclusive_file_lock(layout.course_root(course.id)):
+    with exclusive_file_lock(_course_root(layout, course.id)):
         _save(layout, course)
     return CourseSummary(**course.model_dump(), material_count=0)
 

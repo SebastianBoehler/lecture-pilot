@@ -4,6 +4,7 @@ import re
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
 
+from lecturepilot.courses.course_store import locked_course_state
 from lecturepilot.core.local_owner import LocalContext, request_context
 from lecturepilot.learner.learner_profile import (
     LearnerProfileResponse,
@@ -59,5 +60,9 @@ def register_learner_profile_routes(app: FastAPI) -> None:
         ),
         context: LocalContext = Depends(request_context),
     ) -> Response:
-        app.state.user_memory_store.clear_notes(context.user_id, course_id)
+        if course_id is None:
+            app.state.user_memory_store.clear_notes(context.user_id)
+        else:
+            with locked_course_state(app.state.layout, course_id):
+                app.state.user_memory_store.clear_notes(context.user_id, course_id)
         return Response(status_code=204)

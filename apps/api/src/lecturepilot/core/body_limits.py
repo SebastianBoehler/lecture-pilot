@@ -3,6 +3,8 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
+from starlette.exceptions import HTTPException
+from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 
@@ -29,12 +31,12 @@ class RequestBodyLimitMiddleware:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
+        detail = f"Request body is limited to {self.settings.max_request_bytes} bytes."
         if _content_length(scope) > self.settings.max_request_bytes:
-            await _send_413(send, self.settings.max_request_bytes)
+            await JSONResponse({"detail": detail}, status_code=413)(scope, receive, send)
             return
 
         received = 0
-        response_started = False
 
         async def limited_receive() -> Message:
             nonlocal received
@@ -42,39 +44,10 @@ class RequestBodyLimitMiddleware:
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
                 if received > self.settings.max_request_bytes:
-                    raise RequestBodyTooLarge
+                    raise HTTPException(413, detail)
             return message
 
-        async def tracking_send(message: Message) -> None:
-            nonlocal response_started
-            if message["type"] == "http.response.start":
-                response_started = True
-            await send(message)
-
-        try:
-            await self.app(scope, limited_receive, tracking_send)
-        except RequestBodyTooLarge:
-            if not response_started:
-                await _send_413(send, self.settings.max_request_bytes)
-
-
-class RequestBodyTooLarge(Exception):
-    pass
-
-
-async def _send_413(send: Send, max_bytes: int) -> None:
-    body = f"Request body is limited to {max_bytes} bytes.".encode("utf-8")
-    await send(
-        {
-            "type": "http.response.start",
-            "status": 413,
-            "headers": [
-                (b"content-type", b"text/plain; charset=utf-8"),
-                (b"content-length", str(len(body)).encode("ascii")),
-            ],
-        }
-    )
-    await send({"type": "http.response.body", "body": body})
+        await self.app(scope, limited_receive, send)
 
 
 def _content_length(scope: Scope) -> int:

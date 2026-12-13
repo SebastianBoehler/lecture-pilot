@@ -67,3 +67,15 @@ def test_health_and_readiness(client, monkeypatch):
     assert client.get("/ready").status_code == 200
     monkeypatch.setenv("LECTUREPILOT_DOCUMENT_CONVERTER_URL", "http://127.0.0.1:1")
     assert client.get("/ready").status_code == 503
+
+
+def test_chunked_body_over_limit_gets_413(tmp_path, monkeypatch):
+    monkeypatch.setenv("LECTUREPILOT_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("LECTUREPILOT_MAX_REQUEST_BYTES", "8")
+    with TestClient(create_app(), base_url="http://localhost", client=("127.0.0.1", 123)) as client:
+        response = client.post(
+            "/courses",
+            content=iter([b'{"title":', b'"hello"}']),
+            headers={"Origin": "http://localhost", "Content-Type": "application/json"},
+        )
+        assert response.status_code == 413
