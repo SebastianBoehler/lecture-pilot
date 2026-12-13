@@ -11,6 +11,10 @@
   a verdict within the rubric. A later grade or self-mark that disagrees with the resolved
   verdict (or follows a void) opens a new dispute.
 - Feedback from superseded or overturned grades is kept apart from the current named error.
+- The owner is the learner: an owner-only verdict (an `overturned` resolution, or an owner
+  grade without a machine grade) that credits any criterion stays unverified ("owner
+  judgement only"): it schedules practice but is never independent evidence. An owner-only
+  verdict that credits nothing stays a failure.
 - Criterion outcomes are `met | unmet | unclear | not_elicited`. Only decided criteria (met or
   unmet) can disagree with the owner side. All required criteria met -> passed; a required
   criterion unmet -> partial or failed; otherwise (a required criterion unclear or not
@@ -32,6 +36,7 @@ from lecturepilot.study.items import Item
 
 GRADER_POLICY = "criteria-v2"  # bound to every new issue (`ItemIssued.grader_policy`)
 UNCLEAR = "unclear evidence"
+OWNER_ONLY = "owner judgement only"
 
 
 @dataclass(frozen=True)
@@ -156,8 +161,10 @@ class _Walk:
         if self.voided:
             return Verdict(outcome="unverified", reason="voided", superseded=superseded)
         if self.resolved is not None:
-            outcomes = _outcomes(self.basis) if self.basis else _from_met(self.item, self.resolved)
-            return _score(self.item, outcomes, "resolution", self.basis, superseded)
+            if self.basis is None:
+                outcomes = _from_met(self.item, self.resolved)
+                return _owner_only(_score(self.item, outcomes, "resolution", None, superseded))
+            return _score(self.item, _outcomes(self.basis), "resolution", self.basis, superseded)
         chosen = self.owner or self.machine
         if chosen is None:
             return _unverified("self-marked only" if self.self_met is not None else "ungraded")
@@ -167,7 +174,22 @@ class _Walk:
             return _unverified("grade does not match rubric", chosen)
         # An agreeing machine grade still carries the named error when the owner names none.
         feedback = self.machine if self.machine and not chosen.named_error else chosen
-        return _score(self.item, _outcomes(chosen), chosen.grader, feedback, superseded)
+        scored = _score(self.item, _outcomes(chosen), chosen.grader, feedback, superseded)
+        return _owner_only(scored) if self.machine is None else scored
+
+
+def _owner_only(verdict: Verdict) -> Verdict:
+    """The learner's own judgement never credits a criterion as independent evidence."""
+    if not verdict.criteria_met:
+        return verdict
+    return Verdict(
+        outcome="unverified",
+        criteria_met=verdict.criteria_met,
+        source=verdict.source,
+        reason=OWNER_ONLY,
+        grade=verdict.grade,
+        superseded=verdict.superseded,
+    )
 
 
 def effective_verdict(

@@ -261,7 +261,8 @@ def test_learner_can_dispute_an_agreeing_grade(study):
     assert grade["disputed"] and not grade["verified"]
     body = {"resolution": "overturned", "criteria_met": ["k1"]}
     resolved = client.post(url(course_id, aid, "resolve"), json=body).json()
-    assert resolved["verified"] and resolved["outcome"] == "partial"
+    assert not resolved["verified"] and resolved["outcome"] == "unverified"  # owner only
+    assert [v["met"] for v in resolved["verdicts"]] == [True, False]
 
 
 def test_unknown_attempts_and_items_are_404(study):

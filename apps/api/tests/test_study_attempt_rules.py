@@ -115,7 +115,9 @@ def test_an_overturned_grade_shows_the_adjudicated_points(study):
     assert marked.json()["grade"]["disputed"] and not marked.json()["grade"]["dispute_allowed"]
     body = {"resolution": "overturned", "criteria_met": ["k1"]}
     grade = client.post(url(course_id, aid, "resolve"), json=body).json()
-    assert grade["verified"] and grade["outcome"] == "passed" and grade["score"] == 1
+    # the learner's own verdict is shown, but it is never verified evidence
+    assert not grade["verified"] and grade["outcome"] == "unverified" and grade["score"] == 1
+    assert not grade["dispute_allowed"]
     verdict = {"criterion_id": "k1", "met": True, "quote": None, "outcome": "met"}
     verdict |= {"basis": "owner", "region": None}
     assert grade["verdicts"] == [verdict]

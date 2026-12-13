@@ -264,3 +264,21 @@ def test_open_attempt_is_reported() -> None:
     state = _state(s)
     assert [a.attempt_id for a in state.open_attempts()] == ["t1"]
     assert state.concepts["a"].state == "untested"
+
+
+def test_an_owner_only_overturn_is_never_independent_evidence() -> None:
+    """A failed model job, then self-mark, dispute and overturn on three days: no machine
+    grade ever confirmed the passes, so they schedule practice but earn no credit."""
+    from lecturepilot.study.events import GradeDisputed, GradeResolved, SelfMarked
+
+    s = Stream()
+    for n, iid in enumerate(("p1", "p2", "p3")):
+        at, aid = T0 + timedelta(days=n), f"t{n}"
+        s.attempt(aid, iid, at, met=None)  # the model job failed: no grade
+        s.add(SelfMarked, at + timedelta(minutes=6), iid, 1, attempt_id=aid, criteria_met=["k1"])
+        s.add(GradeDisputed, at + timedelta(minutes=7), iid, 1, attempt_id=aid)
+        s.add(GradeResolved, at + timedelta(minutes=8), iid, 1, attempt_id=aid,
+              resolution="overturned", criteria_met=["k1"])  # fmt: skip
+    state = _state(s)
+    assert not any(a.verified for a in state.attempts)
+    assert state.concepts["a"].state == "untested"
