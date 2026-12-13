@@ -84,19 +84,34 @@ function DocumentBody({ cid, conceptId, go, markdown, activity }: Props & { mark
           );
         const { type, data, title, prompt } = block;
         if ("item_id" in data) {
-          if (activity?.blockId === block.id)
-            return <ItemCard cid={cid} aid={activity.attemptId} go={go} key={activity.attemptId} />;
+          const faded = type === "faded_worked_example";
           return (
             <section key={i} className="line">
               {prompt && <Text text={prompt} />}
-              <button
-                disabled={issue.isPending}
-                onClick={() => {
-                  issue.mutate({ item_id: data.item_id, blockId: block.id });
-                }}
-              >
-                {title ?? c("Try this item", "Aufgabe bearbeiten")}
-              </button>
+              {faded && data.steps && (
+                <ol>
+                  {data.steps.map((step, index) => (
+                    <li key={index}>
+                      <strong>{step.title}</strong>
+                      <Text text={step.text} />
+                    </li>
+                  ))}
+                </ol>
+              )}
+              {activity?.blockId === block.id ? (
+                <ItemCard cid={cid} aid={activity.attemptId} go={go} key={activity.attemptId} />
+              ) : (
+                <button
+                  disabled={issue.isPending}
+                  onClick={() => {
+                    issue.mutate({ item_id: data.item_id, blockId: block.id });
+                  }}
+                >
+                  {faded
+                    ? c("Complete the missing step", "Fehlenden Schritt ergänzen")
+                    : (title ?? c("Try this item", "Aufgabe bearbeiten"))}
+                </button>
+              )}
             </section>
           );
         }
@@ -135,8 +150,19 @@ type Block = {
   id: string;
   title?: string;
   prompt?: string;
-  data: { item_id: string } | { reveal: string } | PlotSpec | CanvasComponentData;
+  data:
+    | { item_id: string; steps?: { title: string; text: string }[] }
+    | { reveal: string }
+    | PlotSpec
+    | CanvasComponentData;
 };
+function validSteps(steps: unknown) {
+  return (
+    Array.isArray(steps) &&
+    steps.length > 0 &&
+    steps.every((s) => typeof s?.title === "string" && typeof s.text === "string")
+  );
+}
 function parseBlock(text: string): Block | null {
   try {
     const b = JSON.parse(text);
@@ -144,6 +170,7 @@ function parseBlock(text: string): Block | null {
       !b ||
       b.version !== 1 ||
       typeof b.id !== "string" ||
+      !b.id ||
       !b.data ||
       typeof b.data !== "object" ||
       [b.title, b.prompt].some((v) => v != null && typeof v !== "string")
@@ -151,16 +178,22 @@ function parseBlock(text: string): Block | null {
       return null;
     const data = b.data;
     switch (b.type) {
+      case "faded_worked_example":
+        return typeof data.item_id === "string" &&
+          data.item_id &&
+          (data.steps == null ? !!b.prompt : validSteps(data.steps))
+          ? b
+          : null;
       case "mcq_check":
       case "numeric_answer":
       case "formula_answer":
       case "ordering":
-      case "faded_worked_example":
         return typeof data.item_id === "string" && data.item_id ? b : null;
       case "predict_reveal":
-        return typeof data.reveal === "string" ? b : null;
+        return !("item_id" in data) && typeof data.reveal === "string" ? b : null;
       case "function_plot":
-        return ["linear", "quadratic", "sine", "exponential"].includes(data.function) &&
+        return !("item_id" in data || "reveal" in data) &&
+          ["linear", "quadratic", "sine", "exponential"].includes(data.function) &&
           [data.a, data.b, data.c].every(Number.isFinite)
           ? b
           : null;
@@ -169,11 +202,8 @@ function parseBlock(text: string): Block | null {
       case "interactive_chart":
       case "visual_artifact":
       case "mechanism_comparison":
-        return Array.isArray(data.steps) &&
-          data.steps.every(
-            (s: { text: string; title: string }) =>
-              typeof s.title === "string" && typeof s.text === "string",
-          )
+        return !("item_id" in data || "reveal" in data || "function" in data) &&
+          validSteps(data.steps)
           ? b
           : null;
       default:

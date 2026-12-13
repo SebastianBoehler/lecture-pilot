@@ -42,6 +42,10 @@ it("polls a generating lesson and renders prediction, trace, an adjustable plot 
     }),
     component("function_plot", { function: "linear", a: 1, b: 0, c: 0 }),
     component("mcq_check", { item_id: "i" }),
+    component("faded_worked_example", {
+      item_id: "i",
+      steps: [{ title: "Given", text: "Take the derivative." }],
+    }),
   ].join("\n\n");
   const { click, user } = open(root + "/lessons/c", (url) => {
     if (url === "/lessons/c")
@@ -63,6 +67,12 @@ it("polls a generating lesson and renders prediction, trace, an adjustable plot 
   await click("Try this item");
   expect(await screen.findByRole("button", { name: "Commit answer" })).toBeDisabled();
   expect(window.location.pathname).toBe(root + "/lessons/c/mcq_check/a");
+  await click("Complete the missing step");
+  await waitFor(() =>
+    expect(window.location.pathname).toBe(root + "/lessons/c/faded_worked_example/a"),
+  );
+  expect(screen.getByText("Take the derivative.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Commit answer" })).toBeDisabled();
 });
 it.each(["mock", "sealed"])(
   "saves the last %s response before submission and groups results",
