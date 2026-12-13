@@ -169,3 +169,15 @@ def test_plan_rejects_naive_time_and_duplicate_courses() -> None:
         plan(inputs, NOW.replace(tzinfo=None), budget)
     with pytest.raises(ValueError):
         plan(inputs * 2, NOW, budget)
+
+
+def test_course_daily_minutes_raise_the_default_budget_instead_of_being_capped() -> None:
+    long_day = course(TODAY + 10 * DAY, daily_minutes=270)
+    result = plan(
+        [plan_input(_started(), standard_kb(), long_day, NOW)],
+        NOW,
+        StudyBudget(daily_minutes=60, timezone="UTC"),
+    )
+    (row,) = result.allocations
+    assert (row.minutes, row.pinned) == (270, True)
+    assert row.reason == "Pinned by you at 270 min/day"

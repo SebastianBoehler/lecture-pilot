@@ -1,8 +1,10 @@
 """Split the global daily minutes across courses by urgency x uncovered exam weight.
 
 Owner overrides (budget.course_minutes, then a replayed `set_course_minutes`, then the
-course's own `daily_minutes`) are pinned first, most urgent course first. The rest is split
-proportionally with a deterministic largest-remainder rounding.
+course's own `daily_minutes`) are pinned first, most urgent course first. Pins together may
+exceed the global default; the day then grows to fit them instead of silently cutting an
+explicit choice. The rest is split proportionally with a deterministic largest-remainder
+rounding.
 """
 
 from __future__ import annotations
@@ -33,7 +35,9 @@ def _pinned(ctx: CourseContext, budget: StudyBudget) -> int | None:
 
 def allocate(contexts: list[CourseContext], budget: StudyBudget) -> list[CourseAllocation]:
     ranked = sorted(contexts, key=lambda c: (-_urgency(c), c.course_id))
-    remaining = budget.daily_minutes
+    studyable = [c for c in ranked if c.cal.can_study and (c.concepts or c.items)]
+    pins = sum(pin for c in studyable if (pin := _pinned(c, budget)) is not None)
+    remaining = max(budget.daily_minutes, pins)
     minutes: dict[str, int] = {}
     pinned: set[str] = set()
     scores: dict[str, float] = {}
