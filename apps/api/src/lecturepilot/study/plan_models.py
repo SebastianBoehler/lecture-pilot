@@ -127,8 +127,6 @@ class PlanEntry(StrictRecord):
     check_phase: CheckPhase | None = None
     mastery_step: int | None = None
     pulled_forward: bool = False  # due later; offered now because the minimum delay holds
-    placement_step: int | None = None  # 1-based number of this probe in the placement check
-    placement_total: int | None = None  # probes answered, open and planned so far
 
 
 class DisplacedEntry(StrictRecord):

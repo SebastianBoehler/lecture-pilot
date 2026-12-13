@@ -13,9 +13,11 @@ _TOKEN = re.compile(r"[^\W\d_]+|\d+", re.UNICODE)
 _DOUBLED_MATH = re.compile(r"([\U0001D400-\U0001D7FF])\1")
 MIN_TOKENS = 2
 MATCH_RATIO = 0.8
-# Extracted formulas are often reordered, so the window may be about twice the quote.
+# Extracted formulas are often reordered, so a formula's window may be about twice the
+# quote; prose keeps a same-length window, where extra room would admit unrelated sentences.
 WINDOW_SLACK = 2
 WINDOW_EXTRA = 4
+_FORMULA = re.compile(r"[=<>≤≥≠+−*/^_∑∫√∞|\\]")
 
 
 def tokens(text: str) -> list[str]:
@@ -24,7 +26,8 @@ def tokens(text: str) -> list[str]:
 
 
 def quote_on_page(quote: str, page_text: str) -> bool:
-    """True when ≥80% of the quote's tokens occur in one window of about twice its length."""
+    """True when ≥80% of the quote's tokens occur in one window of the page: the quote's
+    length for prose, about twice it for a formula."""
     wanted = tokens(quote)
     if len(wanted) < MIN_TOKENS:
         return False
@@ -32,7 +35,8 @@ def quote_on_page(quote: str, page_text: str) -> bool:
     if not page:
         return False
     target = Counter(wanted)
-    size = min(len(wanted) * WINDOW_SLACK + WINDOW_EXTRA, len(page))
+    slack = len(wanted) * WINDOW_SLACK + WINDOW_EXTRA if _FORMULA.search(quote) else len(wanted)
+    size = min(slack, len(page))
     window = Counter(page[:size])
     need = MATCH_RATIO * len(wanted)
 

@@ -205,3 +205,23 @@ def test_a_keep_going_lesson_opens_its_worked_example(study):
         f"/courses/{course_id}/study/attempts", json={"entry_id": learn[0]["entry_id"]}
     )
     assert issued.status_code == 201
+
+
+def test_placement_checks_are_numbered_in_delivery_order(study):
+    client, course_id = study
+
+    def checks() -> list[tuple[int, int]]:
+        course = course_of(client.get("/study/today").json(), course_id)
+        listed = course["entries"] + course["pending"]
+        texts = [e["text"] for e in listed if e["kind"] == "placement"]
+        return [(t["params"]["step"], t["params"]["of"]) for t in texts]
+
+    first = checks()
+    assert first and first == [(n, len(first)) for n in range(1, len(first) + 1)]
+    course = course_of(client.get("/study/today").json(), course_id)
+    probe = next(e for e in course["entries"] if e["kind"] == "placement")
+    body = {"entry_id": probe["entry_id"], "item_id": probe["item_id"], "mode": "placement"}
+    assert client.post(f"/courses/{course_id}/study/attempts", json=body).status_code == 201
+    later = checks()
+    assert all(step > 1 for step, _ in later)  # the started check keeps number 1
+    assert [s for s, _ in later] == list(range(2, 2 + len(later)))

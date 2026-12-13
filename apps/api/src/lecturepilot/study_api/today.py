@@ -43,6 +43,7 @@ def entry_view(
     zone: ZoneInfo,
     issued: dict[str, datetime],
     numbering: _Numbering,
+    check: tuple[int, int] = (1, 1),
 ) -> EntryView:
     number = numbering.next() if entry.hide_method_title else 0
     title = titles.get(entry.concept_ids[0], "") if entry.concept_ids else ""
@@ -58,7 +59,7 @@ def entry_view(
         course_id=entry.course_id,
         kind=entry.kind,
         mode=entry.mode,
-        text=entry_note(entry, number=number, title=title, started=started),
+        text=entry_note(entry, number=number, title=title, started=started, check=check),
         reason=None if entry.hide_method_title else entry.reason,
         item_ids=list(entry.item_ids),
         item_id=next_item,
@@ -210,12 +211,25 @@ class CourseViews:
         self.issued = {a.attempt_id: a.issued_at for a in data.state.attempts if a.issued_at}
         self.numbering = _Numbering()
         self.seen: dict[str, EntryView] = {}  # an entry listed twice keeps its number
+        # Placement checks are numbered in delivery order after the ones already started.
+        started = sum(1 for a in data.state.attempts if a.mode == "placement")
+        listed = [*course.entries, *course.pending, *course.more]
+        keys = [entry_id(e, course.today) for e in listed if e.kind == "placement"]
+        order = list(dict.fromkeys(keys))
+        self.checks = {k: (started + n, started + len(order)) for n, k in enumerate(order, 1)}
 
     def of(self, entry: PlanEntry) -> EntryView:
         key = entry_id(entry, self.course.today)
         if key not in self.seen:
             self.seen[key] = entry_view(
-                entry, self.course, self.titles, self.done, self.zone, self.issued, self.numbering
+                entry,
+                self.course,
+                self.titles,
+                self.done,
+                self.zone,
+                self.issued,
+                self.numbering,
+                self.checks.get(key, (1, 1)),
             )
         return self.seen[key]
 

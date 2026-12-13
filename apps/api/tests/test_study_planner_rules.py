@@ -226,14 +226,6 @@ def test_placement_is_a_short_bounded_diagnostic_beside_new_topics() -> None:
     assert [e.concept_ids[0] for e in probes] == ["a", "b", "d"]  # high-weight half
     assert all(e.mode == "placement" for e in probes)
     assert sum(e.est_minutes for e in probes) <= 20
-    assert [(e.placement_step, e.placement_total) for e in probes] == [(1, 3), (2, 3), (3, 3)]
-    s = Stream()
-    s.attempt("t0", probes[0].item_ids[0], T0, mode="placement", met=("k1",))
-    after = plan_one(s, standard_kb(), course(EXAM), T0 + timedelta(minutes=10))
-    numbered = [
-        (e.placement_step, e.placement_total) for e in after.entries if e.kind == "placement"
-    ]
-    assert numbered and numbered[0][0] == 2 and all(t == numbered[-1][0] for _, t in numbered)
     legacy = plan_one(_skip_placement(Stream()), standard_kb(), course(EXAM), T0)
     assert "placement" not in _kinds(legacy)
 

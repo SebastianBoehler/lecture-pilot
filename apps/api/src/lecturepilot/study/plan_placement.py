@@ -79,11 +79,7 @@ def placement_entries(ctx: CourseContext, exclude: set[str]) -> list[PlanEntry]:
                 "what you know; a pass tests the topic out (bounded diagnostic, heuristic)",
             )
         )
-    before, total = len(done) + len(issued), len(done) + len(issued) + len(entries)
-    return [
-        e.model_copy(update={"placement_step": before + n, "placement_total": total})
-        for n, e in enumerate(entries, start=1)
-    ]
+    return entries
 
 
 def _probe_item(ctx: CourseContext, concept_id: str, exclude: set[str]) -> Item | None:

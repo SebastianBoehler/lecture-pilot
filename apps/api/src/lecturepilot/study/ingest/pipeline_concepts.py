@@ -114,10 +114,9 @@ async def tag_all(job: Job, state: list[dict], sealed_paths: set[str]) -> None:
         papers.setdefault(draft.path, []).append(draft)
     isolated = job.sealed if job.sealed is not None else job.cache_only
     for path, group in sorted(papers.items()) if state else ():
-        # One isolated call per sealed paper: its own items plus the concept list only.
-        found = await unit(
-            job, "tag", path, lambda g=group: tag_items(isolated, g, state, job.glossary)
-        )
+        # One isolated call per sealed paper: its own items plus the concept list only (no
+        # glossary: it is read from open material).
+        found = await unit(job, "tag", path, lambda g=group: tag_items(isolated, g, state))
         tags.update(found or {})
     job.harvest.tags = tags
 

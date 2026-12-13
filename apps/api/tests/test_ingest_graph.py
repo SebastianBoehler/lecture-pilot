@@ -47,6 +47,9 @@ def test_quotes_match_reordered_formulas_and_set_off_subscripts():
         "p̂ − z1−α/2 ; p̂ + z1−α/2 ist das approximative Konfidenzintervall", scattered
     )
     assert not quote_on_page("Die Korrelation ist die normierte Kovarianz.", page)
+    # Prose keeps a same-length window: scattered words of another sentence do not match.
+    prose = "The expected runtime is linear. Set the initial value to zero."
+    assert not quote_on_page("The expected value is zero", prose)
 
 
 def test_windows_cover_every_page_once_and_never_split_large_pages():

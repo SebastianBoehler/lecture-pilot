@@ -32,18 +32,17 @@ class SealedRunner(StepRunner):
         return super().step(name if name.startswith(PREFIX) else PREFIX + name)
 
     async def cached(self, step: str, key: str, valid=None) -> dict | None:
-        found = await super().cached(PREFIX + step, key, valid)
+        """`step` is the logical name; a sealed artifact wins over one saved while open."""
+        logical = step.removeprefix(PREFIX)
+        found = await super().cached(PREFIX + logical, key, valid)
         if found is None:
-            found = await super().cached(step, key, valid)
+            found = await super().cached(logical, key, valid)
         return found
 
     async def call(
         self, request: ModelRequest, key: str, *, extra: dict | None = None, recheck: bool = False
     ) -> dict:
-        found = await self.cached(request.step, key, request.validate if recheck else None)
-        if found is not None:
-            return found
-        sealed = replace(request, step=PREFIX + request.step)
+        sealed = replace(request, step=PREFIX + request.step.removeprefix(PREFIX))
         return await super().call(sealed, key, extra=extra, recheck=recheck)
 
     async def put(self, step: str, key: str, value: dict) -> dict:

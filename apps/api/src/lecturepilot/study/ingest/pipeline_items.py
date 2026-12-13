@@ -86,7 +86,8 @@ async def harvest_items(job: Job, materials: list[Material]) -> list[Draft]:
             source = (
                 "" if draft.reference else await asyncio.to_thread(source_pages, job.paths, draft)
             )
-            terms = used_in(draft.visible_text, job.glossary)
+            # The glossary comes from open material, so a sealed paper's call never sees it.
+            terms = [] if draft.path in sealed else used_in(draft.visible_text, job.glossary)
             return await derive_criteria(runner, draft, source, job.course_title, terms)
 
         found = await unit(job, "criteria", draft.path, derive)

@@ -94,10 +94,14 @@ class StepRunner:
             return found
         try:
             return await self._call(request, key, extra)
-        except (MissingArtifact, ModelExecutionError, ValueError):
+        except (MissingArtifact, ModelExecutionError, ValueError) as exc:
             stale = await self.cached(request.step, key) if valid is not None else None
             if stale is None:
                 raise
+            if not isinstance(exc, MissingArtifact):  # offline is no failure; a failed redo is
+                meter = self.step(request.step)
+                note = f"{request.step}: redo failed ({type(exc).__name__}); kept the saved result"
+                meter.errors = [*meter.errors[-19:], note]
             return stale
 
     async def _call(self, request: ModelRequest, key: str, extra: dict | None) -> dict:

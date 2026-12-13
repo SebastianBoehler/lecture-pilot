@@ -52,7 +52,8 @@ async def test_abbreviations_from_slides_reach_criteria_and_tags_but_never_seale
         "Exercise 1: Compute the FT of a decaying exponential. (5 points)"
     ]
     files["exams/exam-2023.pdf"] = [
-        *FILES["exams/exam-2023.pdf"],
+        FILES["exams/exam-2023.pdf"][0],
+        f"Exercise 1: Prove the FT shift rule {SEALED_EXAM_MARK}. (10 points)",
         f"Zebra Kernel Transform (ZKT) {SEALED_EXAM_MARK}",
     ]
     layout, course_id = make_course(tmp_path)
@@ -67,3 +68,7 @@ async def test_abbreviations_from_slides_reach_criteria_and_tags_but_never_seale
     tags = [r for r in model.requests if r.step == "tag" and "decaying" in r.prompt]
     assert tags and "FT = Fourier Transform" in tags[0].prompt
     assert not any("ZKT =" in "\n".join(r.texts()) for r in model.requests)
+    # The glossary is read from open material, so sealed calls never carry it either.
+    sealed = [r for r in model.requests if r.step in ("sealed-criteria", "sealed-tag")]
+    assert any("FT shift rule" in r.prompt for r in sealed)
+    assert not any("Fourier Transform" in "\n".join(r.texts()) for r in sealed)

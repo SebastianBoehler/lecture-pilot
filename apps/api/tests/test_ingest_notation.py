@@ -8,6 +8,7 @@ from lecturepilot.study.ingest.criteria import CriteriaOut, _check
 from lecturepilot.study.ingest.model_client import ModelRequest
 from lecturepilot.study.ingest.notation import bare_latex
 from lecturepilot.study.ingest.paths import KnowledgePaths
+from lecturepilot.study.ingest.sealed_extraction import SealedRunner
 
 from ingest_helpers import FakeModel, make_course
 
@@ -20,6 +21,8 @@ def test_bare_latex_finds_commands_and_braced_scripts_outside_delimiters():
     assert bare_latex("x_1 < x_2 und 5$ Preis") is None
     assert bare_latex("lim_{x→−∞} F(x) = 0") == "_{"
     assert bare_latex(r"P(A\mid B) = 1") == r"\mid"
+    assert bare_latex(r"Nennt die Datei C:\Users\Anna.") is None  # a path is no LaTeX
+    assert bare_latex(r"Identifies \n as a newline.") is None
 
 
 def _criteria(text: str) -> CriteriaOut:
@@ -67,3 +70,29 @@ async def test_recheck_keeps_the_saved_artifact_when_no_model_can_redo_it(tmp_pa
     offline = StepRunner(OfflineModel(), store, {})
     kept = await offline.call(_request(_validate), K1, recheck=True)
     assert kept["output"]["text"] == "p_{ij}"
+    assert not offline.step("criteria").errors  # offline cannot redo: no failure
+
+
+async def test_a_sealed_recheck_finds_criteria_saved_while_the_paper_was_open(tmp_path):
+    layout, course_id = make_course(tmp_path)
+    store = ArtifactStore(KnowledgePaths(layout, course_id))
+    store.put("criteria", K1, {"output": {"text": "p_{ij}"}})
+    offline = SealedRunner(OfflineModel(), store, {})
+    kept = await offline.call(_request(_validate), K1, recheck=True)
+    assert kept["output"]["text"] == "p_{ij}"
+    model = FakeModel({"sealed-criteria": lambda r: {"text": r"\(p_{ij}\)"}})
+    redone = await SealedRunner(model, store, {}).call(_request(_validate), K1, recheck=True)
+    assert redone["output"]["text"] == r"\(p_{ij}\)"
+    assert store.get("sealed-criteria", K1)["output"]["text"] == r"\(p_{ij}\)"
+
+
+async def test_a_failed_redo_keeps_the_saved_result_and_says_so(tmp_path):
+    layout, course_id = make_course(tmp_path)
+    store = ArtifactStore(KnowledgePaths(layout, course_id))
+    store.put("criteria", K1, {"output": {"text": "p_{ij}"}})
+    runner = StepRunner(FakeModel({"criteria": lambda r: {"text": "q_{ij}"}}), store, {})
+    kept = await runner.call(_request(_validate), K1, recheck=True)
+    assert kept["output"]["text"] == "p_{ij}"
+    assert runner.step("criteria").errors == [
+        "criteria: redo failed (ValueError); kept the saved result"
+    ]

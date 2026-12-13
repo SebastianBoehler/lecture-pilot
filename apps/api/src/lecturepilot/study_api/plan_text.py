@@ -12,7 +12,9 @@ from lecturepilot.study.plan_models import PlanEntry, PlanNote, note
 NAMED = frozenset({"mock", "sealed_mock", "error_review"})  # hidden, yet named by their kind
 
 
-def entry_note(entry: PlanEntry, *, number: int, title: str, started: str) -> PlanNote:
+def entry_note(
+    entry: PlanEntry, *, number: int, title: str, started: str, check: tuple[int, int] = (1, 1)
+) -> PlanNote:
     kind = entry.kind
     if kind == "resume":
         code = "resume_hidden" if entry.hide_method_title else "resume"
@@ -36,9 +38,8 @@ def entry_note(entry: PlanEntry, *, number: int, title: str, started: str) -> Pl
         return note("review", **params)
     if entry.hide_method_title:
         return note("mixed", n=number)
-    if kind == "placement":
-        step = entry.placement_step or 1
-        return note(kind, title=title, step=step, of=max(entry.placement_total or 1, step))
+    if kind == "placement":  # `check`: its number in delivery order and the current total
+        return note(kind, title=title, step=check[0], of=check[1])
     return note(kind, title=title)  # lesson, probe
 
 
