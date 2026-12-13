@@ -40,7 +40,7 @@ export const enMessages = {
   "study.lock": "Tutor and voice are locked until grading.",
   "study.assisted": "Opening them early counts as assisted practice.",
   "study.today": "Today",
-  "study.more": "Show all {n} steps",
+  "study.more": "Show all {n} later steps",
   "app.loadingView": "Loading view...",
   "app.switchToGerman": "Switch interface to German",
   "app.switchToEnglish": "Switch interface to English",

@@ -1,12 +1,12 @@
 import { useI18n } from "./i18n";
 const notes = {
   resume: [
-    "Continue where you left off / Resume the attempt you started on {started}.",
-    "Weitermachen / Setze den am {started} begonnenen Versuch fort.",
+    "Continue where you left off / Resume the attempt you started {started}.",
+    "Weitermachen / Setze den {started} begonnenen Versuch fort.",
   ],
   resume_hidden: [
-    "Continue a problem / Resume the attempt you started on {started}.",
-    "Aufgabe fortsetzen / Setze den am {started} begonnenen Versuch fort.",
+    "Continue a problem / Resume the attempt you started {started}.",
+    "Aufgabe fortsetzen / Setze den {started} begonnenen Versuch fort.",
   ],
   learn: [
     "New · {title} / Study the worked example first, then try one yourself.",
@@ -25,8 +25,8 @@ const notes = {
     "Check · {title} / Zweimal daneben · prüfe zuerst diese Voraussetzung.",
   ],
   placement: [
-    "Quick check {step} of {of} / Try it without help. Each answer shows the plan where to start.",
-    "Kurzer Check {step} von {of} / Ohne Hilfe versuchen. Jede Antwort zeigt dem Plan, wo er ansetzt.",
+    "Quick check {step} / Try it without help. Each answer shows the plan where to start.",
+    "Kurzer Check {step} / Ohne Hilfe versuchen. Jede Antwort zeigt dem Plan, wo er ansetzt.",
   ],
   review: [
     "Mixed problem {n} / Spaced review that is due today.",
@@ -234,6 +234,11 @@ export function usePlanText() {
         if (Array.isArray(value)) return value.join(", ");
         if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value)) {
           const date = new Date(value.length === 10 ? value + "T12:00:00" : value);
+          if (key === "started") {
+            const today = date.toDateString() === new Date().toDateString();
+            const day = date.toLocaleDateString(locale, { dateStyle: "medium" });
+            return today ? ["today", "heute"][lang] : ["on ", "am "][lang] + day;
+          }
           return date.toLocaleString(
             locale,
             key === "until"
