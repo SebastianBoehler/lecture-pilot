@@ -1,135 +1,109 @@
 import { useRef, useState, type PointerEvent } from "react";
-import { useVersionUpdateActivity } from "../shell/VersionUpdateBoundary";
+import { getStroke } from "perfect-freehand";
 import { useI18n } from "../i18n/i18n";
-
-const WIDTH = 1200;
-const HEIGHT = 900;
-const PREFIX = "data:image/jpeg;base64,";
-
-export function HandwritingPad({
-  onSend,
-  sendLabel,
-}: {
-  onSend: (image: string) => Promise<void>;
-  sendLabel: "recall.feedback" | "recall.sendDesktop";
-}) {
+import { useVersionUpdateActivity } from "../shell/VersionUpdateBoundary";
+import { useCopy } from "../study/ui";
+type Stroke = { points: number[][]; pen: boolean };
+function paint(ctx: CanvasRenderingContext2D, s: Stroke) {
+  const outline = getStroke(s.points, { size: 5, simulatePressure: !s.pen, last: true });
+  ctx.fillStyle = "#151513";
+  ctx.beginPath();
+  for (const [x, y] of outline) ctx.lineTo(x, y);
+  ctx.fill();
+}
+export function HandwritingPad({ attach }: { attach: (file: File) => void }) {
   const { t } = useI18n();
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const stroke = useRef<{ id: number; x: number; y: number } | null>(null);
-  const sending = useRef(false);
-  const [hasInk, setHasInk] = useState(false);
+  const c = useCopy();
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const pointer = useRef<number | null>(null);
+  const strokes = useRef<Stroke[]>([]);
+  const [ink, setInk] = useState(false);
+  const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  useVersionUpdateActivity(hasInk || busy);
-
-  function draw(event: PointerEvent<HTMLCanvasElement>, first: boolean) {
-    const previous = stroke.current;
-    if (
-      sending.current ||
-      (first
-        ? previous || event.button !== 0 || event.pointerType === "touch"
-        : previous?.id !== event.pointerId)
-    )
+  useVersionUpdateActivity(ink);
+  function redraw() {
+    const ctx = canvas.current?.getContext("2d");
+    if (!ctx) {
+      setError(true);
       return;
-    const canvas = event.currentTarget;
-    const context = canvas.getContext("2d", { alpha: false });
-    if (!context) return;
-    const bounds = canvas.getBoundingClientRect();
-    const x = ((event.clientX - bounds.left) / bounds.width) * WIDTH;
-    const y = ((event.clientY - bounds.top) / bounds.height) * HEIGHT;
+    }
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, 1200, 900);
+    for (const stroke of strokes.current) paint(ctx, stroke);
+    setInk(!!strokes.current.length);
+  }
+  function draw(e: PointerEvent<HTMLCanvasElement>, first: boolean) {
+    if (busy || e.currentTarget.closest("fieldset:disabled")) return;
     if (first) {
-      canvas.setPointerCapture(event.pointerId);
-      if (!hasInk) {
-        context.fillStyle = "#fff";
-        context.fillRect(0, 0, WIDTH, HEIGHT);
-      }
-      context.fillStyle = "#121212";
-      context.beginPath();
-      context.arc(x, y, 2, 0, 2 * Math.PI);
-      context.fill();
-      setHasInk(true);
-    } else if (previous) {
-      context.strokeStyle = "#121212";
-      context.lineWidth = 3 + (event.pointerType === "pen" ? event.pressure * 3 : 1);
-      context.lineCap = "round";
-      context.beginPath();
-      context.moveTo(previous.x, previous.y);
-      context.lineTo(x, y);
-      context.stroke();
-    }
-    stroke.current = { id: event.pointerId, x, y };
+      if (pointer.current !== null || e.button !== 0) return;
+      pointer.current = e.pointerId;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      strokes.current.push({ points: [], pen: e.pointerType === "pen" });
+    } else if (pointer.current !== e.pointerId) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const stroke = strokes.current.at(-1)!;
+    stroke.points.push([
+      ((e.clientX - rect.left) * 1200) / rect.width,
+      ((e.clientY - rect.top) * 900) / rect.height,
+      e.pressure,
+    ]);
+    redraw();
   }
-
-  function end(event: PointerEvent<HTMLCanvasElement>) {
-    if (stroke.current?.id === event.pointerId) stroke.current = null;
+  function end(e: PointerEvent<HTMLCanvasElement>) {
+    if (pointer.current === e.pointerId) pointer.current = null;
   }
-
-  function clear() {
-    const context = canvasRef.current?.getContext("2d", { alpha: false });
-    if (context) {
-      context.fillStyle = "#fff";
-      context.fillRect(0, 0, WIDTH, HEIGHT);
-    }
-    setHasInk(false);
-    setError(null);
-  }
-
-  async function send() {
-    if (sending.current || !hasInk || stroke.current) return;
-    sending.current = true;
+  function send() {
+    if (!canvas.current || pointer.current !== null) return;
     setBusy(true);
-    setError(null);
-    try {
-      const data = canvasRef.current?.toDataURL("image/jpeg", 0.82);
-      if (!data?.startsWith(PREFIX) || data.length - PREFIX.length > 640_000) {
-        throw new Error(t("recall.inkExportFailed"));
-      }
-      await onSend(data.slice(PREFIX.length));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("recall.pairFailed"));
-    } finally {
-      sending.current = false;
+    canvas.current.toBlob((blob) => {
       setBusy(false);
-    }
+      if (!blob) {
+        setError(true);
+        return;
+      }
+      attach(new File([blob], "ink.png", { type: "image/png" }));
+      strokes.current = [];
+      redraw();
+    });
   }
-
   return (
     <>
       <canvas
-        ref={canvasRef}
-        className="recall-ink"
-        width={WIDTH}
-        height={HEIGHT}
+        ref={canvas}
+        width="1200"
+        height="900"
         aria-label={t("recall.pad")}
-        onPointerDown={(event) => draw(event, true)}
-        onPointerMove={(event) => draw(event, false)}
+        className="study-ink"
+        onPointerDown={(e) => draw(e, true)}
+        onPointerMove={(e) => draw(e, false)}
         onPointerUp={end}
         onPointerCancel={end}
         onLostPointerCapture={end}
       />
-      {error ? (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      ) : null}
-      <div className="recall-actions">
+      <div className="row">
         <button
-          type="button"
-          className="secondary-button"
-          disabled={!hasInk || busy}
-          onClick={clear}
+          disabled={!ink || busy}
+          onClick={() => {
+            strokes.current.pop();
+            redraw();
+          }}
+        >
+          {c("Undo", "Rückgängig")}
+        </button>
+        <button
+          disabled={!ink || busy}
+          onClick={() => {
+            strokes.current = [];
+            redraw();
+          }}
         >
           {t("recall.clear")}
         </button>
-        <button
-          type="button"
-          className="primary-button"
-          disabled={!hasInk || busy}
-          onClick={() => void send()}
-        >
-          {t(busy ? "recall.sending" : sendLabel)}
+        <button disabled={!ink || busy} onClick={send}>
+          {c("Attach page", "Seite anhängen")}
         </button>
       </div>
+      {error && <p role="alert">{t("recall.inkExportFailed")}</p>}
     </>
   );
 }
