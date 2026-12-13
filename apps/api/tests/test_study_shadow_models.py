@@ -70,3 +70,13 @@ def test_empty_state_has_no_log_loss() -> None:
 def test_shadow_models_never_feed_states() -> None:
     source = Path(inspect.getfile(replay_module)).read_text(encoding="utf-8")
     assert "shadow" not in source
+
+
+def test_shadow_models_never_feed_planning() -> None:
+    from lecturepilot.study import planner
+
+    package = Path(inspect.getfile(planner)).parent
+    for path in sorted(package.glob("plan*.py")):
+        assert "shadow" not in path.read_text(encoding="utf-8").replace(
+            "shadow models never enter here", ""
+        ), path

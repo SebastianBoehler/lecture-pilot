@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+from datetime import datetime, timezone
 from typing import Annotated, Literal, Union
 
-from pydantic import AwareDatetime, Field, TypeAdapter, model_validator
+from pydantic import AwareDatetime, Field, TypeAdapter, field_validator, model_validator
 
 from lecturepilot.study.records import NonEmpty, StrictRecord
 
@@ -30,6 +31,13 @@ class _EventBase(StrictRecord):
     item_id: str | None = None
     item_revision: Annotated[int, Field(ge=1)] | None = None
     session_id: NonEmpty
+
+    @field_validator("ts")
+    @classmethod
+    def _utc(cls, value: datetime) -> datetime:
+        # Same-tzinfo datetimes compare and subtract on wall-clock time (wrong across DST),
+        # so every stored timestamp is normalised to UTC.
+        return value.astimezone(timezone.utc)
 
     def _require_item(self) -> None:
         if self.item_id is None or self.item_revision is None:

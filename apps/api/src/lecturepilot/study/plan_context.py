@@ -1,0 +1,133 @@
+"""Per-course planning context: indices over knowledge and state, item freshness, weights and
+time estimates. Built once per `plan` call; read-only afterwards."""
+
+from __future__ import annotations
+
+import math
+from datetime import datetime
+from statistics import median
+
+from lecturepilot.study.items import Item
+from lecturepilot.study.learner_state import EVIDENCE_VALUE, AttemptRecord
+from lecturepilot.study.plan_calendar import CourseCalendar
+from lecturepilot.study.plan_models import CoursePlanInput
+
+LESSON_MINUTES = 8
+READY_STATES = frozenset({"supported", "independent_once", "demonstrated_after_delay"})
+SECURE_STATES = frozenset({"independent_once", "demonstrated_after_delay"})
+
+
+def correction_minutes(est: int) -> int:
+    """Time to compare with the reference and repair the first faulty step."""
+    return max(2, math.ceil(0.5 * est))
+
+
+def attempt_minutes(item: Item) -> int:
+    return item.est_minutes + correction_minutes(item.est_minutes)
+
+
+def example_minutes(example: Item | None) -> int:
+    return max(3, math.ceil(0.5 * example.est_minutes)) if example else LESSON_MINUTES
+
+
+class CourseContext:
+    def __init__(self, data: CoursePlanInput, cal: CourseCalendar) -> None:
+        self.course = data.course
+        self.knowledge = data.knowledge
+        self.state = data.state
+        self.cal = cal
+        self.course_id = data.course.id
+        self.items = {i.id: i for i in data.knowledge.items}
+        self.concepts = {c.id: c for c in data.knowledge.concepts}
+        committed = data.state.committed()
+        self.attempts_by_item: dict[str, list[AttemptRecord]] = {}
+        for record in committed:
+            self.attempts_by_item.setdefault(record.item_id, []).append(record)
+        self.open_items = {a.item_id for a in data.state.open_attempts()}
+        self._weights = self._effective_weights()
+
+    # -- items -----------------------------------------------------------------------------
+    def usable(self, item: Item) -> bool:
+        return item.status == "active" and not self.state.is_flagged(item.id, item.revision)
+
+    def fresh(self, item_id: str) -> bool:
+        return (
+            item_id not in self.attempts_by_item
+            and item_id not in self.state.exposed_items
+            and item_id not in self.open_items
+        )
+
+    def last_attempt_at(self, item_id: str) -> datetime | None:
+        records = self.attempts_by_item.get(item_id)
+        return records[-1].committed_at if records else None
+
+    def concept_items(self, concept_id: str) -> list[Item]:
+        return sorted(
+            (i for i in self.items.values() if concept_id in i.concept_ids and self.usable(i)),
+            key=lambda i: i.id,
+        )
+
+    def family_items(self, family_id: str) -> list[Item]:
+        return sorted(
+            (i for i in self.items.values() if i.family_id == family_id and self.usable(i)),
+            key=lambda i: i.id,
+        )
+
+    def sealed_items(self) -> list[Item]:
+        return sorted((i for i in self.items.values() if i.status == "sealed"), key=lambda i: i.id)
+
+    def has_attempts(self) -> bool:
+        return bool(self.attempts_by_item)
+
+    def mode_committed(self, mode: str) -> list[AttemptRecord]:
+        return [a for a in self.state.committed() if a.mode == mode]
+
+    # -- concepts --------------------------------------------------------------------------
+    def concept_state(self, concept_id: str) -> str:
+        track = self.state.concepts.get(concept_id)
+        return track.state if track else "untested"
+
+    def evidence(self, concept_id: str) -> float:
+        return EVIDENCE_VALUE[self.concept_state(concept_id)]
+
+    def weight(self, concept_id: str) -> float:
+        return self._weights.get(concept_id, 0.0)
+
+    def prerequisites_ready(self, concept_id: str) -> bool:
+        concept = self.concepts[concept_id]
+        return all(self.concept_state(p) in READY_STATES for p in concept.prerequisites)
+
+    def _effective_weights(self) -> dict[str, float]:
+        """Exam weight for priority. Unknown-basis weights use the median known weight (else 1);
+        a prerequisite inherits the weight of any not-yet-secure dependent so it cannot starve."""
+        known = [c.exam_weight for c in self.concepts.values() if c.weight_basis != "unknown"]
+        fallback = median(known) if known else 1.0
+        own = {
+            c.id: (fallback if c.weight_basis == "unknown" else c.exam_weight)
+            for c in self.concepts.values()
+        }
+        weights = dict(own)
+        for concept in self.concepts.values():
+            if self.concept_state(concept.id) in SECURE_STATES:
+                continue
+            for ancestor in self._ancestors(concept.id):
+                weights[ancestor] = max(weights[ancestor], own[concept.id])
+        return weights
+
+    def _ancestors(self, concept_id: str) -> set[str]:
+        seen: set[str] = set()
+        stack = list(self.concepts[concept_id].prerequisites)
+        while stack:
+            node = stack.pop()
+            if node not in seen:
+                seen.add(node)
+                stack.extend(self.concepts[node].prerequisites)
+        return seen
+
+    def uncovered_fraction(self) -> float:
+        total = sum(self._weights.values())
+        if not self.concepts:
+            return 0.0
+        if total == 0:
+            return sum(1 - self.evidence(c) for c in self.concepts) / len(self.concepts)
+        return sum(w * (1 - self.evidence(c)) for c, w in self._weights.items()) / total

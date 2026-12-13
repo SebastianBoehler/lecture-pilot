@@ -207,3 +207,41 @@ class Stream:
         **fields: Any,
     ) -> None:
         self.events.append(cls(**self._base(ts, item_id, revision), **fields))
+
+
+def plan_input(stream: "Stream", kb: KnowledgeSnapshot, crs: Course, now: datetime):
+    from lecturepilot.study.plan_models import CoursePlanInput
+    from lecturepilot.study.replay import replay
+
+    return CoursePlanInput(course=crs, knowledge=kb, state=replay(stream.events, kb, now))
+
+
+def plan_one(
+    stream: "Stream",
+    kb: KnowledgeSnapshot,
+    crs: Course,
+    now: datetime,
+    minutes: int = 60,
+    tz: str = "UTC",
+):
+    from lecturepilot.study.plan_models import StudyBudget
+    from lecturepilot.study.planner import plan
+
+    budget = StudyBudget(daily_minutes=minutes, timezone=tz)
+    return plan([plan_input(stream, kb, crs, now)], now, budget).course(crs.id)
+
+
+def standard_kb(**extra: Any) -> KnowledgeSnapshot:
+    """a (3) -> b (2); c (1); d (2) confusable with a. Two 2-item families per concept."""
+    concepts = [
+        concept("a", 3.0, confusable_with=["d"]),
+        concept("b", 2.0, prerequisites=["a"]),
+        concept("c", 1.0),
+        concept("d", 2.0),
+    ]
+    items = [
+        item(f"{cid}{n}", [cid], family=f"f{cid}{(n + 1) // 2}", est=4)
+        for cid in "abcd"
+        for n in (1, 2, 3, 4)
+    ]
+    return knowledge(concepts, items, **extra)

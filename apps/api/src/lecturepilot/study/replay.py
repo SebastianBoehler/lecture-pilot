@@ -8,7 +8,7 @@ attempted; distinctness and freshness bind to the item id.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import datetime, timezone
 
 from lecturepilot.study.attempt_fold import AttemptDraft, Fold, fold_events
 from lecturepilot.study.events import StudyEvent
@@ -26,6 +26,7 @@ def replay(
 ) -> LearnerState:
     if now.tzinfo is None:
         raise ValueError("replay needs a timezone-aware `now`")
+    now = now.astimezone(timezone.utc)
     ordered = _ordered(events, knowledge.course_id, now)
     fold = fold_events(ordered)
     attempts = _attempt_records(fold, knowledge)
