@@ -2,16 +2,19 @@
   align-content: start;
   grid-template-columns: minmax(0, 1fr);
   display: grid;
-  gap: 18px;
-  width: min(960px, calc(100% - 32px));
+  gap: 28px;
+  width: min(1032px, 100% - 2 * var(--gutter));
+  overflow-wrap: anywhere;
   margin: 0 auto;
-  padding: 40px 0;
+  padding: clamp(32px, 5vw, 64px) 0;
 }
 
 .course-screen h1 {
   margin: 0;
-  font-size: clamp(26px, 3vw, 34px);
-  line-height: 1.15;
+  font-size: clamp(1.75rem, 3vw, 2rem);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  font-weight: 650;
 }
 
 .course-screen-header {
@@ -25,12 +28,6 @@
 .course-screen-header p {
   margin: 4px 0 0;
   color: var(--color-text-secondary);
-}
-
-.course-eyebrow {
-  color: var(--color-text-tertiary);
-  font-size: 13px;
-  font-weight: 650;
 }
 
 .course-header-actions,
@@ -58,6 +55,10 @@
 }
 
 .primary-button {
+  padding: 10px 20px;
+  min-height: 44px;
+  line-height: 1.25;
+  font-weight: 630;
   border-color: var(--color-accent-primary);
   color: var(--color-on-accent);
   background: var(--color-accent-primary);
@@ -103,9 +104,9 @@
   grid-template-columns: auto 1fr;
   gap: 2px 12px;
   width: 100%;
-  border: 1px solid var(--color-border-primary);
-  border-radius: 8px;
-  padding: 14px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--color-border-primary);
+  padding: 16px 0;
   color: var(--color-text-primary);
   background: var(--color-bg-primary);
   text-align: left;
@@ -128,16 +129,14 @@
 
 .course-list-meta {
   color: var(--color-text-secondary);
-  font-size: 13px;
+  font-size: 0.94rem;
 }
 
 .course-empty {
   display: grid;
   justify-items: start;
   gap: 10px;
-  border: 1px dashed var(--color-border-primary);
-  border-radius: 8px;
-  padding: 20px;
+  padding: 16px 0;
   color: var(--color-text-secondary);
 }
 
@@ -170,11 +169,12 @@
 .course-form input,
 .course-form select,
 .course-form textarea {
-  border: 1px solid var(--color-border-primary);
-  border-radius: var(--control-radius);
-  padding: 8px 10px;
+  border: 1px solid var(--color-border-strong);
+  min-width: 0;
+  border-radius: 8px;
+  padding: 10px 12px;
   color: var(--color-text-primary);
-  background: var(--color-bg-primary);
+  background: var(--color-bg-secondary);
 }
 
 .course-form-actions {

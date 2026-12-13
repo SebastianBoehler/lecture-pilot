@@ -48,31 +48,36 @@ export default function Lesson({ cid, conceptId, go, activity }: Props) {
   if ("status" in value)
     return <p role="status">{c("Generating lesson…", "Lektion wird erstellt…")}</p>;
   return (
-    <article className="study item" key={value.generated_at}>
-      <DocumentBody
-        activity={activity}
-        cid={cid}
-        conceptId={conceptId}
-        go={go}
-        markdown={value.markdown}
-      />
-      <Sources sources={value.sources} />
-      <div className="row">
-        <button onClick={() => go({ view: "course", courseId: cid, tab: "lessons" })}>
-          {c("All lessons", "Alle Lektionen")}
-        </button>
-        <button
-          disabled={regenerate.isPending}
-          onClick={() => {
-            if (window.confirm(c("Replace this lesson?", "Diese Lektion ersetzen?")))
-              regenerate.mutate();
-          }}
-        >
-          {c("Regenerate lesson", "Lektion neu erstellen")}
-        </button>
-      </div>
-      <Problem error={regenerate.error} />
-    </article>
+    <div className="study-spread">
+      <article className="study lesson-page" key={value.generated_at}>
+        <DocumentBody
+          activity={activity}
+          cid={cid}
+          conceptId={conceptId}
+          go={go}
+          markdown={value.markdown}
+        />
+
+        <div className="row">
+          <button onClick={() => go({ view: "course", courseId: cid, tab: "lessons" })}>
+            {c("All lessons", "Alle Lektionen")}
+          </button>
+          <button
+            disabled={regenerate.isPending}
+            onClick={() => {
+              if (window.confirm(c("Replace this lesson?", "Diese Lektion ersetzen?")))
+                regenerate.mutate();
+            }}
+          >
+            {c("Regenerate lesson", "Lektion neu erstellen")}
+          </button>
+        </div>
+        <Problem error={regenerate.error} />
+      </article>
+      <aside className="study study-margin">
+        <Sources sources={value.sources} />
+      </aside>
+    </div>
   );
 }
 function DocumentBody({ cid, conceptId, go, markdown, activity }: Props & { markdown: string }) {

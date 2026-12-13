@@ -25,7 +25,6 @@ export function CourseMaterials({
     <main className="course-screen">
       <header className="course-screen-header">
         <div>
-          <p className="course-eyebrow">{course.title}</p>
           <h1>{t("materials.title")}</h1>
           <p>{t("materials.help")}</p>
         </div>

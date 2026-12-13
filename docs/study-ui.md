@@ -69,6 +69,7 @@ overdue_days`. Show the public label and reason. Hidden entries also suppress th
 - An item carries `id, revision, family_id, concept_ids, form, origin, points, est_minutes,
 stem, subparts[{label,stem,points?}], choices[{id,text}], anchors, variant, ordering_steps`.
   Numeric and multiple-choice forms also accept optional working and photos.
+  Only after reveal show attempt anchors and tutor citations.
   Ordering uses shuffled `ordering_steps[{id,text}]` with opaque IDs. A move or **Keep this
   order** records a response. An MCQ with `without_choices` uses free response.
 - `GET attempts/{aid}` restores `attempt_id, course_id, stage, mode, variant, item, assisted,

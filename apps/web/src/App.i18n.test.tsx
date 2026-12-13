@@ -28,3 +28,13 @@ describe("LecturePilot app shell i18n", () => {
     vi.unstubAllGlobals();
   });
 });
+it("remembers an explicit theme and keeps the language name readable", async () => {
+  vi.stubGlobal("fetch", mockLocalApi());
+  localStorage.setItem("lecturepilot.locale", "en");
+  localStorage.setItem("lecturepilot.theme", "dark");
+  render(<App />);
+  expect(document.documentElement.dataset.theme).toBe("dark");
+  expect(screen.getByText("Deutsch")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: /light/i }));
+  expect(localStorage.getItem("lecturepilot.theme")).toBe("light");
+});

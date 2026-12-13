@@ -10,20 +10,20 @@ import { useI18n } from "../i18n/i18n";
 import { formatLectureDate } from "../shared/lectureDate";
 import type { Course } from "../shared/types";
 import type { CourseTab } from "../shell/appRoute";
-import { coursePanelId, courseTabId, CourseTabs } from "./CourseTabs";
+import { coursePanelId, courseTabId } from "./CourseTabs";
 
 export function CoursePage({
   course,
   go,
   tab,
-  onTab,
+
   onMaterials,
   onSettings,
 }: {
   course: Course;
   go: Go;
   tab: CourseTab;
-  onTab: (tab: CourseTab) => void;
+
   onMaterials: () => void;
   onSettings: () => void;
 }) {
@@ -48,11 +48,11 @@ export function CoursePage({
           </button>
         </div>
       </header>
-      <CourseTabs activeTab={tab} onChange={onTab} />
+
       <section
-        aria-labelledby={courseTabId(tab)}
+        aria-labelledby={courseTabId(tab === "lessons" ? "map" : tab)}
         className="workspace-tab-panel"
-        id={coursePanelId(tab)}
+        id={coursePanelId(tab === "lessons" ? "map" : tab)}
         role="tabpanel"
       >
         <Suspense fallback={<p role="status">{t("app.loadingView")}</p>}>

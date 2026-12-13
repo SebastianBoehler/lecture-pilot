@@ -1,0 +1,8 @@
+.study .timer {
+  position: sticky;
+  top: var(--app-header-height);
+  background: var(--color-bg-primary);
+  padding: 10px 0;
+  z-index: 2;
+  font-variant-numeric: tabular-nums;
+}

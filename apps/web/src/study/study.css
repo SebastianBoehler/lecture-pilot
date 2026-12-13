@@ -1,3 +1,6 @@
+@import "./answers.css";
+@import "./exams.css";
+@import "./topics.css";
 .study {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -7,9 +10,9 @@
   overflow-wrap: anywhere;
 }
 .study.item {
-  width: min(100%, 740px);
+  width: min(100%, 680px);
   margin-inline: auto;
-  font-size: 16px;
+  font-size: 1rem;
 }
 .study :where(h2, h3, p, figure, fieldset, blockquote, ol) {
   margin: 0;
@@ -19,14 +22,16 @@
   letter-spacing: -0.02em;
 }
 .study h3 {
-  font-size: 16px;
+  font-size: 1.2rem;
+  letter-spacing: -0.015em;
+  font-weight: 640;
 }
 .study :where(p + p, p + ul, p + ol, details[open] > summary) {
   margin-block: 8px;
 }
 .study :where(small, legend) {
   color: var(--color-text-secondary);
-  font-size: 14px;
+  font-size: 0.94rem;
 }
 .study :where(fieldset, section) {
   min-width: 0;
@@ -60,19 +65,19 @@
   color: inherit;
   max-width: 100%;
   min-width: 0;
-  background: var(--color-bg-primary);
+  background: var(--color-bg-secondary);
   padding: 7px 10px;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--control-radius);
 }
 .study :where(button:not([class]), button.secondary-button) {
   color: var(--color-text-primary);
-  background: var(--color-bg-secondary);
-  min-height: 36px;
+  background: transparent;
+  min-height: var(--control-height);
   border: 1px solid var(--color-border-primary);
   border-radius: var(--control-radius);
   padding: 6px 12px;
-  font-size: 14px;
+  font-size: 0.94rem;
   font-weight: 550;
 }
 .study button {
@@ -108,50 +113,17 @@
   align-items: center;
   gap: 12px;
   cursor: pointer;
-  padding: 9px 5px;
+  padding: 10px 8px;
+  min-height: 44px;
 }
 .study .option:has(:checked) {
-  background: var(--color-bg-secondary);
+  background: var(--color-bg-tertiary);
 }
 .study a,
 .study summary {
   cursor: pointer;
   color: var(--color-accent-primary);
   font-weight: 550;
-}
-.study .stem {
-  font-size: 18px;
-  line-height: 1.65;
-}
-.study :where(img, svg) {
-  max-width: 100%;
-}
-.study .answer-photo {
-  max-height: 300px;
-  object-fit: contain;
-}
-.study-ink {
-  width: 100%;
-  height: auto;
-  background: white;
-  touch-action: none;
-  cursor: crosshair;
-  border: 1px solid var(--color-border-strong);
-}
-.study .drag {
-  touch-action: none;
-  cursor: grab;
-}
-.study ol .row {
-  margin-bottom: 8px;
-}
-.study .timer {
-  position: sticky;
-  top: var(--app-header-height);
-  background: var(--color-bg-primary);
-  padding: 10px 0;
-  z-index: 2;
-  font-variant-numeric: tabular-nums;
 }
 .study table {
   width: 100%;
@@ -172,51 +144,6 @@
   padding-left: 12px;
   border-left: 3px solid var(--color-border-strong);
 }
-.study .concept {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  width: 100%;
-  padding: 10px 12px;
-  text-align: left;
-  background: var(--color-bg-secondary);
-  color: inherit;
-  border: 1px solid var(--color-border-primary);
-  border-left: 4px solid var(--evidence, var(--color-border-strong));
-  border-radius: var(--control-radius);
-}
-.study .concept:hover,
-.study .concept[aria-pressed="true"] {
-  border-color: var(--color-border-focus);
-}
-.study .concept.needs_work {
-  --evidence: var(--color-danger);
-}
-.study .concept.relearning {
-  --evidence: color-mix(in srgb, var(--color-danger) 75%, var(--color-text-primary));
-}
-.study .concept.supported {
-  --evidence: color-mix(in srgb, var(--color-accent-primary) 40%, var(--color-text-primary));
-}
-.study .concept.independent_once {
-  --evidence: var(--color-accent-primary);
-}
-.study .concept.demonstrated_after_delay {
-  --evidence: var(--color-success);
-}
-.study-graph {
-  height: clamp(320px, 55vh, 600px);
-  border: 1px solid var(--color-border-primary);
-}
-.study-graph .concept button {
-  font-size: 14px;
-  max-height: 78px;
-  overflow: auto;
-  line-height: 1.35;
-  width: 100%;
-}
 @media (max-width: 600px) {
   .study {
     gap: 12px;
@@ -228,11 +155,11 @@
     width: 100%;
   }
   .study button {
-    min-height: 40px;
+    min-height: 44px;
   }
   .study th,
   .study td {
     padding: 5px;
-    font-size: 14px;
+    font-size: 0.94rem;
   }
 }

@@ -1,3 +1,4 @@
+import { materialName } from "../courses/materialName";
 import { useEffect, useRef, useState } from "react";
 import { TutorComposer } from "../lesson/TutorComposer";
 import { useI18n } from "../i18n/i18n";
@@ -16,7 +17,12 @@ export function Sources({ sources }: { sources: Anchor[] }) {
       </summary>
       {sources.map((s, i) => (
         <div key={i}>
-          <strong>{s.path ?? s.material_digest}</strong> · {c("Page", "Seite")} {s.page}
+          <strong>
+            {s.path
+              ? materialName(s.path, i, c("Source", "Quelle"))
+              : c("Source ", "Quelle ") + (i + 1)}
+          </strong>{" "}
+          · {c("Page", "Seite")} {s.page}
           {s.page_end ? "–" + s.page_end : ""}
           {s.excerpt && <blockquote>{s.excerpt}</blockquote>}
         </div>
@@ -47,12 +53,14 @@ export function Tutor({
   scope,
   assisted = false,
   disabled = false,
+  showSources = true,
   onAssisted,
   onBusy,
 }: {
   cid: string;
   scope: TutorScope;
   assisted?: boolean;
+  showSources?: boolean;
   disabled?: boolean;
   onAssisted?: () => void;
   onBusy?: (busy: boolean) => void;
@@ -102,7 +110,7 @@ export function Tutor({
             <div key={i}>
               <strong>{question}</strong>
               <Text text={reply.message} />
-              <Sources sources={reply.citations ?? []} />
+              {showSources && <Sources sources={reply.citations ?? []} />}
             </div>
           ))}
           {live && (

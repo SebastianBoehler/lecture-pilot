@@ -134,6 +134,7 @@
 }
 
 .material-error {
+  overflow-wrap: anywhere;
   grid-column: 1 / -1;
   color: var(--color-danger);
   font-size: 13px;

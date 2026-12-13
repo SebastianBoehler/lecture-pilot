@@ -102,12 +102,6 @@ export function AppRoutes({ courses, learnerProfile, route, go }: AppRoutesProps
   if (route.view !== "course")
     return (
       <main className="course-screen">
-        <header className="course-screen-header">
-          <h1>{course.title}</h1>
-          <button className="secondary-button" onClick={openCourse}>
-            {t("course.tab.today")}
-          </button>
-        </header>
         <Suspense fallback={<ViewLoadingState />}>
           {route.view === "attempt" ? (
             <ItemCard cid={courseId} aid={route.attemptId} key={route.attemptId} go={go} />
@@ -133,7 +127,6 @@ export function AppRoutes({ courses, learnerProfile, route, go }: AppRoutesProps
       tab={route.tab}
       onMaterials={() => go({ view: "materials", courseId })}
       onSettings={() => go({ view: "course-settings", courseId })}
-      onTab={(tab) => go({ view: "course", courseId, tab }, true)}
     />
   );
 }

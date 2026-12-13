@@ -19,7 +19,11 @@ function App() {
         defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, gcTime: 0 } },
       }),
   );
-  const [theme, setTheme] = useState<Theme>("light");
+  const [theme, setTheme] = useState<Theme>(() => {
+    const saved = localStorage.getItem("lecturepilot.theme");
+    if (saved === "light" || saved === "dark") return saved;
+    return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  });
   const [locale, setLocale] = useState<Locale>(() => readLocalePreference());
   const { navigate, route } = useAppRoute();
   const courses = useCourses();
@@ -46,13 +50,32 @@ function App() {
     <QueryClientProvider client={client}>
       <I18nProvider locale={locale} setLocale={setLocale}>
         <div className="app-shell">
+          <button
+            className="skip-link"
+            onClick={() => {
+              const main = document.querySelector("main");
+              if (main) {
+                main.tabIndex = -1;
+                main.focus();
+              }
+            }}
+          >
+            {locale === "de" ? "Zum Inhalt" : "Skip to content"}
+          </button>
           <AppHeader
-            activeView={route.view}
+            route={route}
+            courseName={
+              "courseId" in route
+                ? courses.courses?.find((x) => x.id === route.courseId)?.title
+                : undefined
+            }
+            go={go}
             theme={theme}
-            onOpenCourses={() => go({ view: "courses" })}
-            onOpenPrivacy={() => go({ view: "privacy" })}
-            onOpenProfile={() => go({ view: "profile" })}
-            onToggleTheme={() => setTheme(theme === "light" ? "dark" : "light")}
+            onToggleTheme={() => {
+              const next = theme === "light" ? "dark" : "light";
+              setTheme(next);
+              localStorage.setItem("lecturepilot.theme", next);
+            }}
           />
           <AppRoutes courses={courses} learnerProfile={learnerProfile} route={route} go={go} />
         </div>

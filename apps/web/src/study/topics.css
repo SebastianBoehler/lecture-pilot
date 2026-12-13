@@ -1,0 +1,45 @@
+.study .concept {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+  padding: 10px 12px;
+  text-align: left;
+  background: var(--color-bg-secondary);
+  color: inherit;
+  border: 1px solid var(--color-border-primary);
+  border-left: 4px solid var(--evidence, var(--color-border-strong));
+  border-radius: var(--control-radius);
+}
+.study .concept:hover,
+.study .concept[aria-pressed="true"] {
+  border-color: var(--color-border-focus);
+}
+.study .concept.needs_work {
+  --evidence: var(--color-danger);
+}
+.study .concept.relearning {
+  --evidence: color-mix(in srgb, var(--color-danger) 75%, var(--color-text-primary));
+}
+.study .concept.supported {
+  --evidence: color-mix(in srgb, var(--color-accent-primary) 40%, var(--color-text-primary));
+}
+.study .concept.independent_once {
+  --evidence: var(--color-accent-primary);
+}
+.study .concept.demonstrated_after_delay {
+  --evidence: var(--color-success);
+}
+.study-graph {
+  height: clamp(320px, 55vh, 600px);
+  border: 1px solid var(--color-border-primary);
+}
+.study-graph .concept button {
+  font-size: 14px;
+  max-height: 78px;
+  overflow: auto;
+  line-height: 1.35;
+  width: 100%;
+}

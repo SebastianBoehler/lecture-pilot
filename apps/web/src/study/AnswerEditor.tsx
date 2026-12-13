@@ -7,7 +7,11 @@ import { useCopy } from "./ui";
 const Images = lazy(() => import("./Images"));
 const Formula = lazy(() => import("./Formula"));
 export function Text({ text }: { text: string }) {
-  return <MathText text={text} mode="block" highlightedText={null} allowLinks={false} />;
+  return (
+    <div className="reading">
+      <MathText text={text} mode="block" highlightedText={null} allowLinks={false} />
+    </div>
+  );
 }
 export function Stem({ item }: { item: Item }) {
   return (

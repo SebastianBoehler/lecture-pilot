@@ -40,3 +40,17 @@ it("never displays a total for an uncertain score", async () => {
   expect(await screen.findByText(/Result incomplete/)).toBeVisible();
   expect(screen.queryByText(/Total ·/)).toBeNull();
 });
+it("keeps anchors out of the attempt until the reveal", async () => {
+  const linked = {
+    ...attempt,
+    item: { ...item, anchors: [{ path: "notes.pdf", page: 5, material_digest: "opaque" }] },
+  };
+  const first = open(root + "/attempts/a", () => linked);
+  await screen.findByText("Commit answer");
+  expect(screen.queryByText("notes.pdf")).toBeNull();
+  first.unmount();
+  const exam = submitted(mock);
+  const { user } = open(root + "/attempts/a", () => ({ ...exam.results[0], item: linked.item }));
+  await user.click(await screen.findByText(/Sources/));
+  expect(screen.getByText("notes.pdf")).toBeVisible();
+});

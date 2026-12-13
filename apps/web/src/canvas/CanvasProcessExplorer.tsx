@@ -58,15 +58,15 @@ export function ProcessExplorer({ block, className, sourceMarker }: ProcessExplo
         })}
       </ol>
       <div className="canvas-process-detail" aria-live="polite">
+        <h4>
+          <MathText highlightedText={null} text={activeTitle} />
+        </h4>
         <span>
           {t("component.process.progress", {
             current: safeIndex + 1,
             total: steps.length,
           })}
         </span>
-        <h4>
-          <MathText highlightedText={null} text={activeTitle} />
-        </h4>
         <p>
           <MathText highlightedText={null} text={active.text} />
         </p>
