@@ -112,6 +112,17 @@ it("ends with a clear reason when the server closes the call", async () => {
   expect(screen.getByRole("button", { name: "Start again" })).toBeVisible();
 });
 
+it("focuses the talk button once ready, so Space talks at once", async () => {
+  renderWithI18n(<Harness />);
+  fireEvent.click(screen.getByText("Go"));
+  (document.activeElement as HTMLElement | null)?.blur();
+  await screen.findByText("Ready · Mic off");
+  const talk = screen.getByRole("button", { name: "Hold to talk" });
+  expect(talk).toHaveFocus();
+  expect(talk).toHaveAttribute("aria-keyshortcuts", "Space");
+  expect(talk).toHaveTextContent("Space");
+});
+
 it("asks for assisted consent when the topic has an unanswered problem", async () => {
   status = 409;
   renderWithI18n(<Harness />);

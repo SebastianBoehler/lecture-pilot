@@ -23,6 +23,16 @@ export function VoiceControls({
   const { state, release, discard, stop, end, holder, grab, dropPointerHold } = voice;
   const live = isLive(state.phase);
   useEffect(() => dropPointerHold, [dropPointerHold]);
+  const talk = useRef<HTMLButtonElement>(null);
+  const ready = state.phase === "ready";
+  useEffect(() => {
+    // Once the call can take a turn, Space should talk at once: focus the talk button unless
+    // the learner is typing or working elsewhere.
+    const active = document.activeElement;
+    const typing = !!active?.closest("input, textarea, select, [contenteditable='true']");
+    const idle = !active || active === document.body || !!active.closest(".conversation");
+    if (ready && idle && !typing) talk.current?.focus({ preventScroll: true });
+  }, [ready]);
 
   const pointerDown = (event: PointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0 || !event.isPrimary || holder()) return;
@@ -48,7 +58,9 @@ export function VoiceControls({
         <>
           <div className="row">
             <button
+              ref={talk}
               className="primary-button voice-talk"
+              aria-keyshortcuts="Space"
               aria-pressed={state.phase === "talking"}
               onPointerDown={pointerDown}
               onPointerUp={pointerUp}
@@ -62,6 +74,7 @@ export function VoiceControls({
               }}
             >
               {talkLabel(state, c)}
+              {!compact && <kbd aria-hidden="true">{c("Space", "Leertaste")}</kbd>}
             </button>
             {!compact && state.phase === "speaking" && (
               <button onClick={stop}>{c("Stop reply", "Antwort stoppen")}</button>
@@ -75,7 +88,6 @@ export function VoiceControls({
               </button>
             )}
           </div>
-          {!compact && <small>{c("Hold Space to talk", "Leertaste zum Sprechen halten")}</small>}
         </>
       )}
       {state.phase === "connecting" && (
