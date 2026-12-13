@@ -34,12 +34,17 @@ def test_criteria_check_rejects_undelimited_math():
     _check(None)(_criteria(r"Nennt \(\lim_{x\to-\infty} F(x) = 0\)."))
     with pytest.raises(ValueError, match="inside"):
         _check(None)(_criteria(r"Nennt lim_{x\to-\infty} F(x) = 0."))
+    _check(None, notation=False)(_criteria(r"Nennt lim_{x\to-\infty} F(x) = 0."))  # kept stale
 
 
 def _request(validate) -> ModelRequest:
     return ModelRequest(
         step="criteria", instructions="", context="", prompt="p", schema={}, validate=validate
     )
+
+
+def _any(output: dict) -> dict:
+    return output
 
 
 def _validate(output: dict) -> dict:
@@ -55,10 +60,10 @@ async def test_recheck_redoes_a_saved_artifact_that_fails_current_checks(tmp_pat
     store.put("criteria", K2, {"output": {"text": r"\(p_{ij}\)"}})
     model = FakeModel({"criteria": lambda r: {"text": r"\(p_{ij}\)"}})
     runner = StepRunner(model, store, {})
-    assert (await runner.call(_request(_validate), K2, recheck=True))["output"]["text"]
+    assert (await runner.call(_request(_validate), K2, tolerate=_any))["output"]["text"]
     assert not model.requests  # a valid saved artifact is reused
     assert (await runner.call(_request(_validate), K1))["output"]["text"] == "p_{ij}"
-    redone = await runner.call(_request(_validate), K1, recheck=True)
+    redone = await runner.call(_request(_validate), K1, tolerate=_any)
     assert redone["output"]["text"] == r"\(p_{ij}\)" and len(model.requests) == 1
     assert store.get("criteria", K1)["output"]["text"] == r"\(p_{ij}\)"
 
@@ -68,7 +73,7 @@ async def test_recheck_keeps_the_saved_artifact_when_no_model_can_redo_it(tmp_pa
     store = ArtifactStore(KnowledgePaths(layout, course_id))
     store.put("criteria", K1, {"output": {"text": "p_{ij}"}})
     offline = StepRunner(OfflineModel(), store, {})
-    kept = await offline.call(_request(_validate), K1, recheck=True)
+    kept = await offline.call(_request(_validate), K1, tolerate=_any)
     assert kept["output"]["text"] == "p_{ij}"
     assert not offline.step("criteria").errors  # offline cannot redo: no failure
 
@@ -78,10 +83,10 @@ async def test_a_sealed_recheck_finds_criteria_saved_while_the_paper_was_open(tm
     store = ArtifactStore(KnowledgePaths(layout, course_id))
     store.put("criteria", K1, {"output": {"text": "p_{ij}"}})
     offline = SealedRunner(OfflineModel(), store, {})
-    kept = await offline.call(_request(_validate), K1, recheck=True)
+    kept = await offline.call(_request(_validate), K1, tolerate=_any)
     assert kept["output"]["text"] == "p_{ij}"
     model = FakeModel({"sealed-criteria": lambda r: {"text": r"\(p_{ij}\)"}})
-    redone = await SealedRunner(model, store, {}).call(_request(_validate), K1, recheck=True)
+    redone = await SealedRunner(model, store, {}).call(_request(_validate), K1, tolerate=_any)
     assert redone["output"]["text"] == r"\(p_{ij}\)"
     assert store.get("sealed-criteria", K1)["output"]["text"] == r"\(p_{ij}\)"
 
@@ -91,8 +96,25 @@ async def test_a_failed_redo_keeps_the_saved_result_and_says_so(tmp_path):
     store = ArtifactStore(KnowledgePaths(layout, course_id))
     store.put("criteria", K1, {"output": {"text": "p_{ij}"}})
     runner = StepRunner(FakeModel({"criteria": lambda r: {"text": "q_{ij}"}}), store, {})
-    kept = await runner.call(_request(_validate), K1, recheck=True)
+    kept = await runner.call(_request(_validate), K1, tolerate=_any)
     assert kept["output"]["text"] == "p_{ij}"
     assert runner.step("criteria").errors == [
         "criteria: redo failed (ValueError); kept the saved result"
     ]
+
+
+async def test_a_failed_redo_never_keeps_criteria_that_fail_substantive_checks(tmp_path):
+    from lecturepilot.study.ingest.calls import MissingArtifact
+
+    layout, course_id = make_course(tmp_path)
+    store = ArtifactStore(KnowledgePaths(layout, course_id))
+    store.put("criteria", K1, {"output": {"text": "p_{ij}", "points": 1}})
+
+    def five_points(output: dict) -> dict:
+        if output["points"] != 5:
+            raise ValueError("criterion points sum to 1, expected 5")
+        return output
+
+    offline = StepRunner(OfflineModel(), store, {})
+    with pytest.raises(MissingArtifact):
+        await offline.call(_request(_validate), K1, tolerate=five_points)

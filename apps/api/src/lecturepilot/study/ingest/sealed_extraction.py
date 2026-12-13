@@ -39,11 +39,9 @@ class SealedRunner(StepRunner):
             found = await super().cached(logical, key, valid)
         return found
 
-    async def call(
-        self, request: ModelRequest, key: str, *, extra: dict | None = None, recheck: bool = False
-    ) -> dict:
+    async def call(self, request: ModelRequest, key: str, *, extra=None, tolerate=None) -> dict:
         sealed = replace(request, step=PREFIX + request.step.removeprefix(PREFIX))
-        return await super().call(sealed, key, extra=extra, recheck=recheck)
+        return await super().call(sealed, key, extra=extra, tolerate=tolerate)
 
     async def put(self, step: str, key: str, value: dict) -> dict:
         return await super().put(PREFIX + step, key, value)

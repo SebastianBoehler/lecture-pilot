@@ -70,7 +70,7 @@ def task_points(draft: Draft) -> float | None:
     return None
 
 
-def _check(points: float | None):
+def _check(points: float | None, notation: bool = True):
     def check(output: CriteriaOut) -> None:
         if not 1 <= len(output.criteria) <= 10:
             raise ValueError("give between 1 and 10 criteria")
@@ -78,7 +78,7 @@ def _check(points: float | None):
             raise ValueError("criteria need text and non-negative points")
         if not any(c.required for c in output.criteria):
             raise ValueError("at least one criterion must be required")
-        for c in output.criteria:
+        for c in output.criteria if notation else ():
             if fragment := bare_latex(c.text):
                 raise ValueError(f"put the math around {fragment!r} inside \\( \\): {c.text}")
         total = sum(c.points for c in output.criteria)
@@ -148,5 +148,8 @@ async def derive_criteria(
     )
     terms = [] if draft.reference else list(terms)
     key = criteria_key(draft, source, course, terms)
-    record = await runner.call(request, key, recheck=True)  # older notation is redone
+    # Older notation is redone; if that fails, the saved criteria stay only when they pass
+    # every other check (a wrong point total or empty criterion is never kept).
+    lenient = parser(CriteriaOut, _check(points, notation=False))
+    record = await runner.call(request, key, tolerate=lenient)
     return record["output"]

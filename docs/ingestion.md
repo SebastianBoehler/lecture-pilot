@@ -34,7 +34,8 @@ from digits.
 Criteria keep math inside `\( \)` (or `$ $`, `\[ \]`), because the app renders LaTeX only there; a
 criterion with a bare `\frac` or `p_{ij}` is sent back to the model. Saved criteria are checked
 against this rule on every run and redone when a model is available, so only affected items cost a
-call; offline rebuilds keep the saved ones.
+call. Offline rebuilds, or a failed redo, keep a saved criterion only when it passes every other
+check (point total, required criterion, non-empty text).
 
 Deterministic steps between calls: label join of tasks and solutions, near-duplicate families
 (3-gram Jaccard ≥0.7), fuzzy anchor validation (≥80% of quote tokens in one window of the

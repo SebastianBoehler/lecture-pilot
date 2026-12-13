@@ -83,19 +83,25 @@ class StepRunner:
         return found
 
     async def call(
-        self, request: ModelRequest, key: str, *, extra: dict | None = None, recheck: bool = False
+        self,
+        request: ModelRequest,
+        key: str,
+        *,
+        extra: dict | None = None,
+        tolerate: Callable[[dict], object] | None = None,
     ) -> dict:
         """Return the saved artifact for `key`, or make the call and save it as a resume point.
-        With `recheck`, a saved artifact that fails the request's current validator is redone
-        when a model is available; it is kept if no model can produce a valid one."""
-        valid = request.validate if recheck else None
+        With `tolerate`, a saved artifact that fails the request's current validator is redone
+        when a model is available; if none can produce a valid one, it is kept only when it
+        passes `tolerate` (the checks a stale result must still meet)."""
+        valid = request.validate if tolerate is not None else None
         found = await self.cached(request.step, key, valid)
         if found is not None:
             return found
         try:
             return await self._call(request, key, extra)
         except (MissingArtifact, ModelExecutionError, ValueError) as exc:
-            stale = await self.cached(request.step, key) if valid is not None else None
+            stale = await self.cached(request.step, key, tolerate) if tolerate else None
             if stale is None:
                 raise
             if not isinstance(exc, MissingArtifact):  # offline is no failure; a failed redo is
