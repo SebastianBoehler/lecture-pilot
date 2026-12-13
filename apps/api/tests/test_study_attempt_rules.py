@@ -116,7 +116,9 @@ def test_an_overturned_grade_shows_the_adjudicated_points(study):
     body = {"resolution": "overturned", "criteria_met": ["k1"]}
     grade = client.post(url(course_id, aid, "resolve"), json=body).json()
     assert grade["verified"] and grade["outcome"] == "passed" and grade["score"] == 1
-    assert grade["verdicts"] == [{"criterion_id": "k1", "met": True, "quote": None}]
+    verdict = {"criterion_id": "k1", "met": True, "quote": None, "outcome": "met"}
+    verdict |= {"basis": "owner", "region": None}
+    assert grade["verdicts"] == [verdict]
     assert grade["named_error"] is None and grade["grader"] == "owner"
     view = client.get(url(course_id, aid)).json()
     assert view["stage"] == "done" and not view["correction_allowed"]

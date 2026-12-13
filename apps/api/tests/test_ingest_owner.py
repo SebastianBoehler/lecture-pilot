@@ -83,7 +83,7 @@ async def test_new_prompt_version_redoes_only_that_step(ingested, monkeypatch):
     before = {i.id: i for i in (await service.knowledge_snapshot(course_id)).items}
     from lecturepilot.study.ingest import criteria
 
-    monkeypatch.setattr(criteria, "CRITERIA_PROMPT", "criteria-v2")
+    monkeypatch.setattr(criteria, "CRITERIA_PROMPT", "criteria-v-next")
     await service.start_ingestion(course_id)
     status = await service.wait(course_id)
     assert status.steps["criteria"].calls > 0 and status.steps["tasks"].calls == 0
@@ -124,19 +124,24 @@ async def test_changed_reference_bumps_revision_and_merges_keep_history(ingested
         i for i in before.items if i.private.reference and "sinc" in i.private.reference
     )
 
+    def crit(text: str, points: float) -> dict:
+        return {"text": text, "points": points, "check": "reasoning", "facet": "explain"} | {
+            "required": True
+        }
+
     def new_criteria(request):
-        return {"criteria": [{"text": "Names the sinc spectrum", "points": 4.0}]}
+        return {"criteria": [crit("Names the sinc spectrum", 4.0)]}
 
     from lecturepilot.study.ingest import criteria
 
-    monkeypatch.setattr(criteria, "CRITERIA_PROMPT", "criteria-v2")
+    monkeypatch.setattr(criteria, "CRITERIA_PROMPT", "criteria-v-next")
     model.handlers["criteria"] = lambda r: (
         new_criteria(r)
         if "sinc" in r.prompt
         else {
             "criteria": [
-                {"text": "x", "points": float(r.prompt.split("Total points: ")[1].split()[0]) / 2},
-                {"text": "y", "points": float(r.prompt.split("Total points: ")[1].split()[0]) / 2},
+                crit("x", float(r.prompt.split("Total points: ")[1].split()[0]) / 2),
+                crit("y", float(r.prompt.split("Total points: ")[1].split()[0]) / 2),
             ]
         }
     )

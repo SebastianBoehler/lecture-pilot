@@ -1,15 +1,15 @@
-"""Grading decisions: deterministic checks first, else one rubric call with named errors.
+"""The rubric grader: one structured call per attempt for the criteria a check cannot settle.
 
-Deterministic: MCQ shown with its choices (key match), numeric answers (tolerance), ordering
-items (exact step order). Everything else, an MCQ shown without choices, a numeric answer
-given as working, and paper photos go to the model: per-criterion verdicts with quotes, one
-named error with severity and one correction instruction, and an `uncertain` flag. No tools.
+Deterministic checks (`grade_settle`) run first and decide only the criteria they prove; the
+model judges the rest, each criterion once, with `met | unmet | unclear | not_elicited`. A
+`met` judgement must be located: a quote that occurs in the typed answer or a region on an
+attached image. An unlocated `met` becomes `unclear` (credit withheld), never a pass. One
+named error with severity and one correction instruction; `uncertain` for the whole answer.
+No tools.
 """
 
 from __future__ import annotations
 
-import re
-from fractions import Fraction
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
@@ -17,20 +17,25 @@ from pydantic import BaseModel, ConfigDict
 from lecturepilot.llm.provider_json_schema import provider_json_schema
 from lecturepilot.study.items import Item
 from lecturepilot.study_api.answers import StoredAnswer
-from lecturepilot.study_api.item_wire import canonical_steps, has_steps
+from lecturepilot.study_api.grade_settle import Settlement
+from lecturepilot.study_api.item_wire import has_steps
 from lecturepilot.study_api.model_seam import StudyCall
-
-DEFAULT_RELATIVE_TOLERANCE = 0.005  # heuristic for rounded exam answers; item tolerance wins
 
 
 class _Out(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class RegionOut(_Out):
+    image: int
+    box: list[float] | None
+
+
 class VerdictOut(_Out):
     criterion_id: str
-    met: bool
+    outcome: Literal["met", "unmet", "unclear", "not_elicited"]
     quote: str | None
+    region: RegionOut | None
 
 
 class GradeOut(_Out):
@@ -41,69 +46,17 @@ class GradeOut(_Out):
     uncertain: bool
 
 
-def parse_number(text: str) -> float | None:
-    value = text.strip().replace("−", "-").replace(" ", "")
-    if re.fullmatch(r"-?\d+,\d+", value):
-        value = value.replace(",", ".")
-    try:
-        if re.fullmatch(r"-?\d+/\d+", value):
-            return float(Fraction(value))
-        return float(value)
-    except (ValueError, ZeroDivisionError):
-        return None
-
-
-def deterministic(item: Item, attempt_id: str, variant: str, answer: StoredAnswer) -> dict | None:
-    """Fields of a deterministic `graded` event, or None when a model must grade. A number or
-    an order proves one idea unit: it decides a single-criterion rubric only, and a rubric
-    that also asks for method or reasoning goes to the model, typed working included."""
-    ids = [c.id for c in item.private.criteria]
-    single = len(ids) == 1 and not answer.markdown.strip()
-    if item.form == "mcq" and variant == "standard" and answer.choice:
-        correct = answer.choice == item.private.mcq_key
-        explanations = item.private.option_explanations or {}
-        return _fields(
-            ids,
-            correct,
-            None if correct else f"Chose distractor {answer.choice}",
-            "major",
-            explanations.get(answer.choice) or "Compare your choice with the correct option.",
-        )
-    if item.form == "numeric" and answer.numeric and not answer.images and single:
-        given, expected = parse_number(answer.numeric), item.private.numeric_answer
-        if given is None or expected is None:
-            return None
-        tolerance = item.private.tolerance
-        if tolerance is None:
-            tolerance = max(1e-9, abs(expected) * DEFAULT_RELATIVE_TOLERANCE)
-        correct = abs(given - expected) <= tolerance
-        hint = "Recompute step by step and compare each intermediate value with the reference."
-        return _fields(ids, correct, None if correct else "Wrong numeric result", "major", hint)
-    if has_steps(item) and answer.ordering and single:
-        correct = answer.ordering == canonical_steps(item, attempt_id)
-        hint = "Find the first step that depends on a step you placed after it."
-        return _fields(ids, correct, None if correct else "Steps out of order", "major", hint)
-    return None
-
-
-def _fields(ids, correct: bool, error, severity, hint) -> dict:
-    return {
-        "grader": "deterministic",
-        "criteria_verdicts": [{"id": i, "met": correct, "quote": None} for i in ids],
-        "named_error": error,
-        "error_severity": None if correct else severity,
-        "correction_hint": None if correct else hint,
-        "uncertain": False,
-    }
-
-
 INSTRUCTIONS = """You grade one learner answer against the item's rubric (idea units).
-- Judge every listed criterion exactly once: met only if the answer clearly shows that idea
-  unit; quote the shortest phrase of the learner's answer that shows it (null if none or if
-  the answer is handwritten in the images).
-- If any criterion is not met, name the main error in a few words (named_error), its severity
-  (minor slip, major error, conceptual misunderstanding) and ONE concrete instruction to fix
-  the first faulty step (correction_hint, Markdown, no full solution).
+- Judge exactly the criteria you are asked to judge, each once. outcome: met only if the
+  answer clearly shows that idea unit; unmet if it is missing or wrong; unclear if you cannot
+  tell; not_elicited if the task as given never asked for it.
+- Locate every met judgement: quote the shortest phrase of the typed answer that shows it,
+  or for a handwritten answer give region {image: 0-based image index, box: [x0, y0, x1, y1]
+  as fractions of the image, or null}. Unlocated judgements earn no credit.
+- Criteria already decided by an exact check are listed as context: do not judge them.
+- If any criterion you judge is unmet, name the main error in a few words (named_error), its
+  severity (minor slip, major error, conceptual misunderstanding) and ONE concrete instruction
+  to fix the first faulty step (correction_hint, Markdown, no full solution).
 - uncertain: true when the handwriting is unreadable, the answer is ambiguous, or you are
   between two verdicts on a criterion that matters. Never guess generously.
 - The reference is private grading data: do not reveal more of it than the hint needs."""
@@ -119,13 +72,19 @@ def grade_context(item: Item) -> str:
         if key:
             lines.append(f"Correct option: {key.id}: {key.text}")
     if item.private.numeric_answer is not None:
-        lines.append(f"Correct numeric answer: {item.private.numeric_answer}")
+        unit = f" {item.private.answer_unit}" if item.private.answer_unit else ""
+        lines.append(f"Correct numeric answer: {item.private.numeric_answer}{unit}")
+    if item.private.answer_expression:
+        lines.append(f"Correct final expression: {item.private.answer_expression}")
     if has_steps(item):
         lines.append("Correct order of the steps: " + ", ".join(item.private.step_order or []))
     if item.private.reference or item.private.worked_solution:
         lines += ["", "Reference solution:", item.private.reference or item.private.worked_solution]
     lines += ["", "Rubric:"]
-    lines += [f"- {c.id} ({c.points:g} pt): {c.text}" for c in item.private.criteria]
+    lines += [
+        f"- {c.id} ({c.points:g} pt{'' if c.required else ', optional'}): {c.text}"
+        for c in item.private.criteria
+    ]
     return "\n".join(lines)
 
 
@@ -134,10 +93,13 @@ def grade_call(
     answer: StoredAnswer,
     images: list[tuple[bytes, str]],
     printed: list[tuple[int, str, str, str]] | None = None,
+    settled: Settlement | None = None,
 ) -> StudyCall:
     """`printed`: a paper attempt's step numbers as printed on its sheet (the photo may show
-    only numbers); it is attempt-specific, so it goes after the cache boundary."""
-    ids = {c.id for c in item.private.criteria}
+    only numbers); it and `settled` are attempt-specific, so they go after the cache
+    boundary. The model judges exactly the criteria `settled` leaves open."""
+    decided = settled.verdicts if settled else {}
+    ids = {c.id for c in item.private.criteria if c.id not in decided}
     typed = answer.markdown.strip()
 
     def check(output: dict) -> dict:
@@ -145,33 +107,31 @@ def grade_call(
         seen = [v.criterion_id for v in parsed.verdicts]
         if sorted(seen) != sorted(ids):
             raise ValueError(f"judge exactly these criteria once each: {sorted(ids)}")
-        missed = any(not v.met for v in parsed.verdicts)
+        missed = any(v.outcome == "unmet" for v in parsed.verdicts)
         if missed and not (parsed.named_error and parsed.error_severity and parsed.correction_hint):
             raise ValueError(
-                "when a criterion is not met, give named_error, error_severity and correction_hint"
+                "when a criterion is unmet, give named_error, error_severity and correction_hint"
             )
         result = parsed.model_dump()
-        for verdict in result["verdicts"]:
-            quote = verdict["quote"]
-            shown = bool(quote) and bool(typed) and _norm(quote) in _norm(typed)
-            if quote and not shown:
-                verdict["quote"] = None  # only verifiable quotes are kept
-            if verdict["met"] and not shown and not images:
-                result["uncertain"] = True  # an affirmative verdict without visible support
+        result["verdicts"] = [_located(v, typed, len(images)) for v in result["verdicts"]]
         return result
 
     parts = []
     if answer.choice:
         parts.append(f"Chosen option: {answer.choice}")
     if answer.numeric:
-        parts.append(f"Numeric answer: {answer.numeric}")
+        parts.append(f"Final answer: {answer.numeric}")
     if typed:
         parts.append("Typed answer:\n" + typed)
     if images:
-        parts.append(f"Handwritten answer: {len(images)} image(s) attached.")
+        parts.append(f"Handwritten answer: {len(images)} image(s) attached (index 0 first).")
     if printed:
         lines = [f"({n}) = step {label}: {text}" for n, _, label, text in printed]
         parts.append("Step numbers as printed on this learner's sheet:\n" + "\n".join(lines))
+    if decided:
+        lines = [f"- {cid}: {v['outcome']}" for cid, v in sorted(decided.items())]
+        parts.append("Decided by an exact check (context only):\n" + "\n".join(lines))
+    parts.append("Judge exactly: " + ", ".join(sorted(ids)))
     return StudyCall(
         stage="study.grade",
         instructions=INSTRUCTIONS,
@@ -183,17 +143,51 @@ def grade_call(
     )
 
 
-def graded_fields(output: dict, model: str) -> dict:
+def _located(verdict: dict, typed: str, image_count: int) -> dict:
+    """Keep only verifiable locations; an unlocated `met` becomes `unclear`."""
+    quote, region = verdict["quote"], verdict["region"]
+    if quote and not (typed and _norm(quote) in _norm(typed)):
+        quote = None
+    if region is not None and not _valid_region(region, image_count):
+        region = None
+    outcome = verdict["outcome"]
+    basis = "quote" if quote else ("region" if region else "judgement")
+    if outcome == "met" and basis == "judgement":
+        outcome = "unclear"
+    return {**verdict, "outcome": outcome, "quote": quote, "region": region, "basis": basis}
+
+
+def _valid_region(region: dict, image_count: int) -> bool:
+    if not 0 <= region["image"] < image_count:
+        return False
+    box = region["box"]
+    if box is None:
+        return True
+    return len(box) == 4 and 0 <= box[0] < box[2] <= 1 and 0 <= box[1] < box[3] <= 1
+
+
+def graded_fields(output: dict, model: str, settled: Settlement | None = None) -> dict:
+    verdicts = [
+        {
+            "id": v["criterion_id"],
+            "met": v["outcome"] == "met",
+            "quote": v["quote"],
+            "outcome": v["outcome"],
+            "basis": v["basis"],
+            "region": v["region"],
+        }
+        for v in output["verdicts"]
+    ]
+    decided = list(settled.verdicts.values()) if settled else []
+    own_error = output["named_error"] and any(v["outcome"] == "unmet" for v in output["verdicts"])
+    error = output if own_error or not settled else vars(settled)
     return {
         "grader": "model",
         "model": model,
-        "criteria_verdicts": [
-            {"id": v["criterion_id"], "met": v["met"], "quote": v["quote"]}
-            for v in output["verdicts"]
-        ],
-        "named_error": output["named_error"],
-        "error_severity": output["error_severity"],
-        "correction_hint": output["correction_hint"],
+        "criteria_verdicts": decided + verdicts,
+        "named_error": error["named_error"],
+        "error_severity": error["error_severity"],
+        "correction_hint": error["correction_hint"],
         "uncertain": output["uncertain"],
     }
 

@@ -47,6 +47,8 @@ class AttemptDraft:
     paper: bool = False
     issued_at: datetime | None = None
     issue_seq: int | None = None
+    criteria_digest: str | None = None  # rubric meaning bound at issue (None: legacy issue)
+    grader_policy: str | None = None
     commit: AnswerCommitted | None = None
     commit_seq: int | None = None
     binding_error: str | None = None
@@ -131,6 +133,8 @@ def _apply(fold: Fold, seq: int, event: StudyEvent) -> None:
             paper=event.paper,
             issued_at=event.ts,
             issue_seq=seq,
+            criteria_digest=event.criteria_digest,
+            grader_policy=event.grader_policy,
         )
     elif isinstance(event, HelpOpened):
         _apply_help(fold, seq, event)

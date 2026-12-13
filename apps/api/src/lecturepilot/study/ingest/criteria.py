@@ -7,12 +7,14 @@ from the task alone and marked `generated` for owner review.
 
 from __future__ import annotations
 
+from typing import Literal
+
 from lecturepilot.study.ingest.artifacts import artifact_key
 from lecturepilot.study.ingest.calls import Output, StepRunner, parser, schema
 from lecturepilot.study.ingest.join import Draft
 from lecturepilot.study.ingest.model_client import ModelRequest
 
-CRITERIA_PROMPT = "criteria-v1"
+CRITERIA_PROMPT = "criteria-v2"
 
 INSTRUCTIONS = """You write grading criteria (idea units) for one exam-style task.
 - With a reference solution: every criterion is one checkable idea, step or result that the
@@ -22,12 +24,23 @@ INSTRUCTIONS = """You write grading criteria (idea units) for one exam-style tas
 - Phrase each criterion so a grader can verify it in a learner's answer. 1 to 10 criteria,
   in solution order, covering every subpart.
 - If total points are given, criterion points must sum exactly to them, split by importance.
-  Otherwise give each criterion 1 point."""
+  Otherwise give each criterion 1 point.
+- check: "result" only for the final answer itself (the chosen option, final number with its
+  unit, final expression or step order), which an answer key decides; everything else
+  (method, set-up, steps, justification) is "reasoning".
+- facet, what the criterion shows: recall (reproduce a fact, definition or formula), explain
+  (why or how: mechanism, justification), apply (carry out a method on this task), transfer
+  (use an idea in a context the task explicitly changes), discriminate (choose which concept
+  or method applies, or tell confusable ones apart).
+- required: false only for parts the task marks optional or as a bonus."""
 
 
 class CriterionOut(Output):
     text: str
     points: float
+    check: Literal["result", "reasoning"]
+    facet: Literal["recall", "explain", "apply", "transfer", "discriminate"]
+    required: bool
 
 
 class CriteriaOut(Output):
@@ -50,6 +63,8 @@ def _check(points: float | None):
             raise ValueError("give between 1 and 10 criteria")
         if any(not c.text.strip() or c.points < 0 for c in output.criteria):
             raise ValueError("criteria need text and non-negative points")
+        if not any(c.required for c in output.criteria):
+            raise ValueError("at least one criterion must be required")
         total = sum(c.points for c in output.criteria)
         if points is not None and abs(total - points) > 0.01:
             raise ValueError(f"criterion points sum to {total}, expected {points}")

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
+from lecturepilot.study.events import ImageRegion
 from lecturepilot.study.items import McqChoice
 from lecturepilot.study_api.item_wire import ItemView, Wire
 
@@ -32,6 +33,8 @@ class CriterionView(Wire):
     id: str
     text: str
     points: float
+    facet: str | None = None  # recall | explain | apply | transfer | discriminate (null: legacy)
+    required: bool = True
 
 
 class RevealView(Wire):
@@ -53,6 +56,9 @@ class VerdictView(Wire):
     criterion_id: str
     met: bool
     quote: str | None = None
+    outcome: Literal["met", "unmet", "unclear", "not_elicited"]  # only met earns credit
+    basis: str | None = None  # deterministic | quote | region | judgement | owner
+    region: ImageRegion | None = None  # where on the answer image a judgement was found
 
 
 class GradeView(Wire):

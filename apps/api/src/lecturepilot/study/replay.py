@@ -143,6 +143,7 @@ def _record(draft: AttemptDraft, item: Item | None, verdict: Verdict, fresh: boo
         unverified_reason=verdict.reason,
         verdict_source=verdict.source,
         criteria_met=sorted(verdict.criteria_met),
+        criterion_outcomes=dict(sorted(verdict.outcomes.items())),
         named_error=grade.named_error if grade else None,
         error_severity=grade.error_severity if grade else None,
         correction_hint=grade.correction_hint if grade else None,

@@ -120,5 +120,8 @@ def worked_example(
     return WorkedExampleView(
         item=bank_item_view(item, store.materials(course_id)),
         worked_solution_markdown=markdown,
-        criteria=[CriterionView(id=c.id, text=c.text, points=c.points) for c in private.criteria],
+        criteria=[
+            CriterionView(id=c.id, text=c.text, points=c.points, facet=c.facet, required=c.required)
+            for c in private.criteria
+        ],
     )

@@ -110,6 +110,7 @@ class AttemptRecord(StrictRecord):
     unverified_reason: str | None = None
     verdict_source: str | None = None
     criteria_met: list[str] = Field(default_factory=list)
+    criterion_outcomes: dict[str, str] = Field(default_factory=dict)  # id -> met|unmet|...
     named_error: str | None = None
     error_severity: str | None = None
     correction_hint: str | None = None

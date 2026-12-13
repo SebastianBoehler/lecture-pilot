@@ -125,12 +125,20 @@ class Stream:
         could_not_start: bool = False,
         named_error: str | None = None,
         finish: bool = True,
+        issue: dict[str, Any] | None = None,
+        outcomes: dict[str, str] | None = None,
+        elapsed_s: int = 300,
     ) -> str:
         """Issue, optionally help, commit, rate and grade one attempt. With `finish` the
         learner also reveals, skips the self-mark and corrects a wrong answer, so the
         attempt leaves no step open (`study.workflow`)."""
         self.events.append(
-            ItemIssued(**self._base(ts, item_id, revision), attempt_id=attempt_id, mode=mode)
+            ItemIssued(
+                **self._base(ts, item_id, revision),
+                attempt_id=attempt_id,
+                mode=mode,
+                **(issue or {}),
+            )
         )
         if help_level:
             self.events.append(
@@ -149,7 +157,7 @@ class Stream:
                 attempt_id=attempt_id,
                 answer_ref=f"answers/{attempt_id}/answer.md",
                 could_not_start=could_not_start,
-                elapsed_s=300,
+                elapsed_s=elapsed_s,
             )
         )
         if confidence is not None:
@@ -171,9 +179,16 @@ class Stream:
                 grader=grader,
                 uncertain=uncertain,
                 named_error=named_error,
+                outcomes=outcomes,
             )
         if finish:
-            self._finish(attempt_id, item_id, revision, commit_ts, wrong=bool(unmet))
+            self._finish(
+                attempt_id,
+                item_id,
+                revision,
+                commit_ts,
+                wrong=bool(unmet) or "unmet" in (outcomes or {}).values(),
+            )
         return attempt_id
 
     def _finish(self, attempt_id: str, item_id: str, revision: int, at, *, wrong: bool) -> None:
@@ -199,9 +214,18 @@ class Stream:
         grader: str = "model",
         uncertain: bool = False,
         named_error: str | None = None,
+        outcomes: dict[str, str] | None = None,
     ) -> None:
-        verdicts = [CriterionVerdict(id=c, met=True) for c in met]
-        verdicts += [CriterionVerdict(id=c, met=False) for c in unmet]
+        """`outcomes` (criterion id -> met|unmet|unclear|not_elicited) replaces met/unmet."""
+        if outcomes is not None:
+            met = tuple(c for c, o in outcomes.items() if o == "met")
+            unmet = tuple(c for c, o in outcomes.items() if o == "unmet")
+            verdicts = [
+                CriterionVerdict(id=c, met=o == "met", outcome=o) for c, o in outcomes.items()
+            ]
+        else:
+            verdicts = [CriterionVerdict(id=c, met=True) for c in met]
+            verdicts += [CriterionVerdict(id=c, met=False) for c in unmet]
         self.events.append(
             Graded(
                 **self._base(ts, item_id, revision),

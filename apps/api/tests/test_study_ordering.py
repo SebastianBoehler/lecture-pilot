@@ -5,7 +5,8 @@ import pytest
 from lecturepilot.study.ingest.assemble_items import authentic_item
 from lecturepilot.study.ingest.join import Draft
 from lecturepilot.study_api.answers import StoredAnswer
-from lecturepilot.study_api.grader import deterministic, grade_call
+from lecturepilot.study_api.grade_settle import deterministic
+from lecturepilot.study_api.grader import grade_call
 from lecturepilot.study_api.item_wire import canonical_steps, has_steps, printed_steps
 from lecturepilot.study_api.paper_sheet import LABELS, SheetEntry, _solution_lines
 

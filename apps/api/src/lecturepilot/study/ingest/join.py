@@ -24,6 +24,8 @@ class Draft:
     mcq_key: str | None = None
     numeric_answer: float | None = None
     step_order: list[str] | None = None
+    answer_unit: str | None = None
+    answer_expression: str | None = None
     family_id: str = ""
     warnings: list[str] = field(default_factory=list)
 
@@ -75,6 +77,12 @@ def attach_solutions(drafts: list[Draft], windows: list[dict]) -> None:
         number = next((p["numeric_answer"] for _, p in pieces if p["numeric_answer"]), None)
         draft.numeric_answer = parse_number(number)
         draft.step_order = next((p["step_order"] for _, p in pieces if p.get("step_order")), None)
+        draft.answer_unit = next(
+            (p["answer_unit"] for _, p in pieces if p.get("answer_unit")), None
+        )
+        draft.answer_expression = next(
+            (p["final_expression"] for _, p in pieces if p.get("final_expression")), None
+        )
 
 
 def parse_number(value: str | None) -> float | None:

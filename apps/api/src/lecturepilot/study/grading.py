@@ -11,16 +11,27 @@
   a verdict within the rubric. A later grade or self-mark that disagrees with the resolved
   verdict (or follows a void) opens a new dispute.
 - Feedback from superseded or overturned grades is kept apart from the current named error.
+- Criterion outcomes are `met | unmet | unclear | not_elicited`. Only decided criteria (met or
+  unmet) can disagree with the owner side. All required criteria met -> passed; a required
+  criterion unmet -> partial or failed; otherwise (a required criterion unclear or not
+  elicited) the attempt stays unverified ("unclear evidence") while its decided criteria keep
+  their outcomes for criterion-level credit.
 The verdict timeline records when each outcome became known, for prefix-honest diagnostics.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from types import MappingProxyType
+from typing import Mapping
 
 from lecturepilot.study.attempt_fold import AttemptDraft
 from lecturepilot.study.events import Graded, GradeDisputed, GradeResolved, SelfMarked
 from lecturepilot.study.items import Item
+
+
+GRADER_POLICY = "criteria-v2"  # bound to every new issue (`ItemIssued.grader_policy`)
+UNCLEAR = "unclear evidence"
 
 
 @dataclass(frozen=True)
@@ -32,10 +43,20 @@ class Verdict:
     grade: Graded | None = None
     superseded: tuple[Graded, ...] = ()
     timeline: tuple[tuple[int, str], ...] = ()
+    # Per-criterion outcome of the accepted grade (also when unverified for unclear evidence).
+    outcomes: Mapping[str, str] = field(default_factory=dict)
 
 
 def _met(grade: Graded) -> frozenset[str]:
     return frozenset(v.id for v in grade.criteria_verdicts if v.met)
+
+
+def _decided(grade: Graded) -> frozenset[str]:
+    return frozenset(v.id for v in grade.criteria_verdicts if v.result in ("met", "unmet"))
+
+
+def _outcomes(grade: Graded) -> dict[str, str]:
+    return {v.id: v.result for v in grade.criteria_verdicts}
 
 
 def _unverified(reason: str, grade: Graded | None = None) -> Verdict:
@@ -66,15 +87,23 @@ class _Walk:
         return self.disputed or bool(chosen and (chosen.uncertain or not self.valid(chosen)))
 
     def _disagreement(self) -> None:
-        sides: set[frozenset[str]] = set()
+        """Sides are (met ids, decided ids); they disagree on a criterion both decided."""
+        rubric = self.item.private.criterion_ids()
+        sides: list[tuple[frozenset[str], frozenset[str]]] = []
         if self.machine is not None:
-            sides.add(_met(self.machine))
-        owner = _met(self.owner) if self.owner else self.self_met
-        if owner is not None:
-            sides.add(owner)
+            sides.append((_met(self.machine), _decided(self.machine)))
+        if self.owner is not None:
+            sides.append((_met(self.owner), _decided(self.owner)))
+        elif self.self_met is not None:
+            sides.append((self.self_met, rubric))
         if self.resolved is not None:
-            sides.add(self.resolved)
-        if len(sides) > 1 or (self.voided and sides):
+            sides.append((self.resolved, rubric))
+        for i, (met_a, scope_a) in enumerate(sides):
+            for met_b, scope_b in sides[i + 1 :]:
+                scope = scope_a & scope_b
+                if met_a & scope != met_b & scope:
+                    self.disputed = True
+        if self.voided and sides:
             self.disputed = True
 
     def apply(self, event: object) -> None:
@@ -127,7 +156,8 @@ class _Walk:
         if self.voided:
             return Verdict(outcome="unverified", reason="voided", superseded=superseded)
         if self.resolved is not None:
-            return _score(self.item, self.resolved, "resolution", self.basis, superseded)
+            outcomes = _outcomes(self.basis) if self.basis else _from_met(self.item, self.resolved)
+            return _score(self.item, outcomes, "resolution", self.basis, superseded)
         chosen = self.owner or self.machine
         if chosen is None:
             return _unverified("self-marked only" if self.self_met is not None else "ungraded")
@@ -137,7 +167,7 @@ class _Walk:
             return _unverified("grade does not match rubric", chosen)
         # An agreeing machine grade still carries the named error when the owner names none.
         feedback = self.machine if self.machine and not chosen.named_error else chosen
-        return _score(self.item, _met(chosen), chosen.grader, feedback, superseded)
+        return _score(self.item, _outcomes(chosen), chosen.grader, feedback, superseded)
 
 
 def effective_verdict(
@@ -171,6 +201,8 @@ def _static_verdict(draft: AttemptDraft, item: Item | None, flag_seq: int | None
         return _unverified("unknown item revision")
     if draft.binding_error:
         return _unverified(draft.binding_error)
+    if draft.criteria_digest and draft.criteria_digest != item.private.criteria_digest():
+        return _unverified("rubric changed since issue")
     if item.status == "sealed" and draft.mode != "sealed_mock":
         return _unverified("sealed item outside the sealed mock")
     if item.status in ("flagged", "quarantined") or (
@@ -191,25 +223,39 @@ def _with_timeline(verdict: Verdict, timeline: tuple[tuple[int, str], ...]) -> V
         grade=verdict.grade,
         superseded=verdict.superseded,
         timeline=timeline,
+        outcomes=verdict.outcomes,
     )
+
+
+def _from_met(item: Item, met: frozenset[str]) -> dict[str, str]:
+    return {c.id: "met" if c.id in met else "unmet" for c in item.private.criteria}
 
 
 def _score(
     item: Item,
-    met: frozenset[str],
+    outcomes: dict[str, str],
     source: str,
     grade: Graded | None,
     superseded: tuple[Graded, ...] = (),
 ) -> Verdict:
-    rubric = item.private.criterion_ids()
-    if not met <= rubric:
+    if set(outcomes) != item.private.criterion_ids():
         return _unverified("grade does not match rubric", grade)
-    if met == rubric:
+    met = frozenset(i for i, o in outcomes.items() if o == "met")
+    required = item.private.required_ids()
+    unmet = {i for i in required if outcomes[i] == "unmet"}
+    reason = None
+    if unmet:
+        outcome = "partial" if met & required else "failed"
+    elif met >= required:
         outcome = "passed"
-    elif met:
-        outcome = "partial"
     else:
-        outcome = "failed"
+        outcome, reason = "unverified", UNCLEAR
     return Verdict(
-        outcome=outcome, criteria_met=met, source=source, grade=grade, superseded=superseded
+        outcome=outcome,
+        criteria_met=met,
+        source=source,
+        reason=reason,
+        grade=grade,
+        superseded=superseded,
+        outcomes=MappingProxyType(dict(outcomes)),
     )
