@@ -1,6 +1,7 @@
 import type { Item } from "./types";
 import { id, study } from "./api";
-import { useRead } from "./query";
+import { hasApiCode } from "../shared/apiRequest";
+import { useRead, zone } from "./query";
 import { Loading, useCopy } from "./ui";
 import { Stem, Text } from "./AnswerEditor";
 
@@ -17,14 +18,25 @@ export default function WorkedExample({
 }) {
   const c = useCopy();
   const example = useRead<{ item: Item; worked_solution_markdown: string }>(
-    study(cid) + "/worked-examples/" + id(itemId),
+    study(cid) + "/worked-examples/" + id(itemId) + "?" + new URLSearchParams({ timezone: zone() }),
   );
-  if (!example.data) return <Loading query={example} />;
+  const missing = hasApiCode(example.error, 404, "no_worked_example");
+  if (!missing && (!example.data || example.error)) return <Loading query={example} />;
   return (
     <section className="line">
       <h3>{c("Worked example", "Lösungsbeispiel")}</h3>
-      <Stem item={example.data.item} />
-      <Text text={example.data.worked_solution_markdown} />
+      {missing ? (
+        <p role="status">
+          {c("No worked example is available.", "Kein Lösungsbeispiel verfügbar.")}
+        </p>
+      ) : (
+        example.data && (
+          <>
+            <Stem item={example.data.item} />
+            <Text text={example.data.worked_solution_markdown} />
+          </>
+        )
+      )}
       <button disabled={disabled} onClick={start}>
         {c("Try the next problem", "Nächste Aufgabe versuchen")}
       </button>

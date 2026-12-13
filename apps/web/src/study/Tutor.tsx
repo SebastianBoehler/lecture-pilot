@@ -3,7 +3,7 @@ import { TutorComposer } from "../lesson/TutorComposer";
 import { useI18n } from "../i18n/i18n";
 import { Text } from "./AnswerEditor";
 import { useCopy } from "./ui";
-import { AttemptConsentRequired, stream, type Reply } from "./tutorStream";
+import { AttemptConsentRequired, stream, type Reply, type TutorScope } from "./tutorStream";
 import type { Anchor } from "./types";
 
 export function Sources({ sources }: { sources: Anchor[] }) {
@@ -44,16 +44,14 @@ export function Consent({ accept, tutor = false }: { accept: () => void; tutor?:
 }
 export function Tutor({
   cid,
-  aid,
-  conceptId,
+  scope,
   assisted = false,
   disabled = false,
   onAssisted,
   onBusy,
 }: {
   cid: string;
-  aid?: string;
-  conceptId?: string;
+  scope: TutorScope;
   assisted?: boolean;
   disabled?: boolean;
   onAssisted?: () => void;
@@ -75,8 +73,7 @@ export function Tutor({
         cid,
         {
           message,
-          attempt_id: aid,
-          concept_id: conceptId,
+          ...scope,
           history_id: turns.at(-1)?.reply.history_id,
           assisted: assisted || (needsConsent && accepted) || undefined,
         },

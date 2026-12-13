@@ -79,6 +79,7 @@ export type Mode =
   | "worksheet";
 export type Entry = {
   entry_id: string;
+  stage?: "rate_confidence" | "reveal" | "self_mark" | "correct" | null;
   item_id?: string | null;
   kind:
     | "resume"
@@ -117,12 +118,19 @@ export type Allocation = {
   minutes: number;
   days_remaining: number | null;
   phase:
-    "placement" | "acquisition" | "consolidation" | "endgame" | "final_day" | "steady" | "none";
+    | "placement"
+    | "acquisition"
+    | "consolidation"
+    | "endgame"
+    | "final_day"
+    | "steady"
+    | "none"
+    | null;
   entries: Entry[];
   pending: Entry[];
   messages: string[];
   displaced: { entry: Entry; reason: string }[];
-  uncovered: { concept_id: string; title: string; exam_weight: number }[];
+  uncovered: { concept_id: string; title: string; weight: number }[];
 };
 export type Plan = {
   date: string;
@@ -147,8 +155,8 @@ export const roles = [
 export type Material = {
   path: string;
   kind: string;
-  role: (typeof roles)[number];
-  role_source: "model" | "owner";
+  role: (typeof roles)[number] | null;
+  role_source: "model" | "owner" | null;
   pairs_with?: string | null;
   sealed: boolean;
   seal_decision_pending: boolean;
@@ -158,8 +166,8 @@ export type Material = {
   error?: string | null;
 };
 export type Ingestion = {
-  state: "idle" | "running" | "done" | "failed" | "partial";
-  steps: { name: string; state: string; done: number; total: number; error?: string }[];
+  state: "idle" | "running" | "done" | "failed" | "partial" | "interrupted";
+  steps: { name: string; state: string; done: number; total: number | null; error?: string }[];
   files: Material[];
   counts: {
     concepts: number;

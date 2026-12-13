@@ -1,4 +1,6 @@
 import { useState, lazy, Suspense } from "react";
+import { hasApiCode } from "../shared/apiRequest";
+import { IssueProblem } from "./IssueProblem";
 import { useMutation } from "@tanstack/react-query";
 import { ComponentBlock } from "../canvas/CanvasInteractiveComponents";
 import type { CanvasComponentData } from "../canvas/canvasTypes";
@@ -30,6 +32,17 @@ export default function Lesson({ cid, conceptId, go, activity }: Props) {
     onSuccess: () => query.refetch(),
   });
   if (!gate.available) return <MockGate cid={cid} go={go} gate={gate} />;
+  if (hasApiCode(query.error, 502, "lesson_failed")) {
+    return (
+      <section className="study item">
+        <Problem error={query.error} />
+        <button disabled={regenerate.isPending} onClick={() => regenerate.mutate()}>
+          {c("Try again", "Erneut versuchen")}
+        </button>
+        <Problem error={regenerate.error} />
+      </section>
+    );
+  }
   const value = query.data;
   if (!value || query.error) return <Loading query={query} />;
   if ("status" in value)
@@ -127,6 +140,9 @@ function DocumentBody({ cid, conceptId, go, markdown, activity }: Props & { mark
                     : (title ?? c("Try this item", "Aufgabe bearbeiten"))}
                 </button>
               )}
+              {issue.variables?.blockId === block.id && (
+                <IssueProblem error={issue.error} cid={cid} go={go} />
+              )}
             </section>
           );
         }
@@ -155,8 +171,7 @@ function DocumentBody({ cid, conceptId, go, markdown, activity }: Props & { mark
           />
         );
       })}
-      <Problem error={issue.error} />
-      {!activity && <Tutor cid={cid} conceptId={conceptId} />}
+      {!activity && <Tutor cid={cid} scope={{ concept_id: conceptId }} />}
     </>
   );
 }

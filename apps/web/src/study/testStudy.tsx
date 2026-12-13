@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
-import type { Item, Concept } from "./types";
+import type { Item, Concept, Allocation, Entry } from "./types";
 import type { Attempt, Reveal, Grade, Mock } from "./attemptTypes";
 import App from "../App";
 import { mockLocalApi } from "../shared/testFixtures";
@@ -55,6 +55,34 @@ export const grade = {
   uncertain: false,
   disputed: false,
 } satisfies Grade;
+export const entry = {
+  entry_id: "1",
+  kind: "resume",
+  mode: "new",
+  attempt_ids: ["a"],
+  item_ids: ["i"],
+  concept_ids: ["c"],
+  variant: "standard",
+  label: "Resume",
+  public_reason: "Finish your previous answer",
+  est_minutes: 4,
+  hide_method_title: true,
+} satisfies Entry;
+export const allocation = {
+  course_id: cid,
+  title: "ML",
+  minutes: 15,
+  ready: false,
+  phase: null,
+  days_remaining: null,
+  planned_minutes: 0,
+  spent_today_minutes: 0,
+  entries: [],
+  messages: [],
+  pending: [],
+  displaced: [],
+  uncovered: [],
+} satisfies Allocation;
 export const reveal = {
   criteria_source: "reference",
   criteria: [{ id: "s", text: "Correct sign", points: 1 }],
@@ -129,7 +157,12 @@ export function open(
   path: string,
   handle: (path: string, method: string, body: unknown) => unknown,
   mocks: unknown[] = [],
-  worksheets: unknown[] = [],
+  worksheets: {
+    worksheet_id: string;
+    course_id: string;
+    plan_date?: string;
+    finished_at?: string;
+  }[] = [],
 ) {
   const base = mockLocalApi();
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
@@ -137,7 +170,12 @@ export function open(
     if (["/courses", "/me/learning-profile"].includes(route)) return base(url, init);
     if (route === root + "/study/mocks" && (!init?.method || init.method === "GET"))
       return Response.json({ mocks });
-    if (route === "/study/worksheets") return Response.json({ worksheets });
+    if (route === "/study/worksheets") {
+      const status = new URL(url, window.location.href).searchParams.get("status");
+      return Response.json({
+        worksheets: worksheets.filter((w) => !!w.finished_at === (status === "awaiting_review")),
+      });
+    }
     const data = await handle(
       route.startsWith(root) ? route.slice(root.length) : route,
       init?.method ?? "GET",

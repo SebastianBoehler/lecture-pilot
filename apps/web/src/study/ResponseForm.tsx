@@ -1,3 +1,4 @@
+import { useConfidenceGate } from "./query";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useVersionUpdateActivity } from "../shell/VersionUpdateBoundary";
@@ -36,6 +37,7 @@ export function ResponseForm({
   const [confirm, setConfirm] = useState<"hint" | "skip" | null>(null);
   const client = useQueryClient();
   const hint = useMutation({
+    onError: useConfidenceGate(path),
     mutationFn: (level: HelpLevel) => write<Help>(path + "/help", { level }),
     onSuccess: (h) => {
       client.setQueryData([path], {
