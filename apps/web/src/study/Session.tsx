@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   useLayoutEffect,
+  useRef,
   useState,
   type ReactNode,
   type ComponentProps,
@@ -37,11 +38,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 }
 
+// Re-registers only when the scope's data changes; callbacks always reach the latest props.
 export function Conversation(props: Scope) {
   const show = useContext(Dock);
+  const latest = useRef(props);
   useLayoutEffect(() => {
-    show?.(props);
+    latest.current = props;
+  });
+  const hasAssisted = !!props.onAssisted,
+    hasBusy = !!props.onBusy;
+  const data = JSON.stringify(props);
+  useLayoutEffect(() => {
+    show?.({
+      ...latest.current,
+      onAssisted: hasAssisted ? (...a) => latest.current.onAssisted?.(...a) : undefined,
+      onBusy: hasBusy ? (...a) => latest.current.onBusy?.(...a) : undefined,
+    });
     return () => show?.(null);
-  }, [show, props]);
+  }, [show, data, hasAssisted, hasBusy]);
   return null;
 }

@@ -156,7 +156,8 @@ export type Allocation = {
       | "needs_problems"
       | "exam_today"
       | "exam_passed"
-      | "all_done";
+      | "all_done"
+      | "paused";
     until?: string;
     on?: string;
   } | null;
@@ -165,6 +166,7 @@ export type Allocation = {
   deadline_risk?: {
     needed_minutes: number;
     capacity_minutes: number;
+    unavoidable?: boolean;
     proposal: {
       kind: "add_minutes" | "deprioritise";
       minutes_per_day?: number;

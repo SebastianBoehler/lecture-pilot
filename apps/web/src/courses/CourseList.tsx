@@ -63,10 +63,11 @@ export function CourseList({
       )}
       {!!courses?.length && (
         <>
+          <h1 className="visually-hidden">LecturePilot</h1>
           {today}
           <section className="course-directory">
             <header className="course-screen-header">
-              <h1>{t("courses.title")}</h1>
+              <h2>{t("courses.title")}</h2>
               {create(false)}
             </header>
             <ul className="course-list">

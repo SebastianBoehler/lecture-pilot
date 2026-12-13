@@ -92,8 +92,8 @@ function Next({
       return go({ view: "course", courseId: cid, tab: "exam" });
     if (e.kind === "error_review" && !e.mode)
       return go({ view: "attempt", courseId: cid, attemptId: e.attempt_ids[0] });
-    if (e.mode && !setMode(e.mode) && e.item_id)
-      issue.mutate({ item_id: e.item_id, mode: e.mode, entry_id: e.entry_id });
+    if (e.mode && !setMode(e.mode))
+      issue.mutate({ item_id: e.item_id ?? undefined, mode: e.mode, entry_id: e.entry_id });
   }
   const [heading, reason] = entry ? text(entry.text) : [];
   const resume = action?.kind === "attempt" || action?.kind === "set";
@@ -138,6 +138,11 @@ function Next({
         </p>
         {waiting.code === "needs_problems" && (
           <button onClick={materials}>{c("Open materials", "Materialien öffnen")}</button>
+        )}
+        {waiting.code === "paused" && (
+          <button onClick={() => go({ view: "course-settings", courseId: cid })}>
+            {c("Change daily time", "Tägliche Zeit ändern")}
+          </button>
         )}
       </div>
     );

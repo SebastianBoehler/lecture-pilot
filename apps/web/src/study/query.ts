@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { hasApiCode, apiRequest } from "../shared/apiRequest";
 import { follow, study, write } from "./api";
@@ -66,11 +67,12 @@ export function useConfidenceGate(path: string) {
 
 export function useIssue(cid: string, go: Go) {
   return useMutation({
-    mutationFn: (input: {
-      item_id: string;
-      mode: Exclude<Mode, "mock" | "sealed_mock" | "worksheet">;
-      entry_id?: string;
-    }) =>
+    // With an entry_id the server picks the entry's next untried item when item_id is absent.
+    mutationFn: (
+      input: { mode: Exclude<Mode, "mock" | "sealed_mock" | "worksheet"> } & (
+        { item_id: string; entry_id?: string } | { item_id?: string; entry_id: string }
+      ),
+    ) =>
       write<Attempt>(study(cid) + "/attempts", {
         ...input,
         timezone: input.entry_id ? zone() : undefined,
@@ -82,8 +84,22 @@ export function useIssue(cid: string, go: Go) {
 export function zone() {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
+type StudySettings = { daily_minutes: number; timezone: string };
+// The server plans in the saved settings timezone; keep it in step with this device once.
 export function usePlan() {
   const timezone = zone();
   const path = "/study/today?" + new URLSearchParams({ timezone });
-  return useRead<Plan>(path);
+  const plan = useRead<Plan>(path);
+  const client = useQueryClient();
+  const synced = useRef(false);
+  const saved = plan.data?.timezone;
+  useEffect(() => {
+    if (!saved || saved === timezone || synced.current) return;
+    synced.current = true;
+    void apiRequest<StudySettings>("/study/settings", "HTTP")
+      .then((settings) => write("/study/settings", { ...settings, timezone }, "PUT"))
+      .then(() => client.invalidateQueries())
+      .catch(() => undefined); // the plan stays usable in the saved timezone
+  }, [saved, timezone, client]);
+  return plan;
 }

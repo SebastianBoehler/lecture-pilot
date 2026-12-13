@@ -101,16 +101,16 @@ const notes = {
     "Die versiegelte Klausur ({minutes} Min.) ist für {start} bis {end} reserviert.",
   ],
   sealed_window_passed: [
-    "The sealed-paper window ({start} to {end}) has passed. the paper stays sealed.",
-    "Das Zeitfenster der versiegelten Klausur ({start} bis {end}) ist vorbei. sie bleibt versiegelt.",
+    "The sealed-paper window ({start} to {end}) has passed. The paper stays sealed.",
+    "Das Zeitfenster der versiegelten Klausur ({start} bis {end}) ist vorbei. Sie bleibt versiegelt.",
   ],
   sealed_needs_time: [
     "The sealed paper needs {minutes} min under exam conditions before {before}.",
     "Die versiegelte Klausur braucht {minutes} Min. unter Prüfungsbedingungen vor dem {before}.",
   ],
   probe_unavailable: [
-    "No problem is available to check the prerequisites of {title}. its review goes ahead.",
-    "Für die Voraussetzungen von {title} gibt es keine Prüfaufgabe. die Wiederholung findet statt.",
+    "No problem is available to check the prerequisites of {title}. Its review goes ahead.",
+    "Für die Voraussetzungen von {title} gibt es keine Prüfaufgabe. Die Wiederholung findet statt.",
   ],
   review_waits_open_probe: [
     "The review of {title} waits for the open prerequisite check · finish that first.",
@@ -125,8 +125,8 @@ const notes = {
     "Die Wiederholung von {title} wartet auf eine Prüfung zu {prerequisite} (eine nach der anderen).",
   ],
   probe_did_not_fit: [
-    "The check on {title} did not fit today. reviews of {waiting} wait for it.",
-    "Die Prüfung zu {title} passte heute nicht. die Wiederholungen von {waiting} warten darauf.",
+    "The check on {title} did not fit today. Reviews of {waiting} wait for it.",
+    "Die Prüfung zu {title} passte heute nicht. Die Wiederholungen von {waiting} warten darauf.",
   ],
   probe_is_rehearsal: [
     "Today's prerequisite check also serves as a same-day rehearsal.",
@@ -193,17 +193,39 @@ const notes = {
     "Für die nächste Prüfung fehlt eine neue Aufgabe.",
   ],
   all_done: ["No more questions are due.", "Es sind keine weiteren Aufgaben fällig."],
+  paused: [
+    "This course is paused at 0 minutes a day.",
+    "Dieser Kurs ist mit 0 Minuten pro Tag pausiert.",
+  ],
+  course_paused: [
+    "Paused: this course is set to 0 minutes a day. Open attempts stay available.",
+    "Pausiert: für diesen Kurs sind 0 Min. pro Tag eingestellt. Offene Versuche bleiben verfügbar.",
+  ],
+} as const;
+// Optional review details the server adds to entry params.
+const extras = {
+  pulled_forward: ["ready early", "früher bereit"],
+  overdue_days: ["overdue by {n} day(s)", "seit {n} Tag(en) überfällig"],
 } as const;
 export type PlanNote = {
   code: keyof typeof notes;
-  params: Record<string, string | string[] | number>;
+  params: Record<string, string | string[] | number | boolean>;
 };
 export function usePlanText() {
   const { locale } = useI18n();
   return ({ code, params }: PlanNote) => {
     const template = notes[code]?.[locale === "de" ? 1 : 0];
     if (!template) return [locale === "de" ? "Plantext nicht verfügbar" : "Plan text unavailable"];
-    return template.split(" / ").map((part) =>
+    const lang = locale === "de" ? 1 : 0;
+    const suffix = [
+      params.pulled_forward === true ? extras.pulled_forward[lang] : "",
+      Number(params.overdue_days) > 0
+        ? extras.overdue_days[lang].replace("{n}", String(params.overdue_days))
+        : "",
+    ].filter(Boolean);
+    const parts = template.split(" / ");
+    if (suffix.length) parts[parts.length - 1] += " · " + suffix.join(" · ");
+    return parts.map((part) =>
       part.replace(/\{(\w+)\}/g, (_, key: string) => {
         const value = params[key];
         if (Array.isArray(value)) return value.join(", ");

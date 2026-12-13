@@ -53,6 +53,14 @@ export function PlanDetails({ day, refresh }: { day: Allocation; refresh: () => 
                 " Min.",
             )}
           </p>
+          {risk.unavoidable && (
+            <p>
+              {c(
+                "Even with this change, not everything fits before the exam.",
+                "Auch damit passt nicht alles bis zur Prüfung.",
+              )}
+            </p>
+          )}
           {dropping &&
             (topics.data ? (
               <details>
