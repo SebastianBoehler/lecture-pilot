@@ -73,7 +73,7 @@ learner/   learning profile and memory
 exams/     practice-exam LaTeX/PDF helpers
 ```
 
-The study wire contract is [docs/study-api.md](docs/study-api.md), with the plan surface in
+The study wire contract is [docs/study-api.md](docs/study-api.md) (sets in [docs/study-sets.md](docs/study-sets.md)), with the plan surface in
 [docs/study-today.md](docs/study-today.md) and plan text codes in
 [docs/study-plan-codes.md](docs/study-plan-codes.md); keep them current with `study_api/`
 route and model changes, and [docs/voice.md](docs/voice.md) for the live voice tutor (server-side
