@@ -276,3 +276,6 @@ sealed items → 404.
   cache_write_input_tokens, estimated_cost_usd, unpriced_calls, unknown_token_calls}`.
   Stages include `study.grade`, `study.hint`, `study.correction`, `study.lesson`, `study.tutor`
   and `ingest.*`.
+
+Tests use fake model seams. `scripts/study_models_smoke.py` is an opt-in live check of the
+hint, grade, lesson and tutor calls on synthetic data (not part of CI).
