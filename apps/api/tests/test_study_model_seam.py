@@ -68,3 +68,38 @@ async def test_tutor_stream_runs_tools_and_streams_text(tmp_path):
     assert {"type": "activity", "tool": "read_page"} in events
     assert "".join(e["text"] for e in events if e["type"] == "delta") == "Look at page 2."
     assert events[-1] == {"type": "final", "text": "Look at page 2."}
+
+
+async def test_tutor_request_caches_shared_context_before_history_and_answer(tmp_path):
+    from pydantic_ai import CachePoint
+    from pydantic_ai.messages import ModelRequest, UserPromptPart
+
+    seen = []
+
+    async def stream(messages, info: AgentInfo):
+        seen.extend(messages)
+        yield "ok"
+
+    tools = TutorTools(read_page=lambda d, p: "", search=list)
+    model = NativeTutorModel(
+        ModelUsageRecorder(tmp_path), model=FunctionModel(stream_function=stream), settings=SETTINGS
+    )
+    call = TutorCall(
+        instructions="i",
+        context="SHARED",
+        history=[("user", "first"), ("assistant", "reply")],
+        message="now",
+        tools=tools,
+        private_context="MY ANSWER",
+    )
+    [event async for event in model.stream(call)]
+    contents = []
+    for message in seen:
+        if isinstance(message, ModelRequest):
+            for part in message.parts:
+                if isinstance(part, UserPromptPart):
+                    items = part.content if isinstance(part.content, list) else [part.content]
+                    contents += [c if isinstance(c, str) else type(c) for c in items]
+        else:
+            contents.append("<assistant>")
+    assert contents == ["SHARED", CachePoint, "first", "<assistant>", "MY ANSWER", "now"]

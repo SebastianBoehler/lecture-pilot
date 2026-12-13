@@ -98,8 +98,9 @@ def test_tutor_waits_for_the_reveal_then_sees_the_reference(study):
     assert ask(client, course_id, attempt_id=aid).status_code == 409
     client.post(f"{base}/reveal")
     events(ask(client, course_id, attempt_id=aid))
-    context = tutor.calls[0].context
-    assert "SECRET worked solution for fr-one" in context and "F = 1" in context
+    call = tutor.calls[0]
+    assert "SECRET worked solution for fr-one" in call.context and "F = 1" not in call.context
+    assert "F = 1" in call.private_context  # the learner's answer follows the cache boundary
     assert client.get(base).json()["assisted"] is False
 
 

@@ -1,0 +1,74 @@
+"""The correction check sees the learner's original work and missed criteria (I10)."""
+
+import pytest
+
+from study_api_support import FakeStructured, grade_all, seed, use_models, wait_grades
+
+
+@pytest.fixture
+def study(client):
+    course_id = seed(client)
+    fake = FakeStructured(
+        {
+            "study.grade": grade_all(met=False),
+            "study.correction": lambda call: {"success": True, "feedback_markdown": "Fixed."},
+        }
+    )
+    use_models(client, fake)
+    return client, course_id, fake
+
+
+def finished(client, course_id, item_id, **answer):
+    attempt = client.post(f"/courses/{course_id}/study/attempts", json={"item_id": item_id})
+    url = f"/courses/{course_id}/study/attempts/{attempt.json()['attempt_id']}"
+    response = client.post(f"{url}/answer", data={"idempotency_key": "k", **answer})
+    assert response.status_code == 200, response.text
+    client.post(f"{url}/confidence", json={"confidence": 3})
+    client.post(f"{url}/reveal")
+    wait_grades(client)
+    client.post(f"{url}/self-mark", json={"criteria_met": []})
+    return url
+
+
+def correction_call(fake):
+    return next(c for c in fake.calls if c.stage == "study.correction")
+
+
+def test_a_numeric_correction_sees_the_given_number_and_missed_criteria(study):
+    client, course_id, fake = study
+    url = finished(client, course_id, "num-one", numeric="7.5")
+    response = client.post(f"{url}/correction", json={"markdown": "Divide by 3 first."})
+    assert response.status_code == 200, response.text
+    call = correction_call(fake)
+    assert "Numeric answer: 7.5" in call.prompt
+    assert "Missed criteria:" in call.prompt and "SECRET criterion k1" in call.prompt
+    assert "7.5" not in call.context  # the learner's work follows the cache boundary
+
+
+def test_typed_work_is_judged_as_a_revision_of_that_work(study):
+    client, course_id, fake = study
+    url = finished(client, course_id, "fr-one", markdown="F(w) = 2 pi")
+    client.post(f"{url}/correction", json={"markdown": "F(w) = 1"})
+    call = correction_call(fake)
+    assert "Typed answer:\nF(w) = 2 pi" in call.prompt
+    assert "first faulty step of this work" in call.prompt
+
+
+def test_paper_work_never_uploaded_limits_the_check_to_the_revision(study, monkeypatch):
+    from lecturepilot.study_api import paper_render
+
+    monkeypatch.setattr(
+        paper_render, "compile_pdf", lambda *, source, output: output.write_bytes(b"%PDF")
+    )
+    client, course_id, fake = study
+    sheet = client.post("/study/today/worksheet", json={"course_id": course_id}).json()
+    wid = sheet["worksheet_id"]
+    client.post(f"/study/worksheets/{wid}/finish", json={})
+    item = next(i for i in sheet["items"] if i["form"] == "free_response")
+    client.post(f"/study/worksheets/{wid}/items/{item['id']}/self-grade", json={"criteria_met": []})
+    attempt_id = sheet["attempts"][item["id"]]
+    url = f"/courses/{course_id}/study/attempts/{attempt_id}/correction"
+    assert client.post(url, json={"markdown": "Use the shift rule."}).status_code == 200
+    call = correction_call(fake)
+    assert "no photo was uploaded" in call.prompt
+    assert "not available: judge only the revised step" in call.prompt and not call.images

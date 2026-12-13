@@ -181,3 +181,30 @@ def test_a_damaged_mock_record_keeps_exam_conditions_closed(study):
     target.write_text('{"mock_id": "mbroken"}', encoding="utf-8")
     response = client.post(f"/courses/{course_id}/study/attempts", json={"item_id": "fr-one"})
     assert response.status_code == 409 and response.json()["code"] == "set_damaged"
+
+
+def test_worksheet_photo_grading_is_attributed_to_its_course(client, monkeypatch):
+    from lecturepilot.llm.usage_report import current_course
+    from lecturepilot.study_api import paper_render
+
+    monkeypatch.setattr(
+        paper_render, "compile_pdf", lambda *, source, output: output.write_bytes(b"%PDF")
+    )
+    course_id = seed(client)
+    seen = []
+
+    def handler(call):
+        seen.append(current_course.get())
+        return grade_all(met=True)(call)
+
+    use_models(client, FakeStructured({"study.grade": handler}))
+    sheet = client.post("/study/today/worksheet", json={"course_id": course_id}).json()
+    wid = sheet["worksheet_id"]
+    client.post(f"/study/worksheets/{wid}/finish", json={})
+    item = next(i for i in sheet["items"] if i["form"] == "free_response")
+    base = f"/study/worksheets/{wid}/items/{item['id']}"
+    client.post(f"{base}/self-grade", json={"criteria_met": ["k1", "k2"]})
+    files = [("images[]", ("p.png", PNG, "image/png"))]
+    assert client.post(f"{base}/photo", files=files).status_code == 200
+    wait_grades(client)
+    assert seen == [course_id]

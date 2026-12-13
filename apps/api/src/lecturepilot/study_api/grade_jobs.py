@@ -18,6 +18,7 @@ from pathlib import Path
 
 from fastapi.concurrency import run_in_threadpool
 
+from lecturepilot.llm.usage_report import current_course
 from lecturepilot.study.events import Graded
 from lecturepilot.study.items import Item
 from lecturepilot.study_api.answers import StoredAnswer, image_bytes, load_answer
@@ -184,6 +185,7 @@ class GradeJobs:
             await asyncio.gather(*running, return_exceptions=True)
 
     async def _run(self, store, course_id, attempt_id, pending: Pending) -> None:
+        current_course.set(course_id)  # usage rows name the course on every route (worksheets)
         try:
             async with self.gate:
                 images = await run_in_threadpool(pending.load_images)

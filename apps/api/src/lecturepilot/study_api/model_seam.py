@@ -53,11 +53,16 @@ class TutorTools:
 
 @dataclass(frozen=True)
 class TutorCall:
+    """Request order: instructions, `context` (shared by every learner of this problem or
+    topic), the cache boundary, then the history, `private_context` (this learner's answer
+    and grade) and the message."""
+
     instructions: str
     context: str
     history: list[tuple[str, str]]  # (role: user|assistant, text)
     message: str
     tools: TutorTools
+    private_context: str = ""
 
 
 class TutorModel(Protocol):
@@ -178,10 +183,12 @@ class NativeTutorModel:
 
         settings = self.settings or _settings(None)
         tools = call.tools
+        stable: list = [call.context, CachePoint()] if call.context else []
         history = []
         for role, text in call.history:
             if role == "user":
-                history.append(ModelRequest(parts=[UserPromptPart(content=text)]))
+                content = [*stable, text] if not history else text  # shared context first
+                history.append(ModelRequest(parts=[UserPromptPart(content=content)]))
             else:
                 history.append(ModelResponse(parts=[TextPart(content=text)]))
         async with _gateway(settings, self.recorder, "study.tutor", self.model) as model:
@@ -203,7 +210,8 @@ class NativeTutorModel:
                 """Search open course pages; returns digests, pages and short excerpts."""
                 return tools.search(query)
 
-            prompt = [call.context, CachePoint(), call.message] if call.context else call.message
+            private = [call.private_context] if call.private_context else []
+            prompt = [*([] if history else stable), *private, call.message]
             text = ""
             run = agent.run_stream_events(prompt, message_history=history)
             async with run as events:

@@ -2,7 +2,10 @@
 
 A wrong MCQ choice is corrected by choosing the right option plus a one-line why (checked
 deterministically; repeatable until right). Other items get one correction, checked by one
-structured call that looks only at the first faulty step.
+structured call that looks only at the first faulty step. After the cache boundary that call
+sees the learner's whole original answer (structured fields and photos), the missed criteria
+and the feedback given; paper work that was never uploaded limits it to checking the revised
+step against the rubric.
 """
 
 from __future__ import annotations
@@ -13,7 +16,8 @@ from pydantic import BaseModel, ConfigDict
 
 from lecturepilot.llm.provider_json_schema import provider_json_schema
 from lecturepilot.study.events import CorrectionSubmitted
-from lecturepilot.study_api.answers import load_answer
+from lecturepilot.study_api.answer_text import UNSEEN, describe_answer
+from lecturepilot.study_api.answers import image_bytes, load_answer
 from lecturepilot.study_api.attempt_meta import CorrectionRecord, read_meta, update_meta
 from lecturepilot.study_api.attempt_models import CorrectionResult
 from lecturepilot.study_api.attempt_views import attempt_view, load
@@ -32,7 +36,8 @@ class CorrectionOut(BaseModel):
 INSTRUCTIONS = """A learner revises the FIRST faulty step of an answer after feedback.
 Decide only whether this revision fixes that step (success) and give two or three sentences
 of feedback in Markdown: what is now right, or the one thing still wrong. Do not grade the
-rest of the answer and do not give the full solution."""
+rest of the answer and do not give the full solution. If the original work is not available,
+judge only whether the revised step is correct against the rubric and reference."""
 
 
 def _prepare(store: StudyStore, course_id: str, attempt_id: str):
@@ -53,11 +58,27 @@ def _prepare(store: StudyStore, course_id: str, attempt_id: str):
             raise HTTPException(409, "This choice was already corrected.")
     elif not view.correction_allowed:
         raise HTTPException(409, "No correction is expected for this attempt.")
-    record = data.record(attempt_id)
-    answer = load_answer(
-        data.paths, record, paper=read_meta(data.paths, attempt_id).paper_set is not None
-    )
-    return item, view, wrong_choice, answer.markdown
+    meta = read_meta(data.paths, attempt_id)
+    stored = load_answer(data.paths, record, paper=meta.paper_set is not None)
+    directory = data.paths.answer_dir(attempt_id)
+    images = [image_bytes(directory, n, data.paths.root) for n in [*stored.images, *meta.photos]]
+    return item, view, wrong_choice, _original(item, attempt_id, view), images
+
+
+def _original(item, attempt_id: str, view) -> str:
+    """The learner's answer, missed criteria and the feedback given (private to them)."""
+    lines = ["Original answer:", describe_answer(item, attempt_id, view.answer)]
+    grade = view.grade
+    if grade is not None and grade.verdicts:
+        missed = {v.criterion_id for v in grade.verdicts if not v.met}
+    else:
+        missed = item.private.criterion_ids() - set(view.criteria_met or [])
+    texts = [f"- {c.text}" for c in item.private.criteria if c.id in missed]
+    lines += ["", "Missed criteria:", *(texts or ["(none recorded)"])]
+    if grade is not None and not grade.withheld:
+        lines.append(f"Named error: {grade.named_error or 'none'}")
+        lines.append(f"Hint given: {grade.correction_hint or 'none'}")
+    return "\n".join(lines)
 
 
 async def correct(
@@ -68,7 +89,7 @@ async def correct(
     markdown: str,
     choice: str | None,
 ) -> CorrectionResult:
-    item, view, wrong_choice, answer = await run_in_threadpool(
+    item, view, wrong_choice, original, images = await run_in_threadpool(
         _prepare, store, course_id, attempt_id
     )
     if not markdown.strip():
@@ -85,18 +106,19 @@ async def correct(
             else "Not yet: compare that option with the explanation of the right one."
         )
     else:
-        grade = view.grade
+        unseen = UNSEEN in original and not images
+        task = (
+            "The original work is not available: judge only the revised step."
+            if unseen
+            else "Judge whether the revision fixes the first faulty step of this work."
+        )
         call = StudyCall(
             stage="study.correction",
             instructions=INSTRUCTIONS,
             context=grade_context(item),
-            prompt=(
-                f"Original answer:\n{answer or '(handwritten)'}\n\n"
-                f"Named error: {grade.named_error if grade else 'none'}\n"
-                f"Hint given: {grade.correction_hint if grade else 'none'}\n\n"
-                f"Revised step:\n{markdown}"
-            ),
+            prompt=f"{original}\n\n{task}\n\nRevised step:\n{markdown}",
             schema=provider_json_schema(CorrectionOut),
+            images=tuple(images),
             max_tokens=1_500,
         )
         output = (await models.structured.complete(call)).output
