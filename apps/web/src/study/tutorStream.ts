@@ -7,8 +7,9 @@ type Event =
   | { type: "delta"; text: string }
   | { type: "result"; result: Reply }
   | { type: "error"; message: string }
-  | { type: "activity"; tag: string };
+  | { type: "activity"; tool: string; detail: string };
 
+export class AttemptConsentRequired extends Error {}
 export async function stream(
   cid: string,
   input: {
@@ -26,7 +27,13 @@ export async function stream(
     ...jsonPost(input),
     signal,
   });
-  if (!response.ok) throw Error(readApiError(await response.json().catch(() => null), failure));
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    const message = readApiError(payload, failure);
+    if (response.status === 409 && payload?.attempt_id && input.concept_id && !input.assisted)
+      throw new AttemptConsentRequired(message);
+    throw Error(message);
+  }
   if (!response.body) throw Error(failure);
   const reader = response.body.getReader();
   const decoder = new TextDecoder();

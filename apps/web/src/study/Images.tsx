@@ -14,12 +14,28 @@ function Preview({ file }: { file: File }) {
   }, [file]);
   return url ? <img className="answer-photo" src={url} alt={file.name} /> : null;
 }
-export function Images({ files, onChange }: { files: File[]; onChange: (files: File[]) => void }) {
+export default function Images({
+  files,
+  onChange,
+  onInk,
+  draftKey,
+}: {
+  draftKey?: string;
+  onInk: (dirty: boolean) => void;
+  files: File[];
+  onChange: (files: File[]) => void;
+}) {
   const { t } = useI18n();
   const c = useCopy();
   const camera = useTutorCamera();
   const [error, setError] = useState("");
-  const [ink, setInk] = useState<boolean | undefined>();
+  const [ink, setInk] = useState<boolean | undefined>(() => {
+    try {
+      return draftKey && localStorage.getItem(draftKey + ":ink") ? true : undefined;
+    } catch {
+      return undefined;
+    }
+  });
   function attach(file: File) {
     onChange([...files, file]);
     setError("");
@@ -64,7 +80,7 @@ export function Images({ files, onChange }: { files: File[]; onChange: (files: F
       )}
       {ink !== undefined && (
         <div hidden={!ink}>
-          <HandwritingPad attach={attach} />
+          <HandwritingPad attach={attach} onInk={onInk} draftKey={draftKey} />
         </div>
       )}
       {(error || camera.error) && <p role="alert">{error || camera.error}</p>}

@@ -1,0 +1,70 @@
+import { Text } from "./AnswerEditor";
+import type { Item } from "./types";
+import type { Reveal } from "./attemptTypes";
+import { useCopy } from "./ui";
+
+export function Reference({ item, reveal: r }: { item: Item; reveal: Reveal }) {
+  const c = useCopy();
+  return (
+    <>
+      <h3 tabIndex={-1} data-stage-focus>
+        {c("Reference", "Musterlösung")}
+      </h3>
+      {r.reference_markdown && <Text text={r.reference_markdown} />}
+      {r.worked_solution_markdown && r.worked_solution_markdown !== r.reference_markdown && (
+        <Text text={r.worked_solution_markdown} />
+      )}
+      {r.ordering_solution && (
+        <ol>
+          {r.ordering_solution.map((id) => (
+            <li key={id}>
+              <Text text={item.ordering_steps!.find((x) => x.id === id)!.text} />
+            </li>
+          ))}
+        </ol>
+      )}
+      {r.numeric_answer != null && <p>{r.numeric_answer}</p>}
+      {item.choices.map((o) => (
+        <div key={o.id}>
+          {o.id === r.correct_choice && <strong>{c("Correct", "Richtig")} · </strong>}
+          <Text text={o.text} />
+          {r.option_explanations?.[o.id] && <Text text={r.option_explanations[o.id]} />}
+        </div>
+      ))}
+    </>
+  );
+}
+export function Checklist({
+  reveal: r,
+  met,
+  setMet,
+}: {
+  reveal: Reveal;
+  met: string[];
+  setMet: (values: string[]) => void;
+}) {
+  const c = useCopy();
+  return (
+    <>
+      <legend>
+        {c("Which criteria did you meet?", "Welche Kriterien hast du erfüllt?")} ·{" "}
+        {r.criteria_source === "generated"
+          ? c("Generated", "Generiert")
+          : c("From reference", "Aus Musterlösung")}
+      </legend>
+      {r.criteria.map((x) => (
+        <label key={x.id} className="option">
+          <input
+            type="checkbox"
+            checked={met.includes(x.id)}
+            onChange={(e) =>
+              setMet(e.target.checked ? [...met, x.id] : met.filter((k) => k !== x.id))
+            }
+          />
+          <Text text={x.text} />
+          <small>{x.points} P</small>
+        </label>
+      ))}
+    </>
+  );
+}

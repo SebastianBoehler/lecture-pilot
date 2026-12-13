@@ -3,7 +3,7 @@ import { TutorComposer } from "../lesson/TutorComposer";
 import { useI18n } from "../i18n/i18n";
 import { Text } from "./AnswerEditor";
 import { useCopy } from "./ui";
-import { stream, type Reply } from "./tutorStream";
+import { AttemptConsentRequired, stream, type Reply } from "./tutorStream";
 import type { Anchor } from "./types";
 
 export function Sources({ sources }: { sources: Anchor[] }) {
@@ -47,6 +47,7 @@ export function Tutor({
   aid,
   conceptId,
   assisted = false,
+  disabled = false,
   onAssisted,
   onBusy,
 }: {
@@ -54,10 +55,12 @@ export function Tutor({
   aid?: string;
   conceptId?: string;
   assisted?: boolean;
+  disabled?: boolean;
   onAssisted?: () => void;
   onBusy?: (busy: boolean) => void;
 }) {
   const { t } = useI18n();
+  const [needsConsent, setNeedsConsent] = useState(false);
   const [accepted, setAccepted] = useState(false);
   const [turns, setTurns] = useState<{ question: string; reply: Reply }[]>([]);
   const [live, setLive] = useState("");
@@ -75,7 +78,7 @@ export function Tutor({
           attempt_id: aid,
           concept_id: conceptId,
           history_id: turns.at(-1)?.reply.history_id,
-          assisted: assisted || undefined,
+          assisted: assisted || (needsConsent && accepted) || undefined,
         },
         abort.signal,
         setLive,
@@ -83,6 +86,9 @@ export function Tutor({
       );
       setTurns([...turns, { question: message, reply }]);
       if (assisted) onAssisted?.();
+    } catch (error) {
+      if (error instanceof AttemptConsentRequired) setNeedsConsent(true);
+      throw error;
     } finally {
       setLive("");
       onBusy?.(false);
@@ -107,7 +113,8 @@ export function Tutor({
               <Text text={live} />
             </div>
           )}
-          <TutorComposer pending={false} onSendMessage={send} />
+          {needsConsent && !accepted && <Consent tutor accept={() => setAccepted(true)} />}
+          <TutorComposer pending={disabled || (needsConsent && !accepted)} onSendMessage={send} />
         </>
       )}
     </details>
