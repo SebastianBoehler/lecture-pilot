@@ -74,6 +74,9 @@ class StudyPaths:
     def mock_images(self, mock_id: str) -> Path:
         return self.root / "mocks" / require_id(mock_id, "mock id") / "images"
 
+    def worksheet_images(self, worksheet_id: str) -> Path:
+        return self.root / "worksheets" / require_id(worksheet_id, "worksheet id") / "images"
+
     def pdf_dir(self, set_id: str) -> Path:
         return self.root / "pdf" / require_id(set_id, "sheet id")
 

@@ -24,6 +24,14 @@ from lecturepilot.study_api.store import StudyStore, now
 from lecturepilot.study_api.worksheet_store import WorksheetRecord
 
 
+def mock_images_url(course_id: str, mock_id: str) -> str:
+    return f"/courses/{course_id}/study/mocks/{mock_id}/images/"
+
+
+def worksheet_images_url(worksheet_id: str) -> str:
+    return f"/study/worksheets/{worksheet_id}/images/"
+
+
 def mock_summary(record: MockRecord) -> MockSummary:
     return MockSummary(
         mock_id=record.mock_id,
@@ -45,8 +53,8 @@ def mock_summary(record: MockRecord) -> MockSummary:
     )
 
 
-def draft_view(course_id: str, mock_id: str, draft: StoredAnswer) -> AnswerView:
-    base = f"/courses/{course_id}/study/mocks/{mock_id}/images/"
+def draft_view(base: str, draft: StoredAnswer) -> AnswerView:
+    """An autosaved draft; `base` is the set's image URL prefix (ending in `/images/`)."""
     return AnswerView(
         markdown=draft.markdown,
         images=[base + name for name in draft.images],
@@ -186,20 +194,21 @@ def mock_view(store: StudyStore, record: MockRecord) -> SetView:
     )
     if not record.closed:
         view.answers = {
-            item_id: draft_view(record.course_id, record.mock_id, draft)
+            item_id: draft_view(mock_images_url(record.course_id, record.mock_id), draft)
             for item_id, draft in record.drafts.items()
         }
     return view
 
 
 def worksheet_view(store: StudyStore, record: WorksheetRecord) -> SetView:
-    return _set_view(
+    browser = record.delivery == "browser"
+    view = _set_view(
         store,
         record,
         {
             "kind": "worksheet",
             "worksheet_id": record.worksheet_id,
-            "delivery": "paper",
+            "delivery": record.delivery,
             "timed": False,
             "minutes": None,
             "created_at": record.created_at,
@@ -209,7 +218,14 @@ def worksheet_view(store: StudyStore, record: WorksheetRecord) -> SetView:
             "gating": False,
             "exam_conditions_until": None,
             "finished_at": record.finished_at,
+            "submitted_at": record.finished_at if browser else None,
             "worked_example_ids": list(record.worked_example_ids),
         },
         record.closed,
     )
+    if browser and not record.closed:
+        view.answers = {
+            item_id: draft_view(worksheet_images_url(record.worksheet_id), draft)
+            for item_id, draft in record.drafts.items()
+        }
+    return view

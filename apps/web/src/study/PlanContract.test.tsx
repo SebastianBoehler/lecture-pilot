@@ -167,6 +167,7 @@ it("reopens the remaining paper questions after saving the first mark and leavin
       };
       return {
         ...mock,
+        delivery: "paper",
         timed: false,
         ends_at: null,
         finished_at: mock.now,

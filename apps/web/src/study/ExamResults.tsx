@@ -19,7 +19,9 @@ export function Results({
   go,
   results,
   summary,
+  title,
 }: {
+  title?: string;
   summary: Mock["summary"];
   cid: string;
   refresh: () => Promise<unknown>;
@@ -55,7 +57,7 @@ export function Results({
   const incomplete = summary && !summary.withheld && summary.unresolved_items > 0;
   return (
     <>
-      <h2>{c("Exam results", "Prüfungsergebnis")}</h2>
+      <h2>{title ?? c("Exam results", "Prüfungsergebnis")}</h2>
       {browserGradesPending(results) && <p role="status">{c("Grading…", "Bewertung läuft…")}</p>}
       {withheld && (
         <p>

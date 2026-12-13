@@ -145,5 +145,6 @@ class SelfGradeBody(Wire):
 
 class CreateWorksheet(Wire):
     course_id: str | None = None
+    delivery: Literal["browser", "paper"] = "paper"  # print it, or answer it on screen
     entry_ids: list[str] | None = None
     timezone: str | None = Field(default=None, max_length=64)  # as sent to GET /study/today

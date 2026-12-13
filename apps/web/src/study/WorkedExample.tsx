@@ -13,8 +13,8 @@ export default function WorkedExample({
 }: {
   cid: string;
   itemId: string;
-  start: () => void;
-  disabled: boolean;
+  start?: () => void;
+  disabled?: boolean;
 }) {
   const c = useCopy();
   const example = useRead<{ item: Item; worked_solution_markdown: string }>(
@@ -37,9 +37,11 @@ export default function WorkedExample({
           </>
         )
       )}
-      <button disabled={disabled} onClick={start}>
-        {c("Try the next problem", "Nächste Aufgabe versuchen")}
-      </button>
+      {start && (
+        <button disabled={disabled} onClick={start}>
+          {c("Try the next problem", "Nächste Aufgabe versuchen")}
+        </button>
+      )}
     </section>
   );
 }

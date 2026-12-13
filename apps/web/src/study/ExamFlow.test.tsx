@@ -116,6 +116,7 @@ it.each(["worksheet", "mock"])(
       if (url === "/study/today/worksheet") {
         expect(body).toEqual({
           course_id: cid,
+          delivery: "paper",
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         });
         return { worksheet_id: "w" };
@@ -183,7 +184,7 @@ it.each(["worksheet", "mock"])(
     expect(pdf).toHaveAttribute("href", "/api" + (worksheet ? "" : root) + base + "/pdf");
     expect(pdf).toHaveAttribute("target", "_blank");
     expect(pdf).toHaveAttribute("rel", "noopener");
-    expect(screen.getByText("View questions on screen")).toHaveAttribute(
+    expect(screen.getByText("Open printable page")).toHaveAttribute(
       "href",
       "/api" + (worksheet ? "" : root) + base + "/pdf?format=html",
     );

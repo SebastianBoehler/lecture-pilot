@@ -1,0 +1,80 @@
+"""Worksheets answered on screen: drafts, submission, grading and the paper boundary."""
+
+import pytest
+
+from study_api_support import PNG, FakeStructured, grade_all, seed, use_models, wait_grades
+
+
+@pytest.fixture
+def study(client):
+    course_id = seed(client)
+    fake = FakeStructured({"study.grade": grade_all(met=False)})
+    use_models(client, fake)
+    return client, course_id, fake
+
+
+def create(client, course_id, **body):
+    created = client.post("/study/today/worksheet", json={"course_id": course_id, **body})
+    assert created.status_code == 201, created.text
+    return created.json()
+
+
+def test_a_browser_worksheet_is_answered_on_screen_and_submitted(study):
+    client, course_id, fake = study
+    sheet = create(client, course_id, delivery="browser")
+    wid = sheet["worksheet_id"]
+    assert sheet["delivery"] == "browser" and sheet["submitted_at"] is None
+    base = f"/study/worksheets/{wid}"
+    assert client.post(base + "/finish", json={}).status_code == 409  # not a paper sheet
+    item = sheet["items"][0]["id"]
+    assert client.put(f"{base}/answers/{item}", data={"choice": "Z"}).status_code == 422
+    files = [("images[]", ("w.png", PNG, "image/png"))]
+    work = client.put(f"{base}/answers/{item}", data={"markdown": "x = 1"}, files=files)
+    assert work.status_code == 200, work.text
+    image = work.json()["images"][0]
+    assert image.startswith(f"/study/worksheets/{wid}/images/")
+    assert client.get(image).status_code == 200
+    keep = '["' + image + '"]'
+    form = {"markdown": "x = 2", "keep_images": keep, "idempotency_key": "k2"}
+    assert client.put(f"{base}/answers/{item}", data=form).json()["markdown"] == "x = 2"
+    retry = {"markdown": "stale", "idempotency_key": "k2"}
+    assert client.put(f"{base}/answers/{item}", data=retry).json()["markdown"] == "x = 2"
+    assert client.get(base).json()["answers"][item]["markdown"] == "x = 2"
+
+    submitted = client.post(base + "/submit", json={"confidence": {item: 3}})
+    assert submitted.status_code == 200, submitted.text
+    view = submitted.json()
+    assert view["state"] == "finished" and view["submitted_at"] == view["finished_at"]
+    typed = view["results"][0]
+    assert not typed["paper"] and typed["confidence"] == 3 and typed["self_mark"] == "pending"
+    assert typed["answer"]["markdown"] == "x = 2" and len(typed["answer"]["images"]) == 1
+    assert client.put(f"{base}/answers/{item}", data={"markdown": "y"}).status_code == 409
+    again = client.post(base + "/submit", json={})
+    assert again.status_code == 200 and again.json()["finished_at"] == view["finished_at"]
+
+    marked = client.post(f"{base}/items/{item}/self-grade", json={"criteria_met": []})
+    assert marked.status_code == 200 and marked.json()["self_mark"] == "saved"
+    wait_grades(client)
+    graded = client.get(f"/courses/{course_id}/study/attempts/{typed['attempt_id']}").json()
+    assert graded["grade"]["grader"] == "model" and not graded["grade"]["withheld"]
+    grade_call = next(c for c in fake.calls if c.stage == "study.grade")
+    assert "x = 2" in grade_call.prompt
+
+
+def test_unanswered_browser_items_count_as_could_not_start(study):
+    client, course_id, _ = study
+    sheet = create(client, course_id, delivery="browser")
+    view = client.post(f"/study/worksheets/{sheet['worksheet_id']}/submit", json={}).json()
+    assert all(r["answer"]["could_not_start"] for r in view["results"])
+
+
+def test_a_paper_worksheet_takes_no_typed_answers(study):
+    client, course_id, _ = study
+    sheet = create(client, course_id)
+    assert sheet["delivery"] == "paper"
+    item = sheet["items"][0]["id"]
+    base = f"/study/worksheets/{sheet['worksheet_id']}"
+    assert client.put(f"{base}/answers/{item}", data={"markdown": "x"}).status_code == 409
+    assert client.post(base + "/submit", json={}).status_code == 409
+    finished = client.post(base + "/finish", json={}).json()
+    assert all(r["paper"] for r in finished["results"])

@@ -24,11 +24,24 @@ from fastapi import HTTPException
 from lecturepilot.study.events import HelpOpened
 from lecturepilot.study.items import Item
 from lecturepilot.study_api import attempts as lifecycle
-from lecturepilot.study_api.answers import MAX_IMAGES, StoredAnswer, Upload, store_images
+from pathlib import Path
+
+from lecturepilot.study_api.answers import (
+    MAX_IMAGES,
+    StoredAnswer,
+    Upload,
+    check_draft,
+    committable,
+    store_images,
+)
 from lecturepilot.study_api.attempt_meta import read_meta, update_meta
 from lecturepilot.study_api.attempt_views import load, machine_grade
 from lecturepilot.study_api.errors import Conflict
+from lecturepilot.study_api.paths import require_image_name
+from lecturepilot.study_api.safe_files import read_bytes
 from lecturepilot.study_api.store import StudyStore, now
+
+RECENT_KEYS = 32
 
 
 class PaperSet(Protocol):
@@ -57,6 +70,68 @@ def issue_set(
     for item, variant in items:
         attempt_id = record.attempts[item.id]
         lifecycle.issue(store, course_id, item, mode, variant, attempt_id=attempt_id, **meta)
+
+
+class BrowserSet(PaperSet, Protocol):
+    drafts: dict[str, StoredAnswer]
+    draft_keys: dict[str, list[str]]
+
+
+def store_draft(
+    store: StudyStore,
+    course_id: str,
+    record: BrowserSet,
+    item_id: str,
+    draft: StoredAnswer,
+    keep: list[str],
+    uploads: list[Upload],
+    key: str | None,
+    directory: Path,
+) -> StoredAnswer:
+    """Put one item's draft on an open browser set (the caller holds the lock and persists).
+    A retried key changes nothing, so a late retry of an older save never wins."""
+    attempt_id = attempt_of(record, item_id)
+    seen = record.draft_keys.get(item_id, [])
+    if key is not None and key in seen:
+        return record.drafts.get(item_id) or StoredAnswer()
+    attempt = load(store, course_id).record(attempt_id)
+    check_draft(draft, store.item(course_id, item_id, attempt.item_revision), attempt_id,
+                attempt.variant)  # fmt: skip
+    root = store.paths(course_id).root
+    kept = [require_image_name(ref.rsplit("/", 1)[-1]) for ref in keep]
+    if any(read_bytes(directory / name, root) is None for name in kept):
+        raise HTTPException(422, "keep_images names an image this set does not hold.")
+    if len(kept) + len(uploads) > MAX_IMAGES:
+        raise HTTPException(413, f"At most {MAX_IMAGES} images per answer.")
+    # One ref per kept ref and per uploaded file, in order (identical files share a blob).
+    names = [*kept, *store_images(directory, uploads, root)]
+    record.drafts[item_id] = draft.model_copy(update={"images": names})
+    if key is not None:
+        record.draft_keys[item_id] = [*seen, key][-RECENT_KEYS:]
+    return record.drafts[item_id]
+
+
+def freeze_drafts(store: StudyStore, course_id: str, record: BrowserSet) -> None:
+    """Replace each draft by what of it is committed (an incomplete ordering is dropped)."""
+    data = load(store, course_id)
+    for item_id, attempt_id in record.attempts.items():
+        attempt = data.record(attempt_id)
+        draft = record.drafts.get(item_id) or StoredAnswer()
+        item = data.item_of(attempt)
+        record.drafts[item_id] = committable(draft, item, attempt_id, attempt.variant)
+
+
+def stored_uploads(store: StudyStore, course_id: str, directory: Path):
+    """The images of a frozen draft, read back from the set's image folder."""
+    root = store.paths(course_id).root
+
+    def uploads(answer: StoredAnswer) -> list[Upload]:
+        found = [(n, read_bytes(directory / n, root)) for n in answer.images]
+        if any(data is None for _, data in found):
+            raise HTTPException(500, "An image saved with this set is missing.")
+        return [Upload(n, data) for n, data in found if data is not None]
+
+    return uploads
 
 
 def check_confidence(record: PaperSet, confidence: dict[str, int]) -> None:

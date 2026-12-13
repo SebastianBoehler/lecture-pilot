@@ -9,11 +9,12 @@ from fastapi.concurrency import run_in_threadpool
 
 from lecturepilot.study.workflow import review_pending
 from lecturepilot.study_api import worksheets
-from lecturepilot.study_api.answers import read_uploads
-from lecturepilot.study_api.attempt_models import AttemptView
+from lecturepilot.study_api.answers import image_bytes, read_uploads
+from lecturepilot.study_api.attempt_models import AnswerView, AttemptView
 from lecturepilot.study_api.attempt_views import attempt_view, load
 from lecturepilot.study_api.context import StudyServices, services, study_store
 from lecturepilot.study_api.paper_render import build_sheet, sheet_response
+from lecturepilot.study_api.set_draft_form import DraftForm, draft_form
 from lecturepilot.study_api.set_flow import add_photos, log_solutions, self_grade
 from lecturepilot.study_api.set_models import (
     CreateWorksheet,
@@ -23,7 +24,7 @@ from lecturepilot.study_api.set_models import (
     WorksheetList,
     WorksheetSummary,
 )
-from lecturepilot.study_api.set_views import worksheet_view
+from lecturepilot.study_api.set_views import draft_view, worksheet_images_url, worksheet_view
 from lecturepilot.study_api.store import StudyStore
 from lecturepilot.study_api.worksheet_store import (
     WorksheetRecord,
@@ -117,6 +118,39 @@ def finish(worksheet_id: str, store: Store, body: FinishBody | None = None) -> S
     _read(store, worksheet_id)
     record = worksheets.finish(store, worksheet_id, body.confidence if body else {})
     return worksheet_view(store, record)
+
+
+@router.put(BASE + "/answers/{item_id}")
+def autosave(
+    worksheet_id: str,
+    item_id: str,
+    store: Store,
+    form: Annotated[DraftForm, Depends(draft_form)],
+) -> AnswerView:
+    _read(store, worksheet_id)
+    saved = worksheets.save_draft(
+        store, worksheet_id, item_id, form.draft, form.keep, form.uploads, key=form.key
+    )
+    return draft_view(worksheet_images_url(worksheet_id), saved)
+
+
+@router.post(BASE + "/submit")
+async def submit(
+    worksheet_id: str, store: Store, study: Services, body: FinishBody | None = None
+) -> SetView:
+    confidence = body.confidence if body else {}
+    await run_in_threadpool(_read, store, worksheet_id)
+    record = await run_in_threadpool(worksheets.finish, store, worksheet_id, confidence, "browser")
+    await _reconcile(study, store, record)
+    return await run_in_threadpool(worksheet_view, store, record)
+
+
+@router.get(BASE + "/images/{name}")
+def image(worksheet_id: str, name: str, store: Store) -> Response:
+    record = _read(store, worksheet_id)
+    paths = store.paths(record.course_id)
+    data, media = image_bytes(paths.worksheet_images(worksheet_id), name, paths.root)
+    return Response(data, media_type=media, headers={"Cache-Control": "private, max-age=86400"})
 
 
 @router.post(BASE + "/items/{item_id}/self-grade")

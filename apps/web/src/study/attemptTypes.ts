@@ -119,3 +119,10 @@ export type Mock = {
     | null;
   submitted_at?: string | null;
 };
+/** What a browser-answered set needs: a mock, or a worksheet answered on screen. */
+export type ExamSet = Omit<Mock, "kind" | "mock_id">;
+export type WorksheetView = ExamSet & {
+  kind: "worksheet";
+  worksheet_id: string;
+  worked_example_ids: string[];
+};

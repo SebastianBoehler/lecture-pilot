@@ -13,25 +13,23 @@ from fastapi import HTTPException
 
 from lecturepilot.study.items import Item
 from lecturepilot.study_api.answers import (
-    MAX_IMAGES,
     StoredAnswer,
     Upload,
-    check_draft,
-    committable,
-    store_images,
 )
-from lecturepilot.study_api.attempt_views import load
 from lecturepilot.study_api.errors import Conflict
 from lecturepilot.study_api.mock_select import DEFAULT_MINUTES, sealed_papers, select_mock
 from lecturepilot.study_api.mock_store import MockRecord, all_mocks, read_mock, write_mock
-from lecturepilot.study_api.paths import require_image_name
 from lecturepilot.study_api.plan_entries import course_plan
-from lecturepilot.study_api.safe_files import read_bytes
-from lecturepilot.study_api.set_flow import attempt_of, check_confidence, close_attempts, issue_set
+from lecturepilot.study_api.set_flow import (
+    check_confidence,
+    close_attempts,
+    freeze_drafts,
+    issue_set,
+    store_draft,
+    stored_uploads,
+)
 from lecturepilot.study_api.set_models import CreateMock
 from lecturepilot.study_api.store import StudyStore, new_id, now
-
-RECENT_KEYS = 32
 
 
 def _sealed_items(store: StudyStore, course_id: str, body: CreateMock, mocks: list[MockRecord]):
@@ -158,26 +156,10 @@ def save_draft(
             raise HTTPException(409, "Paper mocks are answered on paper.")
         if record.closed:
             raise HTTPException(409, "This mock was already submitted.")
-        attempt_id = attempt_of(record, item_id)
-        seen = record.draft_keys.get(item_id, [])
-        if key is not None and key in seen:
-            return record.drafts.get(item_id) or StoredAnswer()
-        attempt = load(store, course_id).record(attempt_id)
-        check_draft(draft, store.item(course_id, item_id, attempt.item_revision), attempt_id,
-                    attempt.variant)  # fmt: skip
         directory = paths.mock_images(mock_id)
-        kept = [require_image_name(ref.rsplit("/", 1)[-1]) for ref in keep]
-        if any(read_bytes(directory / name, paths.root) is None for name in kept):
-            raise HTTPException(422, "keep_images names an image this mock does not hold.")
-        if len(kept) + len(uploads) > MAX_IMAGES:
-            raise HTTPException(413, f"At most {MAX_IMAGES} images per answer.")
-        # One ref per kept ref and per uploaded file, in order (identical files share a blob).
-        names = [*kept, *store_images(directory, uploads, paths.root)]
-        record.drafts[item_id] = draft.model_copy(update={"images": names})
-        if key is not None:
-            record.draft_keys[item_id] = [*seen, key][-RECENT_KEYS:]
+        saved = store_draft(store, course_id, record, item_id, draft, keep, uploads, key, directory)
         write_mock(paths, record)
-        return record.drafts[item_id]
+        return saved
 
 
 def close(
@@ -199,12 +181,7 @@ def close(
 def _freeze(store: StudyStore, course_id: str, record: MockRecord, confidence: dict) -> None:
     check_confidence(record, confidence)
     if record.delivery == "browser":
-        data = load(store, course_id)
-        for item_id, attempt_id in record.attempts.items():
-            attempt = data.record(attempt_id)
-            draft = record.drafts.get(item_id) or StoredAnswer()
-            item = data.item_of(attempt)
-            record.drafts[item_id] = committable(draft, item, attempt_id, attempt.variant)
+        freeze_drafts(store, course_id, record)
     record.closing_at = now()
     record.closing_confidence = dict(confidence)
     write_mock(store.paths(course_id), record)
@@ -212,14 +189,7 @@ def _freeze(store: StudyStore, course_id: str, record: MockRecord, confidence: d
 
 def _complete(store: StudyStore, course_id: str, record: MockRecord) -> None:
     paths = store.paths(course_id)
-    directory = paths.mock_images(record.mock_id)
-
-    def uploads(answer: StoredAnswer) -> list[Upload]:
-        found = [(n, read_bytes(directory / n, paths.root)) for n in answer.images]
-        if any(data is None for _, data in found):
-            raise HTTPException(500, "An image saved with this mock is missing.")
-        return [Upload(n, data) for n, data in found if data is not None]
-
+    uploads = stored_uploads(store, course_id, paths.mock_images(record.mock_id))
     paper = record.delivery == "paper"
     answers = {} if paper else record.drafts
     close_attempts(

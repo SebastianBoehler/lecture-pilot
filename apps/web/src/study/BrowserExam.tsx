@@ -10,18 +10,20 @@ import { AnswerEditor, Stem } from "./AnswerEditor";
 import { ExamTimer, useSeconds, deadlineReached } from "./ExamTimer";
 import { Confidence } from "./Confidence";
 import { useExamAnswers } from "./useExamAnswers";
-import type { Mock } from "./attemptTypes";
+import type { ExamSet } from "./attemptTypes";
 
 export function BrowserExam({
   path,
   mock,
   report,
   waitForSubmission,
+  worksheet,
 }: {
   path: string;
-  mock: Mock;
+  mock: ExamSet;
   report: (questions: number[]) => void;
   waitForSubmission: () => void;
+  worksheet?: boolean;
 }) {
   const c = useCopy();
   const client = useQueryClient();
@@ -42,7 +44,7 @@ export function BrowserExam({
     mutationFn: async (automatic: boolean) => {
       const missing = await answers.settle();
       if (automatic) {
-        const current = await apiRequest<Mock>(path, "HTTP");
+        const current = await apiRequest<ExamSet>(path, "HTTP");
         if (current.submitted_at || !deadlineReached(current)) return current;
       } else {
         const warning = missing.length
@@ -50,14 +52,19 @@ export function BrowserExam({
             missing.join(", ") +
             ". " +
             c("Submit the last saved work instead?", "Zuletzt gespeicherten Stand abgeben?")
-          : c(
-              "Submit exam? You cannot edit answers afterwards.",
-              "Klausur abgeben? Danach sind keine Änderungen möglich.",
-            );
+          : worksheet
+            ? c(
+                "Hand in the worksheet? You cannot edit answers afterwards.",
+                "Aufgabenblatt abgeben? Danach sind keine Änderungen möglich.",
+              )
+            : c(
+                "Submit exam? You cannot edit answers afterwards.",
+                "Klausur abgeben? Danach sind keine Änderungen möglich.",
+              );
         if (!window.confirm(warning)) return;
       }
       report(missing);
-      return write<Mock>(path + "/submit", { confidence: ratings });
+      return write<ExamSet>(path + "/submit", { confidence: ratings });
     },
     onError: () => {
       if (expired) waitForSubmission();
@@ -206,7 +213,11 @@ export function BrowserExam({
           <Problem error={send.error} />
         </div>
         <aside className="study study-margin">
-          <h2>{c("Practice exam", "Probeklausur")}</h2>
+          <h2>
+            {worksheet
+              ? c("Today's worksheet", "Heutiges Aufgabenblatt")
+              : c("Practice exam", "Probeklausur")}
+          </h2>
           <QuestionJump
             statuses={mock.items.map((entry) => state(entry.id))}
             disabled={isPending}

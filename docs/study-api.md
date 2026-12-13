@@ -203,8 +203,11 @@ agreement:[{item_id, attempt_id, self_criteria?, model_criteria?, agree?, verifi
   Model criteria appear only after the self-grade. `unresolved_items` (ids in
   `unresolved_item_ids`) are answers with no settled score (no verified grade, no
   self-grade, not "could not start"): the total is incomplete until they are reviewed.
-- Worksheets: `POST /study/today/worksheet` `{course_id?, entry_ids?, timezone?}` → 201
-  `SetView` (200 with today's open worksheet, looked up before the plan is checked). One
+- Worksheets: `POST /study/today/worksheet` `{course_id?, entry_ids?, timezone?,
+delivery?: paper|browser}` (default `paper`) → 201 `SetView` (200 with today's open
+  worksheet, whatever its delivery, looked up before the plan is checked). The delivery is
+  fixed at creation: `paper` attempts are issued as paper and finished; `browser` attempts
+  are ordinary typed attempts answered on screen. One
   `worksheet` attempt per planned problem not yet attempted today and not open elsewhere;
   learn entries print their worked example first (logged as studied). `GET
 /study/worksheets?status=open|awaiting_review|all` (default `open`) → `{worksheets:[{
@@ -212,7 +215,10 @@ worksheet_id, course_id, plan_date, created_at, finished_at?, items, status:
 open|awaiting_review|done}]}`; `awaiting_review` = finished with an item not yet
   self-graded or a correction due. `GET /study/worksheets/{wid}` → `SetView`; `/pdf`,
   `/solutions/pdf`, `/finish`, `/items/{item_id}/self-grade`, `/items/{item_id}/photo`
-  as for paper mocks (keys are item ids). Worksheets never gate. Solution sheets say when a
+  as for paper mocks (keys are item ids). A browser worksheet instead autosaves with `PUT
+/answers/{item_id}` and hands in with `POST /submit` (as for browser mocks; untimed,
+  images under `/images/{name}`); `finish` on it and `answers`/`submit` on a paper
+  worksheet are 409. Worksheets never gate. Solution sheets say when a
   question has no reference solution; long questions may break across pages.
 - While a mock gates, the tutor, lessons, new practice and pre-commit help for the course
   return 409 `{detail, mock_id}`.

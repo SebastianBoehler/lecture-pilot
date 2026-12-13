@@ -2,20 +2,20 @@
 
 from __future__ import annotations
 
-import json
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 
 from lecturepilot.study_api import mocks
 from lecturepilot.study_api.mock_preview import preview, reserved_paper
-from lecturepilot.study_api.answers import build_answer, image_bytes, parse_flag, read_uploads
+from lecturepilot.study_api.answers import image_bytes, read_uploads
 from lecturepilot.study_api.attempt_models import AnswerView, AttemptView
 from lecturepilot.study_api.attempt_views import attempt_view, load
 from lecturepilot.study_api.context import StudyServices, services, study_store
 from lecturepilot.study_api.mock_store import MockRecord, all_mocks, write_mock
 from lecturepilot.study_api.paper_render import build_sheet, sheet_response
+from lecturepilot.study_api.set_draft_form import DraftForm, draft_form
 from lecturepilot.study_api.set_flow import add_photos, log_solutions, self_grade
 from lecturepilot.study_api.set_models import (
     CreateMock,
@@ -25,7 +25,7 @@ from lecturepilot.study_api.set_models import (
     SelfGradeBody,
     SetView,
 )
-from lecturepilot.study_api.set_views import draft_view, mock_summary, mock_view
+from lecturepilot.study_api.set_views import draft_view, mock_images_url, mock_summary, mock_view
 from lecturepilot.study_api.store import StudyStore, now
 
 router = APIRouter(prefix="/courses/{course_id}/study/mocks")
@@ -89,34 +89,12 @@ def autosave(
     mock_id: str,
     item_id: str,
     store: Store,
-    markdown: Annotated[str, Form()] = "",
-    could_not_start: Annotated[str, Form()] = "false",
-    choice: Annotated[str | None, Form()] = None,
-    numeric: Annotated[str | None, Form()] = None,
-    ordering: Annotated[str | None, Form()] = None,
-    keep_images: Annotated[str, Form()] = "[]",
-    idempotency_key: Annotated[str | None, Form(max_length=200)] = None,
-    images: Annotated[list[UploadFile], File(alias="images[]")] = [],
+    form: Annotated[DraftForm, Depends(draft_form)],
 ) -> AnswerView:
-    try:
-        keep = json.loads(keep_images)
-    except ValueError as error:
-        raise HTTPException(422, "keep_images must be a JSON array of image URLs.") from error
-    if not isinstance(keep, list) or not all(isinstance(k, str) for k in keep):
-        raise HTTPException(422, "keep_images must be a JSON array of image URLs.")
-    draft = build_answer(
-        markdown=markdown,
-        choice=choice,
-        numeric=numeric,
-        ordering=ordering,
-        image_names=[],
-        could_not_start=parse_flag(could_not_start),
-    )
-    uploads = read_uploads(images)
     saved = mocks.save_draft(
-        store, course_id, mock_id, item_id, draft, keep, uploads, key=idempotency_key
+        store, course_id, mock_id, item_id, form.draft, form.keep, form.uploads, key=form.key
     )
-    return draft_view(course_id, mock_id, saved)
+    return draft_view(mock_images_url(course_id, mock_id), saved)
 
 
 @router.post("/{mock_id}/submit")

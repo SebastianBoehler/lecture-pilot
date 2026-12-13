@@ -28,8 +28,12 @@ export function PlanSets({
   const reviews = useRead<{ worksheets: Sheet[] }>("/study/worksheets?status=awaiting_review");
   const resume = (worksheetId: string) => go({ view: "worksheet", worksheetId });
   const worksheet = useMutation({
-    mutationFn: (course_id: string) =>
-      write<{ worksheet_id: string }>("/study/today/worksheet", { course_id, timezone: zone() }),
+    mutationFn: ({ course_id, delivery }: { course_id: string; delivery: "paper" | "browser" }) =>
+      write<{ worksheet_id: string }>("/study/today/worksheet", {
+        course_id,
+        delivery,
+        timezone: zone(),
+      }),
     onSuccess: ({ worksheet_id }) => resume(worksheet_id),
   });
   const titles = new Map(courses.map((day) => [day.course_id, day.title]));
@@ -86,14 +90,22 @@ export function PlanSets({
         ))}
       {list.data &&
         printable.map((day) => (
-          <button
-            key={day.course_id}
-            disabled={worksheet.isPending}
-            onClick={() => worksheet.mutate(day.course_id)}
-          >
-            {c("Print today's set", "Heutige Aufgaben drucken")}
-            {!cid && " · " + day.title}
-          </button>
+          <div key={day.course_id} className="row">
+            <button
+              disabled={worksheet.isPending}
+              onClick={() => worksheet.mutate({ course_id: day.course_id, delivery: "paper" })}
+            >
+              {c("Print today's set", "Heutige Aufgaben drucken")}
+              {!cid && " · " + day.title}
+            </button>
+            <button
+              disabled={worksheet.isPending}
+              onClick={() => worksheet.mutate({ course_id: day.course_id, delivery: "browser" })}
+            >
+              {c("Answer today's set on screen", "Heutige Aufgaben am Bildschirm lösen")}
+              {!cid && " · " + day.title}
+            </button>
+          </div>
         ))}
       <Problem error={reviews.error} retry={reviews.refetch} />
       <Problem error={list.error} retry={list.refetch} />

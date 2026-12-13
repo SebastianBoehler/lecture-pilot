@@ -181,12 +181,14 @@ started_at,ends_at,submitted_at,finished_at,now,gating,exam_conditions_until`.
 - Review & finish collects optional confidence. Back restores editing. Confirm only at Submit exam. Browser
   `submit` and paper `finish` send `{confidence:{item_id:1..4}}`, including ratings already
   selected at automatic submission. Totals wait for self-mark decisions.
-- **Print today's set** posts `{course_id,timezone}` to `/study/today/worksheet` for
-  `{worksheet_id}`. GET `/study/worksheets?status=open` lists `worksheets` by `worksheet_id`,
+- **Print today's set** posts `{course_id,delivery:"paper",timezone}` to
+  `/study/today/worksheet` for `{worksheet_id}`; **Answer today's set on screen** posts
+  `delivery:"browser"` and opens the untimed on-screen set (`BrowserExam` with worksheet
+  copy, worked examples to study first, then **Worksheet results**). GET `/study/worksheets?status=open` lists `worksheets` by `worksheet_id`,
   `course_id` and `plan_date`. Today combines this list with the plan's set resumes.
   GET `/study/worksheets?status=awaiting_review` supplies **Finish reviewing** links for
   finished sheets with outstanding marks or corrections, even on an empty plan.
-  GET `/study/worksheets/{wid}` supplies the paper view. Return to the course's Today tab.
+  GET `/study/worksheets/{wid}` supplies the paper or on-screen view by `delivery`. Return to the course's Today tab.
 - The paper view links to `pdf`, `pdf?format=html` and `solutions/pdf`. Solutions appear only after server-confirmed completion. Both formats reject early access. Timed paper mocks start with POST `mocks/{mid}/start` after
   printing. Optional confidence comes before **I finished**, which posts `finish` once and
   opens the first unchecked answer. The checklist shows points from checked criteria.

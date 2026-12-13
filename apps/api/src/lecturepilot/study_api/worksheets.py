@@ -1,9 +1,10 @@
-"""Worksheet creation and closing (sync; worker threads). See `worksheet_store.py`.
+"""Worksheet creation, drafts and closing (sync; worker threads). See `worksheet_store.py`.
 
 A worksheet prints today's planned problems of one course: one `worksheet`-mode attempt per
 problem not yet attempted today and not open elsewhere (resume entries stay in the
 browser), with each learn entry's worked example printed first and logged as studied.
-Creation and finishing are resumable (`set_flow.py`): `recover` completes either.
+A paper worksheet is finished (answers on paper); a browser worksheet keeps autosaved drafts
+and is submitted with them. Creation and closing are resumable (`set_flow.py`): `recover` completes either.
 """
 
 from __future__ import annotations
@@ -16,7 +17,15 @@ from lecturepilot.study.events import HelpOpened
 from lecturepilot.study.plan_models import Plan
 from lecturepilot.study_api.attempts import LEARNER_MODES
 from lecturepilot.study_api.plan_entries import attempted_today, entry_id, todays_plan
-from lecturepilot.study_api.set_flow import check_confidence, close_attempts, issue_set
+from lecturepilot.study_api.answers import StoredAnswer, Upload
+from lecturepilot.study_api.set_flow import (
+    check_confidence,
+    close_attempts,
+    freeze_drafts,
+    issue_set,
+    store_draft,
+    stored_uploads,
+)
 from lecturepilot.study_api.set_models import CreateWorksheet
 from lecturepilot.study_api.store import StudyStore, new_id, now
 from lecturepilot.study_api.worksheet_store import (
@@ -102,6 +111,7 @@ def create(store: StudyStore, body: CreateWorksheet) -> tuple[WorksheetRecord, b
             issuing=True,
             entry_ids=[entry_id(e, day) for e in entries],
             worked_example_ids=examples,
+            delivery=body.delivery,
         )
         write_worksheet(store.layout, store.user_id, record)  # durable before any attempt
         _issue(store, record)
@@ -113,7 +123,9 @@ def _issue(store: StudyStore, record: WorksheetRecord) -> None:
     picked = [
         (store.item(course_id, i), record.variants.get(i, "standard")) for i in record.item_ids
     ]
-    ids = {"worksheet_id": worksheet_id, "paper_set": worksheet_id}
+    ids = {"worksheet_id": worksheet_id}
+    if record.delivery == "paper":
+        ids["paper_set"] = worksheet_id
     issue_set(store, course_id, record, picked, "worksheet", **ids)
     exposed = store.state(course_id).exposed_items
     for example in record.worked_example_ids:
@@ -139,13 +151,47 @@ def recover(store: StudyStore, worksheet_id: str) -> WorksheetRecord:
         return record
 
 
-def finish(store: StudyStore, worksheet_id: str, confidence: dict[str, int]) -> WorksheetRecord:
+def save_draft(
+    store: StudyStore,
+    worksheet_id: str,
+    item_id: str,
+    draft: StoredAnswer,
+    keep: list[str],
+    uploads: list[Upload],
+    key: str | None = None,
+) -> StoredAnswer:
+    """Autosave one answer of an open browser worksheet (a retried key changes nothing)."""
     record = recover(store, worksheet_id)
     with store.lock(record.course_id):
         record = recover(store, worksheet_id)
+        if record.delivery != "browser":
+            raise HTTPException(409, "This worksheet is answered on paper.")
+        if record.closed:
+            raise HTTPException(409, "This worksheet was already handed in.")
+        directory = store.paths(record.course_id).worksheet_images(worksheet_id)
+        saved = store_draft(
+            store, record.course_id, record, item_id, draft, keep, uploads, key, directory
+        )
+        write_worksheet(store.layout, store.user_id, record)
+        return saved
+
+
+def finish(
+    store: StudyStore, worksheet_id: str, confidence: dict[str, int], delivery: str = "paper"
+) -> WorksheetRecord:
+    """Finish (paper) or submit (browser): freeze, then commit, rate and reveal (idempotent;
+    a retry completes an interrupted close with the frozen answers and ratings)."""
+    record = recover(store, worksheet_id)
+    with store.lock(record.course_id):
+        record = recover(store, worksheet_id)
+        if record.delivery != delivery:
+            verb = "finished" if record.delivery == "paper" else "submitted"
+            raise HTTPException(409, f"This worksheet is {verb}, not {_VERB[delivery]}.")
         if record.closed:
             return record
         check_confidence(record, confidence)
+        if delivery == "browser":
+            freeze_drafts(store, record.course_id, record)
         record.closing_at = now()
         record.closing_confidence = dict(confidence)
         write_worksheet(store.layout, store.user_id, record)  # ratings frozen first
@@ -153,10 +199,16 @@ def finish(store: StudyStore, worksheet_id: str, confidence: dict[str, int]) -> 
         return record
 
 
+_VERB = {"paper": "finished", "browser": "submitted"}
+
+
 def _complete(store: StudyStore, record: WorksheetRecord) -> None:
+    paper = record.delivery == "paper"
+    directory = store.paths(record.course_id).worksheet_images(record.worksheet_id)
     close_attempts(
-        store, record.course_id, record, record.worksheet_id, {}, lambda _: [],
-        record.closing_confidence, paper=True,
+        store, record.course_id, record, record.worksheet_id,
+        {} if paper else record.drafts, stored_uploads(store, record.course_id, directory),
+        record.closing_confidence, paper=paper,
     )  # fmt: skip
     record.finished_at = now()
     write_worksheet(store.layout, store.user_id, record)

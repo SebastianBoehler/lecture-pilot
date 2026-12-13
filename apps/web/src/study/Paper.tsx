@@ -89,7 +89,7 @@ export function Paper({ paper, path, refresh, error, worksheet, go }: Props) {
             : c("Print exam", "Aufgaben drucken")}
         </a>
         <a target="_blank" rel="noopener" href={apiUrl(path + "/pdf?format=html")}>
-          {c("View questions on screen", "Aufgaben am Bildschirm ansehen")}
+          {c("Open printable page", "Druckansicht öffnen")}
         </a>
       </div>
       {!finished ? (

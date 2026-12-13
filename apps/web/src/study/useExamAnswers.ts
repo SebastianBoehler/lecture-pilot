@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { emptyDraft, hasAnswer } from "./AnswerEditor";
 import { hasInk } from "./drafts";
 import { id, multipart, write } from "./api";
-import type { Mock, Answer, Draft } from "./attemptTypes";
+import type { ExamSet, Answer, Draft } from "./attemptTypes";
 import { useCopy } from "./ui";
 
 type Work = {
@@ -14,7 +14,7 @@ type Work = {
   error?: Error;
 };
 type Change = { key: string; work: Work };
-export function useExamAnswers(path: string, mock: Mock) {
+export function useExamAnswers(path: string, mock: ExamSet) {
   const c = useCopy();
   const url = (key: string) => path + "/answers/" + id(key);
   const draftKey = (key: string) => "study:" + url(key);
