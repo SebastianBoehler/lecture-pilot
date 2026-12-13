@@ -131,7 +131,10 @@ next_due_at, item_count, has_lesson, owner_flags.not_examined, delayed_passes, f
   either stream go through `view/useCanvasCommands.ts`: serial, once per id, at most one
   annotation and one viewer, never taking focus; a reset drops queued and in-flight ones
   without painting or acknowledging them. A lesson without a heading is unavailable. Wheel, touch,
-  scroll keys or a selection pause following, also while a target loads. A voice command
+  scroll keys or a selection in the lesson pause following, also while a target loads; the
+  tutor panel and arrow keys in a text field do not. A scroll pause ends when a new command
+  comes after 15 s without scrolling; "Pause following" holds until resume. A chip click
+  shows its view even while paused. A voice command
   gets exactly one ack: `deferred` while paused (resume shows it without another ack),
   `shown` only once its own target (the lesson heading, the exact quote, the viewer) is
   painted and visible above the dock, else `failed`. A quote that cannot be marked exactly

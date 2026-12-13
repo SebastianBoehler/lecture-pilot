@@ -117,6 +117,44 @@ it("defers commands while the learner scrolls and runs the latest on resume", as
   expect(ack).toHaveBeenCalledTimes(1); // one ack per command: the deferral was final
 });
 
+it("shows a revisited view at once, even while following is paused", async () => {
+  renderWithI18n(<Harness />);
+  act(() => void window.dispatchEvent(new WheelEvent("wheel")));
+  const focus = command("focus", { ...lesson, target: "section-2" });
+  const ack = send(focus);
+  await waitFor(() => expect(ack).toHaveBeenCalledWith("deferred"));
+  expect(canvas.views[0].status).toBe("paused");
+  act(() => canvas.revisit(focus)); // the learner clicked its chip
+  await waitFor(() =>
+    expect(screen.getByRole("heading", { name: "Rule" })).toHaveClass("canvas-ring"),
+  );
+  await waitFor(() => expect(canvas.views[0].status).toBe("shown"));
+  expect(canvas.following).toBe(false); // one view on request; the tutor still does not steer
+});
+
+it("follows again once the learner has stopped scrolling; the panel never pauses it", async () => {
+  renderWithI18n(<Harness />);
+  const panel = document.createElement("div");
+  panel.className = "conversation";
+  document.body.append(panel);
+  act(() => void panel.dispatchEvent(new WheelEvent("wheel", { bubbles: true })));
+  expect(canvas.following).toBe(true); // scrolling the transcript is not reading elsewhere
+  const real = performance.now.bind(performance);
+  let shift = 0;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => real() + shift);
+  act(() => void window.dispatchEvent(new WheelEvent("wheel")));
+  expect(canvas.following).toBe(false);
+  shift = 16_000; // the learner has been still for longer than a scroll pause lasts
+  const ack = send(command("focus", { ...lesson, target: "section-1" }));
+  await waitFor(() => expect(ack).toHaveBeenCalledWith("shown"));
+  expect(canvas.following).toBe(true);
+  clock.mockRestore();
+  act(() => canvas.pause()); // the button: stays paused however long it is still
+  const held = send(command("focus", { ...lesson, target: "section-2" }));
+  await waitFor(() => expect(held).toHaveBeenCalledWith("deferred"));
+  panel.remove();
+});
+
 it("never rings the block in place of a quote it cannot mark", async () => {
   renderWithI18n(<Harness />);
   const across = { ...lesson, block_id: "section-1", quote: "Alpha beta", occurrence: 1 };

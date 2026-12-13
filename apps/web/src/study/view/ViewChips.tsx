@@ -1,3 +1,4 @@
+import { ArrowRight } from "lucide-react";
 import { materialName } from "../../courses/materialName";
 import { useCopy } from "../ui";
 import type { CanvasCommand } from "../voice/voiceTypes";
@@ -48,10 +49,11 @@ export function ViewChip({ view, canvas }: { view: ViewEntry; canvas: CanvasCont
   const c = useCopy();
   const note = statusNote(view.status, c);
   return (
-    <div className="view-chip">
-      <button onClick={() => canvas.revisit(view.command)}>{viewLabel(view.command, c)}</button>
+    <button className="view-chip" onClick={() => canvas.revisit(view.command)}>
+      <span>{viewLabel(view.command, c)}</span>
+      <ArrowRight size={16} aria-hidden="true" />
       {note && <small>{note}</small>}
-    </div>
+    </button>
   );
 }
 
