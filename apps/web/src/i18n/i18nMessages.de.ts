@@ -10,7 +10,8 @@ export const deMessages: Record<keyof typeof import("./i18nMessages.en").enMessa
   "study.view": "Vorschlag ansehen",
   "study.proposal": "Plan anpassen",
   "study.apply": "Vorschlag übernehmen",
-  "study.drop": "Im neuen Plan entfallen die ersten Übungen zu diesen Themen.",
+  "study.drop":
+    "Themen ohne erste Übungen im neuen Plan ({count}), geringstes Klausurgewicht zuerst:",
   "study.noRisk": "Für deinen Plan gibt es derzeit keinen Vorschlag.",
   "study.changed": "Der Plan hat sich geändert. Lade die Seite neu.",
   "study.return": "Zurück zum Plan",

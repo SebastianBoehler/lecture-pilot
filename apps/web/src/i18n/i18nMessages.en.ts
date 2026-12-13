@@ -10,7 +10,8 @@ export const enMessages = {
   "study.view": "View proposal",
   "study.proposal": "Adjust your plan",
   "study.apply": "Apply proposal",
-  "study.drop": "The plan would leave these topics out of new practice.",
+  "study.drop":
+    "Topics the plan would leave out of new practice ({count}), lowest exam weight first:",
   "study.noRisk": "Your plan has no current proposal.",
   "study.changed": "The plan changed. Reload this page.",
   "study.return": "Return to plan",

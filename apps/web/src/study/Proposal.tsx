@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useI18n } from "../i18n/i18n";
 import type { Go } from "../shell/appRoute";
 import { knowledge, study, write } from "./api";
-import { Loading, Problem } from "./ui";
+import { Loading, Problem, percent } from "./ui";
 import { usePlan, useRead } from "./query";
 import type { Graph } from "./types";
 
@@ -13,7 +13,10 @@ export function Proposal({ cid, go }: { cid: string; go: Go }) {
   const proposal = risk?.proposal;
   const ids = proposal?.concept_ids ?? [];
   const topics = useRead<Graph>(knowledge(cid) + "/concepts", !!ids.length);
-  const affected = topics.data?.concepts.filter((x) => ids.includes(x.id)) ?? [];
+  // Lowest exam weight first: what the learner gives up matters least at the top.
+  const affected = (topics.data?.concepts.filter((x) => ids.includes(x.id)) ?? []).sort(
+    (a, b) => a.exam_weight - b.exam_weight,
+  );
   const back = () => go({ view: "course", courseId: cid, tab: "today" }, true);
   const accept = useMutation({
     mutationFn: async () => {
@@ -38,7 +41,9 @@ export function Proposal({ cid, go }: { cid: string; go: Go }) {
       ) : (
         <>
           <p>{t("study.risk", { capacity: risk.capacity_minutes, needed: risk.needed_minutes })}</p>
-          {proposal.kind === "deprioritise" && <strong>{t("study.drop")}</strong>}
+          {proposal.kind === "deprioritise" && (
+            <strong>{t("study.drop", { count: ids.length })}</strong>
+          )}
           {ids.length > 0 &&
             (!topics.data || topics.error ? (
               <Loading query={topics} />
@@ -47,7 +52,9 @@ export function Proposal({ cid, go }: { cid: string; go: Go }) {
             ) : (
               <ul className="proposal-topics">
                 {affected.map((x) => (
-                  <li key={x.id}>{x.title}</li>
+                  <li key={x.id}>
+                    {x.title} · {percent(x.exam_weight)}
+                  </li>
                 ))}
               </ul>
             ))}

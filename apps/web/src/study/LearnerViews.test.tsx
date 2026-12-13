@@ -155,8 +155,9 @@ it("shows affected topics only on the proposal page and applies the supplied bod
   expect(screen.queryByText(/Slopes|Set aside/)).toBeNull();
   await user.click(link);
   expect(location.pathname).toBe(root + "/proposal");
-  expect(await screen.findByText("Slopes")).toBeVisible();
-  expect(screen.queryByText("Shapes")).toBeNull();
+  expect(await screen.findByText(/^Slopes · \d/)).toBeVisible();
+  expect(screen.getByText(/leave out of new practice \(1\)/)).toBeVisible();
+  expect(screen.queryByText(/Shapes/)).toBeNull();
   await click("Apply proposal");
   await waitFor(() => expect(location.pathname).toBe(root));
   expect(writes).toEqual([body]);
