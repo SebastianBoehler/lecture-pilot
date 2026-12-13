@@ -24,7 +24,7 @@ export const attempt = {
   stage: "issued",
   mode: "new",
   self_mark: "pending",
-  correction_allowed: true,
+  correction_allowed: false,
   item,
   help_used: [],
   help: [],

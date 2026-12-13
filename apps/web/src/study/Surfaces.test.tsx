@@ -47,12 +47,13 @@ it("polls a generating lesson and renders prediction, trace, an adjustable plot 
       steps: [{ title: "Given", text: "Take the derivative." }],
     }),
   ].join("\n\n");
-  const { click, user } = open(root + "/lessons/c", (url) => {
+  const { click, user } = open(root + "/lessons/c", (url, method, body) => {
     if (url === "/lessons/c")
       return reads++
         ? { markdown, sources: [], generated_at: "today" }
         : Response.json({ status: "generating" }, { status: 202 });
-    if (url.includes("/study/attempts")) return attempt;
+    if (method === "POST") expect(body).toEqual({ mode: "lesson", item_id: "i" });
+    if (url.includes("/study/attempts")) return { ...attempt, mode: "lesson" };
   });
   expect(await screen.findByText("Generating lesson…")).toBeVisible();
   expect(await screen.findByRole("heading", { name: "Calculus" })).toBeVisible();
@@ -66,6 +67,7 @@ it("polls a generating lesson and renders prediction, trace, an adjustable plot 
   expect(param).toHaveValue(1);
   await click("Try this item");
   expect(await screen.findByRole("button", { name: "Commit answer" })).toBeDisabled();
+  expect(screen.getByText(/Supported practice/)).toBeVisible();
   expect(window.location.pathname).toBe(root + "/lessons/c/mcq_check/a");
   await click("Complete the missing step");
   await waitFor(() =>
@@ -80,6 +82,9 @@ it.each(["mock", "sealed"])(
     const mock = {
       mock_id: "m",
       kind,
+      delivery: "browser",
+      timed: true,
+      now: new Date().toISOString(),
       ends_at: new Date(Date.now() + 90000).toISOString(),
       items: [item],
       answers: {},
@@ -87,8 +92,10 @@ it.each(["mock", "sealed"])(
     const requests: string[] = [];
     vi.stubGlobal("confirm", () => true);
     const { click, user } = open(root + "/exam", async (url, method, body) => {
+      if (url === "/study/today")
+        return { courses: [{ course_id: "ml-basics", entries: [{ kind: "sealed_mock" }] }] };
       if (url === "/study/mocks") {
-        expect(body).toEqual({ kind });
+        expect(body).toEqual({ kind, delivery: "browser", timed: true });
         return mock;
       }
       if (url === "/study/mocks/m") return mock;
@@ -99,16 +106,34 @@ it.each(["mock", "sealed"])(
         return null;
       }
       if (url.endsWith("/submit")) {
+        expect(body).toEqual({ confidence: { i: 2 } });
         requests.push("submit");
-        return { ...mock, results: [{ ...attempt, grade }] };
+        return {
+          ...mock,
+          summary: {
+            by_concept: [
+              {
+                concept_id: "c",
+                title: "Slopes",
+                score: 0,
+                max_score: 1,
+                named_errors: ["Sign inversion"],
+              },
+            ],
+          },
+          results: [{ ...attempt, self_mark: "skipped", grade }],
+        };
       }
       if (url === "/knowledge/concepts") return { concepts: [concept], edges: [] };
     });
-    await click(kind === "sealed" ? "Start sealed paper" : "Start timed mock");
+    await click(kind === "sealed" ? "Start sealed paper" : "Start mock");
     const radio = await screen.findByRole("radio", { name: "Increasing" });
     expect(screen.getByRole("timer")).toHaveTextContent("Remaining");
     await user.click(radio);
     await click("Submit exam");
+    expect(radio).toBeDisabled();
+    await user.selectOptions(await screen.findByLabelText(/Confidence · 1/), "2");
+    await click("Show results");
     expect(await screen.findByText("Slopes")).toBeVisible();
     expect(screen.getAllByText(/Sign inversion/)).toHaveLength(2);
     expect(requests).toEqual(["a", "saved", "submit"]);
@@ -119,16 +144,21 @@ it("distinguishes observed outcomes from experimental diagnostics", async () => 
     if (url.endsWith("/progress"))
       return {
         coverage: { by_weight: 1, touched_weight: 0.6, demonstrated_weight: 0.4 },
-        calibration: [{ confidence: 4, attempts: 4, full_credit: 2 }],
-        offloading: { help_before_commit: 2, attempts: 7, solution_opened_before_attempt: 1 },
+        calibration: [{ confidence: 4, rated: 5, verified: 4, unverified: 1, full_credit: 2 }],
+        self_graded: { passes: 5, verified_passes: 2, unverified_passes: 3 },
+        offloading: {
+          assisted_attempts: 2,
+          attempts_committed: 7,
+          solution_or_worked_step_before_attempt: 1,
+        },
         concepts: [concept],
         error_log: [
           {
             attempt_id: "a",
-            at: "2026-12-13",
-            concept_id: "c",
+            ts: "2026-12-13",
+            concept_ids: ["c"],
             named_error: "Sign inversion",
-            severity: "minor",
+            error_severity: "minor",
           },
         ],
       };
@@ -139,6 +169,7 @@ it("distinguishes observed outcomes from experimental diagnostics", async () => 
       };
   });
   expect(await screen.findByText(/2 of 4 high-confidence/)).toBeVisible();
+  expect(screen.getByText(/Unverified · 3 · Verified · 2/)).toBeVisible();
   expect(screen.getByText(/Sign inversion/)).toBeVisible();
   await click(/Diagnostics/);
   await waitFor(() => expect(screen.getByText(/0.510/)).toBeVisible());
@@ -157,6 +188,23 @@ it("submits a numeric answer idempotently after a transport failure", async () =
   await click("Commit answer");
   expect(await screen.findByText(/Lost connection/)).toBeVisible();
   await click("Commit answer");
-  await screen.findByRole("button", { name: "1" });
+  await screen.findByRole("button", { name: /1.*Guessing/ });
   expect(keys).toEqual(["a", "a"]);
+});
+it("conceals reserved items and requires consent before spending one", async () => {
+  const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+  vi.stubGlobal("confirm", confirm);
+  const { click, fetch } = open(root + "/map", (url) => {
+    if (url === "/knowledge/concepts") return { concepts: [concept], edges: [] };
+    if (url === "/knowledge/items")
+      return { items: [{ item, status: "active", reserved: true, evidence_state: "supported" }] };
+    return attempt;
+  });
+  await click(/Slopes/);
+  await screen.findByText(/Reserved for a delayed/);
+  expect(screen.queryByText(item.stem)).toBeNull();
+  await click(/Practice ·/);
+  expect(fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+  await click(/Practice ·/);
+  expect(await screen.findByText(item.stem)).toBeVisible();
 });
