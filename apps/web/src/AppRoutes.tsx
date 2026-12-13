@@ -1,3 +1,5 @@
+import { lazy, Suspense } from "react";
+import { Today } from "./study/Today";
 import { CourseForm } from "./courses/CourseForm";
 import { CourseList } from "./courses/CourseList";
 import { CourseMaterials } from "./courses/CourseMaterials";
@@ -10,6 +12,9 @@ import { ProfileView } from "./profile/ProfileView";
 import type { LearnerProfileState } from "./profile/useLearnerProfile";
 import type { AppRoute } from "./shell/appRoute";
 
+const ItemCard = lazy(() => import("./study/ItemCard"));
+const Exam = lazy(() => import("./study/Exam"));
+const Lesson = lazy(() => import("./study/Lesson"));
 type AppRoutesProps = {
   courses: CoursesState;
   learnerProfile: LearnerProfileState;
@@ -29,6 +34,7 @@ export function AppRoutes({ courses, learnerProfile, route, go }: AppRoutesProps
       return (
         <>
           <CourseList
+            today={<Today go={go} />}
             courses={courses.courses}
             error={courses.error}
             onCreate={() => go({ view: "course-new" })}
@@ -69,7 +75,15 @@ export function AppRoutes({ courses, learnerProfile, route, go }: AppRoutesProps
     );
   }
   const openCourse = () => go({ view: "course", courseId, tab: "today" });
-  if (route.view === "materials") return <CourseMaterials course={course} onBack={openCourse} />;
+  if (route.view === "materials")
+    return (
+      <CourseMaterials
+        key={courseId}
+        refresh={courses.refresh}
+        course={course}
+        onBack={openCourse}
+      />
+    );
   if (route.view === "course-settings") {
     return (
       <CourseForm
@@ -86,10 +100,32 @@ export function AppRoutes({ courses, learnerProfile, route, go }: AppRoutesProps
       />
     );
   }
+  if (route.view !== "course")
+    return (
+      <main className="course-screen">
+        <header className="course-screen-header">
+          <h1>{course.title}</h1>
+          <button className="secondary-button" onClick={openCourse}>
+            {t("course.tab.today")}
+          </button>
+        </header>
+        <Suspense fallback={<ViewLoadingState />}>
+          {route.view === "attempt" ? (
+            <ItemCard cid={courseId} aid={route.attemptId} key={route.attemptId} go={go} />
+          ) : route.view === "mock" ? (
+            <Exam cid={courseId} mid={route.mockId} key={route.mockId} go={go} />
+          ) : (
+            <Lesson cid={courseId} conceptId={route.conceptId} key={route.conceptId} go={go} />
+          )}
+        </Suspense>
+      </main>
+    );
   return (
     <CoursePage
+      go={go}
+      key={courseId}
       course={course}
-      tab={route.view==="lesson"?"lessons":route.tab}
+      tab={route.tab}
       onMaterials={() => go({ view: "materials", courseId })}
       onSettings={() => go({ view: "course-settings", courseId })}
       onTab={(tab) => go({ view: "course", courseId, tab }, true)}

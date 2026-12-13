@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { BookOpen, Plus } from "lucide-react";
 
 import { useI18n } from "../i18n/i18n";
@@ -10,7 +11,9 @@ export function CourseList({
   onOpen,
   onCreate,
   onRetry,
+  today,
 }: {
+  today: ReactNode;
   courses: Course[] | null;
   error: string | null;
   onOpen: (course: Course) => void;
@@ -41,28 +44,31 @@ export function CourseList({
       {!courses && !error ? <p role="status">{t("courses.loading")}</p> : null}
       {courses && !courses.length ? <p className="course-empty">{t("courses.empty")}</p> : null}
       {courses?.length ? (
-        <ul className="course-list">
-          {courses.map((course) => (
-            <li key={course.id}>
-              <button
-                aria-label={t("courses.open", { course: course.title })}
-                className="course-list-item"
-                type="button"
-                onClick={() => onOpen(course)}
-              >
-                <BookOpen aria-hidden="true" size={18} />
-                <span className="course-list-title">{course.title}</span>
-                <span className="course-list-meta">
-                  {course.language.toUpperCase()} ·{" "}
-                  {t("courses.materials", { count: course.material_count })}
-                  {course.exam_date
-                    ? ` · ${t("courses.examOn", { date: formatLectureDate(course.exam_date, locale) })}`
-                    : ""}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <>
+          {today}
+          <ul className="course-list">
+            {courses.map((course) => (
+              <li key={course.id}>
+                <button
+                  aria-label={t("courses.open", { course: course.title })}
+                  className="course-list-item"
+                  type="button"
+                  onClick={() => onOpen(course)}
+                >
+                  <BookOpen aria-hidden="true" size={18} />
+                  <span className="course-list-title">{course.title}</span>
+                  <span className="course-list-meta">
+                    {course.language.toUpperCase()} ·{" "}
+                    {t("courses.materials", { count: course.material_count })}
+                    {course.exam_date
+                      ? ` · ${t("courses.examOn", { date: formatLectureDate(course.exam_date, locale) })}`
+                      : ""}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
       ) : null}
     </main>
   );

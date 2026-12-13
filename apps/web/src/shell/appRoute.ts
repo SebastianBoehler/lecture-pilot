@@ -7,15 +7,15 @@ export type AppRoute =
   | { view: "course-settings"; courseId: string }
   | { view: "materials"; courseId: string }
   | { view: "lesson"; courseId: string; conceptId: string }
-  | { view:"attempt"; courseId:string;attemptId:string }
-  | { view:"mock"; courseId:string;mockId:string }
+  | { view: "attempt"; courseId: string; attemptId: string }
+  | { view: "mock"; courseId: string; mockId: string }
   | { view: "profile" }
   | { view: "privacy" };
 
-export type Go=(route:AppRoute,replace?:boolean)=>void;
+export type Go = (route: AppRoute, replace?: boolean) => void;
 export type View = AppRoute["view"];
 
-const COURSE_TABS: CourseTab[] = ["today", "map", "lessons", "exam","progress"];
+const COURSE_TABS: CourseTab[] = ["today", "map", "lessons", "exam", "progress"];
 
 export function readAppRoute(location: Pick<Location, "pathname">): AppRoute {
   const segments = location.pathname.split("/").filter(Boolean).map(decodeSegment);
@@ -24,9 +24,9 @@ export function readAppRoute(location: Pick<Location, "pathname">): AppRoute {
   if (root === "privacy" && segments.length === 1) return { view: "privacy" };
   if (root !== "courses" || !courseId) return { view: "courses" };
   if (courseId === "new" && segments.length === 2) return { view: "course-new" };
-  if(segments.length===4 && conceptId){
-  if(section==="attempts")return {view:"attempt",courseId,attemptId:conceptId}
-  if(section==="mocks")return {view:"mock",courseId,mockId:conceptId}
+  if (segments.length === 4 && conceptId) {
+    if (section === "attempts") return { view: "attempt", courseId, attemptId: conceptId };
+    if (section === "mocks") return { view: "mock", courseId, mockId: conceptId };
   }
   if (section === "lessons" && conceptId && segments.length === 4) {
     return { view: "lesson", courseId, conceptId };
@@ -58,8 +58,10 @@ export function routePath(route: AppRoute): string {
       return `${coursePath(route.courseId)}/settings`;
     case "materials":
       return `${coursePath(route.courseId)}/materials`;
-    case "attempt":return coursePath(route.courseId)+"/attempts/"+encodeURIComponent(route.attemptId)
-    case "mock":return coursePath(route.courseId)+"/mocks/"+encodeURIComponent(route.mockId)
+    case "attempt":
+      return coursePath(route.courseId) + "/attempts/" + encodeURIComponent(route.attemptId);
+    case "mock":
+      return coursePath(route.courseId) + "/mocks/" + encodeURIComponent(route.mockId);
     case "lesson":
       return `${coursePath(route.courseId)}/lessons/${encodeURIComponent(route.conceptId)}`;
   }

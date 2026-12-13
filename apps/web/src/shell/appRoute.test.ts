@@ -20,7 +20,8 @@ describe("app routes", () => {
       { view: "course-settings", courseId: "machine learning" },
       { view: "materials", courseId: "machine learning" },
       { view: "lesson", courseId: "machine learning", conceptId: "concept-03" },
-{view:"attempt",courseId:"a",attemptId:"a 1"},{view:"mock",courseId:"b",mockId:"m1"},
+      { view: "attempt", courseId: "a", attemptId: "a 1" },
+      { view: "mock", courseId: "b", mockId: "m1" },
       { view: "profile" },
       { view: "privacy" },
     ];

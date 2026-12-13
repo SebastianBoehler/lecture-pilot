@@ -1,3 +1,5 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { knowledge } from "../study/api";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
@@ -25,7 +27,13 @@ export type UploadItem = {
   error?: string;
 };
 
-export function useCourseMaterials(courseId: string) {
+export function useCourseMaterials(courseId: string, refresh: () => Promise<void>) {
+  const client = useQueryClient();
+  function changed() {
+    void refresh();
+    void client.invalidateQueries({ queryKey: [knowledge(courseId) + "/status"] });
+  }
+
   const [materials, setMaterials] = useState<CourseMaterials | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [uploads, setUploads] = useState<UploadItem[]>([]);
@@ -101,12 +109,14 @@ export function useCourseMaterials(courseId: string) {
       }
     }
     setUploading(false);
+    changed();
   }
 
   async function remove(path: string) {
     try {
       await deleteMaterial(courseId, path);
       await reload();
+      changed();
     } catch (reason) {
       setError(errorMessage(reason, "The file could not be deleted."));
     }
