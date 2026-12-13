@@ -7,7 +7,7 @@ const Progress = lazy(() => import("../study/Progress"));
 import { FolderUp, Settings } from "lucide-react";
 
 import { useI18n } from "../i18n/i18n";
-import { formatLectureDate } from "../shared/lectureDate";
+
 import type { Course } from "../shared/types";
 import type { CourseTab } from "../shell/appRoute";
 import { coursePanelId, courseTabId } from "./CourseTabs";
@@ -27,15 +27,12 @@ export function CoursePage({
   onMaterials: () => void;
   onSettings: () => void;
 }) {
-  const { locale, t } = useI18n();
+  const { t } = useI18n();
   return (
     <main className="course-screen">
-      <header className="course-screen-header">
+      <header className="course-screen-header course-tools">
         <div>
           <h1>{course.title}</h1>
-          {course.exam_date ? (
-            <p>{t("courses.examOn", { date: formatLectureDate(course.exam_date, locale) })}</p>
-          ) : null}
         </div>
         <div className="course-header-actions">
           <button className="secondary-button" type="button" onClick={onMaterials}>

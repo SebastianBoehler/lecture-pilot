@@ -3,18 +3,17 @@
   grid-template-columns: minmax(0, 1fr);
   display: grid;
   gap: 28px;
-  width: min(1032px, 100% - 2 * var(--gutter));
+  width: min(var(--page), 100% - 2 * var(--gutter));
   overflow-wrap: anywhere;
   margin: 0 auto;
-  padding: clamp(32px, 5vw, 64px) 0;
+  padding: clamp(18px, 2.6vw, 42px) 0;
 }
 
 .course-screen h1 {
   margin: 0;
-  font-size: clamp(1.75rem, 3vw, 2rem);
+  font-size: clamp(2rem, 4vw, 3.8rem);
   line-height: 1.2;
-  letter-spacing: -0.02em;
-  font-weight: 650;
+  letter-spacing: -0.05em;
 }
 
 .course-screen-header {
@@ -46,8 +45,8 @@
   justify-content: center;
   gap: 6px;
   min-height: var(--control-height);
-  border: 1px solid var(--color-border-primary);
-  border-radius: var(--control-radius);
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: var(--pill);
   padding: 0 var(--control-padding-x);
   color: var(--color-text-primary);
   background: var(--color-bg-primary);
@@ -58,7 +57,7 @@
   padding: 10px 20px;
   min-height: 44px;
   line-height: 1.25;
-  font-weight: 630;
+  font-weight: 700;
   border-color: var(--color-accent-primary);
   color: var(--color-on-accent);
   background: var(--color-accent-primary);
@@ -228,7 +227,7 @@
 }
 
 .course-editor {
-  max-width: 640px;
+  max-width: 740px;
 }
 .course-editor .course-form {
   width: 100%;

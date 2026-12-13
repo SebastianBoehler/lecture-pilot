@@ -1,26 +1,14 @@
-@font-face {
-  font-family: Literata;
-  src: url("/fonts/literata-latin-standard-normal.woff2") format("woff2");
-  font-weight: 200 900;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Source Sans 3";
-  src: url("/fonts/source-sans-3-latin-wght-normal.woff2") format("woff2");
-  font-weight: 200 900;
-  font-display: swap;
-}
 :root {
   color-scheme: light;
-  --color-bg-primary: #f8f9fc;
+  --color-bg-primary: #fffaf0;
   --color-bg-secondary: #fff;
-  --color-bg-tertiary: #e9edfc;
-  --color-border-primary: #d8deea;
-  --color-border-strong: #758097;
-  --color-text-primary: #1d263b;
-  --color-text-secondary: #526079;
-  --color-accent-primary: #394eac;
-  --color-accent-hover: #2e3e92;
+  --color-bg-tertiary: #eae4ff;
+  --color-border-primary: #d7d1c7;
+  --color-border-strong: #726f7b;
+  --color-text-primary: #1d2032;
+  --color-text-secondary: #535463;
+  --color-accent-primary: #1d2032;
+  --color-accent-hover: #393c57;
   --color-on-accent: #fff;
   --color-danger: #a42c3e;
   --color-success: #176552;
@@ -31,10 +19,24 @@
   --color-text-tertiary: var(--color-text-secondary);
   --control-height: 40px;
   --control-height-compact: 40px;
-  --control-radius: 7px;
+  --ink: #1d2032;
+  --gold: #ffcc55;
+  --peach: #ffdbbe;
+  --sky: #bce6ff;
+  --lavender: #d8cbff;
+  --paper: var(--color-bg-secondary);
+  --line: 2px solid var(--color-text-primary);
+  --shadow: 4px 5px 0 var(--ink);
+  --card-radius: clamp(16px, 2vw, 24px);
+  --control-radius: 12px;
+  --pill: 100px;
+  --snap: 130ms ease-out;
+  --page: 1168px;
+  --display: "Arial Black", "Segoe UI Black", Arial, sans-serif;
+  --math: Cambria, "Times New Roman", serif;
   --control-padding-x: 14px;
-  --reading: Literata, Georgia, serif;
-  --interface: "Source Sans 3", system-ui, sans-serif;
+  --reading: var(--interface);
+  --interface: "Helvetica Neue", "Segoe UI", Roboto, Arial, sans-serif;
   --gutter: clamp(20px, 4vw, 48px);
   --prose: 1.125rem;
   font: 100%/1.5 var(--interface);
@@ -44,17 +46,22 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --color-bg-primary: #181d29;
-  --color-bg-secondary: #202736;
-  --color-bg-tertiary: #2a3554;
-  --color-border-primary: #394253;
-  --color-border-strong: #818fa9;
-  --color-text-primary: #ecedf6;
-  --color-text-secondary: #b0bbd1;
-  --color-accent-primary: #b4c2ff;
-  --color-accent-hover: #cad4ff;
-  --color-on-accent: #182143;
-  --color-danger: #ffaeb8;
+  --peach: #2b3038;
+  --sky: #263342;
+  --lavender: #424267;
+  --shadow: 4px 5px 0 #08090a;
+  --line: 2px solid #656972;
+  --color-bg-primary: #151618;
+  --color-bg-secondary: #202225;
+  --color-bg-tertiary: #34383e;
+  --color-border-primary: #414347;
+  --color-border-strong: #85898e;
+  --color-text-primary: #f6f5f2;
+  --color-text-secondary: #c4c6ca;
+  --color-accent-primary: #ffd570;
+  --color-accent-hover: #ffe3a1;
+  --color-on-accent: #1d2032;
+  --color-danger: #ff998a;
   --color-success: #8dd9bc;
   --color-warning: #f1c782;
 }
@@ -103,8 +110,8 @@ main h1[tabindex="-1"]:focus {
   align-items: center;
   gap: 22px;
   min-height: 72px;
-  padding: 0 max(calc((100vw - 1120px) / 2), var(--gutter));
-  border-bottom: 1px solid var(--color-border-primary);
+  padding: 0 max(calc((100vw - var(--page)) / 2), var(--gutter));
+
   background: var(--color-bg-primary);
 }
 .brand,
@@ -122,8 +129,8 @@ main h1[tabindex="-1"]:focus {
   min-height: var(--control-height);
 }
 .brand {
-  font-size: 1.28rem;
-  font-weight: 730;
+  font-size: 1.55rem;
+  font-weight: 800;
   letter-spacing: -0.045em;
 }
 .top-context {
@@ -157,7 +164,7 @@ main h1[tabindex="-1"]:focus {
 .language-toggle {
   padding: 0 6px;
   font-size: 0.95rem;
-  font-weight: 570;
+  font-weight: 700;
 }
 .visually-hidden {
   position: absolute;
@@ -178,4 +185,39 @@ main h1[tabindex="-1"]:focus {
 }
 .skip-link:not(:focus) {
   transform: translateY(-150%);
+}
+
+.top-bar:has(.workspace-tabs) {
+  justify-content: space-between;
+}
+.top-bar:has(.workspace-tabs) .top-utility-actions {
+  margin-left: 0;
+}
+.top-bar:has(.workspace-tabs) .top-context {
+  display: none;
+}
+button {
+  transition:
+    background-color var(--snap),
+    transform var(--snap);
+}
+button:enabled:active {
+  transform: translateY(2px);
+}
+h1,
+h2,
+h3 {
+  font-family: var(--display);
+  line-height: 1.12;
+  letter-spacing: -0.04em;
+  font-weight: 900;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
 }

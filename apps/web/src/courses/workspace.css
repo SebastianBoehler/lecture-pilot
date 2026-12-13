@@ -1,0 +1,63 @@
+.course-tools {
+  align-items: center;
+}
+.course-tools h1 {
+  font: 700 clamp(1.1rem, 2vw, 1.32rem)/1.22 var(--interface);
+  letter-spacing: -0.035em;
+}
+.course-tools button {
+  border: none;
+  background: none;
+  padding: 0 6px;
+  font-size: 0.95rem;
+}
+.course-tools button:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.course-editor .course-form,
+.study .sheet {
+  background: var(--paper);
+  border: var(--line);
+  border-radius: var(--card-radius);
+  box-shadow: var(--shadow);
+  padding: clamp(20px, 3vw, 40px);
+}
+.course-directory h2 {
+  margin: 0;
+  font-size: 1.7rem;
+}
+.course-directory .course-list-title {
+  font-size: 1.18rem;
+  letter-spacing: -0.02em;
+}
+.course-home > .study > h2,
+.study .page-heading {
+  font-size: clamp(2.2rem, 4.6vw, 4rem);
+  letter-spacing: -0.06em;
+}
+.study .text-action {
+  border: 0;
+  padding: 0;
+  color: inherit;
+  background: none;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-width: 680px) {
+  .course-tools {
+    gap: 4px;
+  }
+  .course-tools .course-header-actions {
+    margin-inline-start: -6px;
+  }
+  .course-screen:has(.course-tools) {
+    gap: 12px;
+  }
+}
+.materials [role="alert"] {
+  color: var(--color-danger);
+  border-inline-start: 4px solid currentColor;
+  padding-inline-start: 1rem;
+}

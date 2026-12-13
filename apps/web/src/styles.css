@@ -10,6 +10,7 @@
 @import "./canvas/canvas-process.css";
 
 @import "./study/study.css";
+@import "./courses/workspace.css";
 
 .route-loading {
   display: grid;
