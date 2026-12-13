@@ -2,6 +2,7 @@ import { apiUrl, jsonPost } from "../shared/api";
 import { readApiError } from "../shared/apiError";
 import { study } from "./api";
 import type { Anchor } from "./types";
+import type { CanvasCommand } from "./voice/voiceTypes";
 export type TutorScope =
   { attempt_id: string; concept_id?: never } | { concept_id: string; attempt_id?: never };
 export type Reply = { message: string; citations?: Anchor[]; history_id?: string };
@@ -9,7 +10,8 @@ type Event =
   | { type: "delta"; text: string }
   | { type: "result"; result: Reply }
   | { type: "error"; message: string }
-  | { type: "activity"; tool: string; detail: string };
+  | { type: "activity"; tool: string; detail: string }
+  | { type: "canvas"; command: CanvasCommand };
 
 export class AttemptConsentRequired extends Error {}
 export async function stream(
@@ -22,6 +24,7 @@ export async function stream(
   signal: AbortSignal,
   delta: (text: string) => void,
   failure: string,
+  onCommand?: (command: CanvasCommand) => void,
 ) {
   const response = await fetch(apiUrl(study(cid) + "/tutor/stream"), {
     ...jsonPost(input),
@@ -56,6 +59,7 @@ export async function stream(
       draft += event.text;
       delta(draft);
     }
+    if (event.type === "canvas") onCommand?.(event.command); // text chat never acknowledges
     if (event.type === "result") return event.result;
   }
   try {

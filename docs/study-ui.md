@@ -91,6 +91,18 @@ next_due_at, item_count, has_lesson, owner_flags.not_examined, delayed_passes, f
   after reveal. All tutor requests remain subject to server gating.
 - `canvasTargets.ts` registers only mounted lesson, block, item and source elements.
   Focusing a missing target fails without opening or generating material.
+- One dock serves text and voice with one transcript (`Transcript.tsx`): text turns, voice
+  captions and view chips in arrival order. Voice is push-to-talk only (hold the button
+  or Space, or Enter to latch); a press during a reply barges in. `voice/` holds the call
+  state machine, the WebRTC transport and the controls; [voice tutor](voice.md) has the
+  wire contract. During an unaided attempt a call is listen-only until the learner opts
+  into assisted practice, which starts a fresh call.
+- Canvas commands (`focus`, `highlight`, `open_page`, `show_plot`, `open_lesson`) from
+  either stream go through `view/useCanvasCommands.ts`: serial, once per id, at most one
+  annotation and one viewer, never taking focus. Wheel, touch, scroll keys or a selection
+  pause following; paused voice commands are acknowledged `deferred`. A voice command is
+  acknowledged `shown` only after the target is painted and visible above the dock;
+  text-chat commands are never acknowledged.
 
 ## Attempts, lessons and tutor
 
@@ -152,7 +164,7 @@ outcome, error, dispute_allowed`. Only `dispute_allowed: true` offers **Dispute 
   `history_id` and `assisted`. A concept consent conflict (409 with `detail,attempt_id`)
   asks for permission. Show the server's 409 detail and retain the draft on rejection. The
   mounted tutor retains its conversation during mutations and stays hidden between
-  commit and reveal. Stream events include `activity`, `delta.text`, `error.message`
+  commit and reveal. Stream events include `activity`, `delta.text`, `canvas.command`, `error.message`
   and final `result.{message,citations,history_id}`. In-app citations use
   `material_digest,page,page_end?,path?,excerpt?`.
 

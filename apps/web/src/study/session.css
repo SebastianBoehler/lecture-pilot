@@ -35,7 +35,7 @@
     max-height: calc(100dvh - var(--app-header-height) - 216px);
     overflow: auto;
   }
-  .session-layout:has(.conversation > details[open]) .lesson-nav {
+  .session-layout:has(.conversation .dock-body:not([hidden])) .lesson-nav {
     position: static;
     width: auto;
     max-height: none;
@@ -57,11 +57,12 @@
   border-radius: var(--control-radius);
   font-size: 0.94rem;
 }
-.conversation details > summary {
-  padding-block: 8px;
+.conversation .dock-entry button {
   min-height: 44px;
 }
-.conversation details > div {
+.conversation .dock-body:not([hidden]) {
+  display: grid;
+  gap: 12px;
   margin-bottom: 14px;
 }
 .conversation .reading {
@@ -100,7 +101,7 @@
     gap: 4px;
     max-height: 60dvh;
   }
-  .conversation:not(:has(details[open])) {
+  .conversation:not(:has(.dock-body:not([hidden]))) {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: 8px;
@@ -114,7 +115,7 @@
   .conversation small {
     grid-column: 1/-1;
   }
-  .conversation details[open] > summary {
+  .conversation:has(.dock-body:not([hidden])) .dock-entry {
     position: sticky;
     top: -8px;
     background: var(--color-bg-primary);

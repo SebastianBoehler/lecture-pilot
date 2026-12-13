@@ -247,6 +247,7 @@ export default function ItemCard({
         scope={{ attempt_id: aid }}
         showSources={feedback && !!a.reveal}
         assisted={issued}
+        go={go}
         disabled={!visible || action.isPending}
         onAssisted={() => void query.refetch()}
         onBusy={setAsking}

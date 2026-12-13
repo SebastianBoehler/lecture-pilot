@@ -16,9 +16,11 @@ import { useSpeechInput } from "./useSpeechInput";
 export function TutorComposer({
   pending,
   onSendMessage,
+  onDictation,
 }: {
   pending: boolean;
   onSendMessage: (message: string) => Promise<string | void>;
+  onDictation?: (active: boolean) => void;
 }) {
   const { t } = useI18n();
   const [draft, setDraft] = useState("");
@@ -32,6 +34,7 @@ export function TutorComposer({
     textareaRef.current?.focus();
   });
   const speechBusy = speech.state !== "idle";
+  useEffect(() => onDictation?.(speechBusy), [onDictation, speechBusy]);
   const displayedError = error ?? speech.error;
   useVersionUpdateActivity(busy || speechBusy || Boolean(draft.trim()));
   useLayoutEffect(() => {

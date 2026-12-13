@@ -1,0 +1,160 @@
+// Browser side of a voice call: microphone, WebRTC peer, the SSE event stream and the
+// turn-control POSTs. The server holds the key, configures the session and runs every tool;
+// this file only moves audio and relays events (docs/voice.md).
+import { apiUrl, jsonPost } from "../../shared/api";
+import { readApiError } from "../../shared/apiError";
+import { id, study } from "../api";
+import type { Problem } from "./voiceReducer";
+import type { VoiceEvent, VoiceMode } from "./voiceTypes";
+
+export type VoiceScope = { attempt_id: string } | { concept_id: string };
+export class VoiceFailure extends Error {
+  constructor(
+    readonly problem: Problem,
+    message: string = problem,
+  ) {
+    super(message);
+  }
+}
+export type Connection = {
+  voiceId: string;
+  historyId: string;
+  mode: VoiceMode;
+  setMic: (on: boolean) => void;
+  setPlayback: (on: boolean) => void;
+  close: () => void;
+};
+
+const base = (cid: string, voiceId: string) => study(cid) + "/voice/" + id(voiceId);
+
+async function microphone(): Promise<MediaStream> {
+  if (!navigator.mediaDevices?.getUserMedia) throw new VoiceFailure("no_mic");
+  try {
+    return await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+  } catch (error) {
+    const name = (error as { name?: string })?.name;
+    if (name === "NotFoundError" || name === "OverconstrainedError")
+      throw new VoiceFailure("no_mic");
+    throw new VoiceFailure("mic_denied");
+  }
+}
+
+async function exchange(cid: string, body: object) {
+  const response = await fetch(apiUrl(study(cid) + "/voice/calls"), jsonPost(body));
+  const payload = await response.json().catch(() => null);
+  if (response.status === 503) throw new VoiceFailure("key", readApiError(payload, "503"));
+  if (response.status === 409) {
+    const exam = payload && typeof payload === "object" && "mock_id" in payload;
+    throw new VoiceFailure(exam ? "exam" : "activity", readApiError(payload, "409"));
+  }
+  if (!response.ok) throw new VoiceFailure("failed", readApiError(payload, "HTTP"));
+  return payload as { sdp: string; voice_id: string; history_id: string; mode: VoiceMode };
+}
+
+/** Opens a call. Every await checks `signal`; a late result is torn down, never used. */
+export async function connect(
+  cid: string,
+  request: VoiceScope & { history_id?: string; assisted?: boolean },
+  signal: AbortSignal,
+  onEvent: (event: VoiceEvent) => void,
+  onLost: () => void,
+): Promise<Connection> {
+  const cleanup: (() => void)[] = [];
+  const close = () => cleanup.splice(0).forEach((step) => step());
+  const check = () => {
+    if (signal.aborted) {
+      close();
+      throw new DOMException("Cancelled", "AbortError");
+    }
+  };
+  try {
+    const media = await microphone();
+    cleanup.push(() => media.getTracks().forEach((t) => t.stop()));
+    check();
+    const [track] = media.getAudioTracks();
+    track.enabled = false; // push-to-talk: no audio until a press
+    const peer = new RTCPeerConnection();
+    cleanup.push(() => peer.close());
+    const audio = new Audio();
+    audio.autoplay = true;
+    cleanup.push(() => {
+      audio.pause();
+      audio.srcObject = null;
+    });
+    peer.ontrack = (event) => {
+      audio.srcObject = event.streams[0] ?? new MediaStream([event.track]);
+    };
+    peer.addTrack(track, media);
+    const offer = await peer.createOffer();
+    await peer.setLocalDescription(offer);
+    check();
+    const call = await exchange(cid, { sdp: peer.localDescription?.sdp ?? offer.sdp, ...request });
+    let open = false; // until returned, an abandoned call is hung up here
+    cleanup.push(() => {
+      if (!open) void hangUp(cid, call.voice_id).catch(() => undefined);
+    });
+    check();
+    await peer.setRemoteDescription({ type: "answer", sdp: call.sdp });
+    check();
+    const events = new EventSource(apiUrl(base(cid, call.voice_id) + "/events"));
+    cleanup.unshift(() => events.close());
+    events.onmessage = (message) => {
+      try {
+        onEvent(JSON.parse(message.data) as VoiceEvent);
+      } catch {
+        /* a malformed event is ignored */
+      }
+    };
+    events.onerror = () => {
+      if (events.readyState === EventSource.CLOSED) onLost();
+    };
+    peer.onconnectionstatechange = () => {
+      if (peer.connectionState === "failed") onLost();
+    };
+    open = true;
+    return {
+      voiceId: call.voice_id,
+      historyId: call.history_id,
+      mode: call.mode,
+      setMic: (on) => {
+        track.enabled = on;
+      },
+      setPlayback: (on) => {
+        audio.muted = !on;
+      },
+      close,
+    };
+  } catch (error) {
+    close();
+    throw error;
+  }
+}
+
+export async function turn(
+  cid: string,
+  voiceId: string,
+  action: "down" | "up" | "cancel" | "stop",
+) {
+  const response = await fetch(apiUrl(base(cid, voiceId) + "/ptt"), jsonPost({ action }));
+  if (!response.ok) throw new VoiceFailure("lost");
+}
+
+export async function acknowledge(
+  cid: string,
+  voiceId: string,
+  commandId: string,
+  status: "shown" | "deferred" | "failed",
+) {
+  const response = await fetch(
+    apiUrl(base(cid, voiceId) + "/ack"),
+    jsonPost({ command_id: commandId, status }),
+  );
+  if (!response.ok) throw new Error("ack");
+}
+
+export async function hangUp(cid: string, voiceId: string) {
+  const response = await fetch(apiUrl(base(cid, voiceId)), { method: "DELETE" });
+  if (!response.ok && response.status !== 404) throw new VoiceFailure("hangup_unconfirmed");
+}
