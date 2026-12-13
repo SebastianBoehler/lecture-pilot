@@ -5,6 +5,9 @@ drafts here (images stored once under `mocks/<mid>/images/`, referenced by URL) 
 commits them; paper mocks are committed by `finish`, and a timed paper mock's clock starts
 with an explicit `start` so printing does not eat exam time.
 
+A mock is written before its attempts are issued (`issuing`) and marked `closing_at` with
+frozen drafts and ratings before any is committed; `mocks.recover` completes either step.
+
 Exam conditions hold while a timed or sealed mock is open (not finished or submitted) and
 not past its deadline plus a grace period: the tutor, lessons, new practice and pre-commit
 help for that course are refused.
@@ -41,6 +44,10 @@ class MockRecord(BaseModel):
     item_ids: list[str]
     attempts: dict[str, str]  # item id -> attempt id
     drafts: dict[str, StoredAnswer] = Field(default_factory=dict)
+    draft_keys: dict[str, list[str]] = Field(default_factory=dict)  # recent autosave keys
+    issuing: bool = False  # created; some reserved attempts may not be issued yet
+    closing_at: datetime | None = None  # submit/finish began: drafts and ratings frozen
+    closing_confidence: dict[str, int] = Field(default_factory=dict)
     finished_at: datetime | None = None  # paper: the learner put the pen down
     submitted_at: datetime | None = None  # browser: answers committed
     solutions_opened_before: datetime | None = None
@@ -84,22 +91,29 @@ def write_mock(paths: StudyPaths, record: MockRecord) -> None:
     write_json(paths.mock(record.mock_id), record.model_dump(mode="json"))
 
 
-def all_mocks(paths: StudyPaths) -> list[MockRecord]:
+def all_mocks(paths: StudyPaths, *, strict: bool = False) -> list[MockRecord]:
+    """Every readable mock, newest first. `strict` (the exam gate) refuses to skip a damaged
+    record: it might be an open sealed or timed mock."""
     if not paths.mocks_dir.is_dir():
         return []
     records = []
     for path in sorted(paths.mocks_dir.glob("m*.json")):
         data = read_json(path)
-        if isinstance(data, dict):
-            try:
-                records.append(MockRecord.model_validate(data))
-            except ValueError:
-                continue
+        try:
+            records.append(MockRecord.model_validate(data))
+        except ValueError:
+            if strict:
+                raise Conflict(
+                    "A mock exam record is damaged, so exam conditions cannot be checked. "
+                    "Study help for this course stays paused until it is repaired.",
+                    code="set_damaged",
+                    mock_id=path.stem,
+                ) from None
     return sorted(records, key=lambda r: r.created_at, reverse=True)
 
 
 def gating_mock(store: StudyStore, course_id: str) -> MockRecord | None:
-    return next((m for m in all_mocks(store.paths(course_id)) if m.gating()), None)
+    return next((m for m in all_mocks(store.paths(course_id), strict=True) if m.gating()), None)
 
 
 def require_no_exam_conditions(store: StudyStore, course_id: str, what: str) -> None:

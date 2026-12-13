@@ -30,6 +30,10 @@ class WorksheetRecord(BaseModel):
     attempts: dict[str, str]  # item id -> attempt id
     entry_ids: list[str] = Field(default_factory=list)
     worked_example_ids: list[str] = Field(default_factory=list)  # printed, studied first
+    variants: dict[str, str] = Field(default_factory=dict)  # item id -> issued variant
+    issuing: bool = False  # created; some reserved attempts may not be issued yet
+    closing_at: datetime | None = None  # finish began: ratings frozen
+    closing_confidence: dict[str, int] = Field(default_factory=dict)
     finished_at: datetime | None = None
     solutions_opened_before: datetime | None = None
     solutions_opened_after: datetime | None = None

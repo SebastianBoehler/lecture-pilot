@@ -3,6 +3,7 @@
 A worksheet prints today's planned problems of one course: one `worksheet`-mode attempt per
 problem not yet attempted today and not open elsewhere (resume entries stay in the
 browser), with each learn entry's worked example printed first and logged as studied.
+Creation and finishing are resumable (`set_flow.py`): `recover` completes either.
 """
 
 from __future__ import annotations
@@ -12,9 +13,10 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException
 
 from lecturepilot.study.events import HelpOpened
+from lecturepilot.study.plan_models import Plan
 from lecturepilot.study_api.attempts import LEARNER_MODES
 from lecturepilot.study_api.plan_entries import attempted_today, entry_id, todays_plan
-from lecturepilot.study_api.set_flow import close_attempts, issue_set
+from lecturepilot.study_api.set_flow import check_confidence, close_attempts, issue_set
 from lecturepilot.study_api.set_models import CreateWorksheet
 from lecturepilot.study_api.store import StudyStore, new_id, now
 from lecturepilot.study_api.worksheet_store import (
@@ -38,17 +40,30 @@ def _course(plan_, wanted: str | None):
     raise HTTPException(409, "Nothing from today's plan can be printed.")
 
 
+def _existing(store: StudyStore, plan_: Plan, wanted: str | None) -> WorksheetRecord | None:
+    """Today's open worksheet (of the requested course), found before the plan is checked."""
+    today = {c.course_id: c.today for c in plan_.courses}
+    for sheet in all_worksheets(store.layout, store.user_id):
+        if sheet.closed or (wanted is not None and sheet.course_id != wanted):
+            continue
+        if today.get(sheet.course_id) == sheet.plan_date:
+            return sheet
+    return None
+
+
 def create(store: StudyStore, body: CreateWorksheet) -> tuple[WorksheetRecord, bool]:
     try:
         plan_, inputs = todays_plan(store, body.timezone)
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
+    existing = _existing(store, plan_, body.course_id)
+    if existing is not None:
+        return recover(store, existing.worksheet_id), False
     course = _course(plan_, body.course_id)
     course_id, day = course.course_id, course.today
     with store.lock(course_id):
-        for sheet in all_worksheets(store.layout, store.user_id):
-            if sheet.course_id == course_id and sheet.plan_date == day and not sheet.closed:
-                return sheet, False
+        if (existing := _existing(store, plan_, course_id)) is not None:
+            return recover(store, existing.worksheet_id), False
         entries = [
             e
             for e in course.entries
@@ -75,38 +90,73 @@ def create(store: StudyStore, body: CreateWorksheet) -> tuple[WorksheetRecord, b
                 examples.append(example)
         if not picked:
             raise HTTPException(409, "Everything planned today was already attempted.")
-        worksheet_id = new_id("w")
-        attempts = issue_set(store, course_id, picked, "worksheet", worksheet_id=worksheet_id)
-        for example in examples:
-            item = data.knowledge.item(example)
-            store.append(
-                course_id,
-                store.event(HelpOpened, course_id, item, level="solution", before_commit=False),
-            )
         record = WorksheetRecord(
-            worksheet_id=worksheet_id,
+            worksheet_id=new_id("w"),
             course_id=course_id,
             plan_date=day,
             timezone=plan_.timezone,
             created_at=now(),
             item_ids=[item.id for item, _ in picked],
-            attempts=attempts,
+            attempts={item.id: new_id("a") for item, _ in picked},
+            variants={item.id: variant for item, variant in picked},
+            issuing=True,
             entry_ids=[entry_id(e, day) for e in entries],
             worked_example_ids=examples,
         )
-        write_worksheet(store.layout, store.user_id, record)
+        write_worksheet(store.layout, store.user_id, record)  # durable before any attempt
+        _issue(store, record)
         return record, True
 
 
-def finish(store: StudyStore, worksheet_id: str, confidence: dict[str, int]) -> WorksheetRecord:
+def _issue(store: StudyStore, record: WorksheetRecord) -> None:
+    course_id, worksheet_id = record.course_id, record.worksheet_id
+    picked = [
+        (store.item(course_id, i), record.variants.get(i, "standard")) for i in record.item_ids
+    ]
+    ids = {"worksheet_id": worksheet_id, "paper_set": worksheet_id}
+    issue_set(store, course_id, record, picked, "worksheet", **ids)
+    exposed = store.state(course_id).exposed_items
+    for example in record.worked_example_ids:
+        if example not in exposed:
+            item = store.item(course_id, example)
+            event = store.event(HelpOpened, course_id, item, level="solution", before_commit=False)
+            store.append(course_id, event)
+    record.issuing = False
+    write_worksheet(store.layout, store.user_id, record)
+
+
+def recover(store: StudyStore, worksheet_id: str) -> WorksheetRecord:
+    """Read a worksheet, completing an interrupted creation or finish."""
     record = read_worksheet(store.layout, store.user_id, worksheet_id)
+    if not (record.issuing or (record.closing_at is not None and not record.closed)):
+        return record
     with store.lock(record.course_id):
         record = read_worksheet(store.layout, store.user_id, worksheet_id)
-        if record.finished_at is not None:
-            return record
-        close_attempts(
-            store, record.course_id, record, worksheet_id, {}, lambda _: [], confidence, paper=True
-        )
-        record.finished_at = now()
-        write_worksheet(store.layout, store.user_id, record)
+        if record.issuing:
+            _issue(store, record)
+        if record.closing_at is not None and not record.closed:
+            _complete(store, record)
         return record
+
+
+def finish(store: StudyStore, worksheet_id: str, confidence: dict[str, int]) -> WorksheetRecord:
+    record = recover(store, worksheet_id)
+    with store.lock(record.course_id):
+        record = recover(store, worksheet_id)
+        if record.closed:
+            return record
+        check_confidence(record, confidence)
+        record.closing_at = now()
+        record.closing_confidence = dict(confidence)
+        write_worksheet(store.layout, store.user_id, record)  # ratings frozen first
+        _complete(store, record)
+        return record
+
+
+def _complete(store: StudyStore, record: WorksheetRecord) -> None:
+    close_attempts(
+        store, record.course_id, record, record.worksheet_id, {}, lambda _: [],
+        record.closing_confidence, paper=True,
+    )  # fmt: skip
+    record.finished_at = now()
+    write_worksheet(store.layout, store.user_id, record)

@@ -48,7 +48,8 @@ async def test_not_examined_concepts_get_zero_weight(ingested):
 
 async def test_flagged_items_stay_out_of_practice(ingested):
     service, course_id, model = ingested
-    item = (await service.knowledge_snapshot(course_id)).items[0]
+    snapshot = await service.knowledge_snapshot(course_id)
+    item = next(i for i in snapshot.items if i.origin == "exercise_sheet" and i.status == "active")
     status = await service.flag_item(course_id, item.id, "wrong stem")
     assert status.stale
     snapshot = await service.knowledge_snapshot(course_id)
@@ -56,6 +57,16 @@ async def test_flagged_items_stay_out_of_practice(ingested):
     assert flagged.status == "flagged" and flagged.revision == item.revision  # metadata only
     public = await service.public_knowledge(course_id)
     assert item.id in {i.id for i in public.items}  # visible to the owner for review
+
+
+async def test_a_flag_never_lifts_a_seal(ingested):
+    service, course_id, _ = ingested
+    snapshot = await service.knowledge_snapshot(course_id)
+    sealed = next(i for i in snapshot.items if i.status == "sealed")
+    await service.flag_item(course_id, sealed.id, "typo")
+    assert (await service.knowledge_snapshot(course_id)).item(sealed.id).status == "sealed"
+    public = await service.public_knowledge(course_id)
+    assert sealed.id not in {i.id for i in public.items}
 
 
 async def test_owner_role_change_wins_and_marks_work_stale(ingested):

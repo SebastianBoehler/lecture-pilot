@@ -66,9 +66,10 @@ class GradeView(Wire):
     correction_hint: str | None = None
     uncertain: bool = False
     disputed: bool = False
-    outcome: str
+    outcome: str | None  # null while withheld
     verified: bool
     withheld: bool = False
+    dispute_allowed: bool = False
     error: str | None = None
 
 

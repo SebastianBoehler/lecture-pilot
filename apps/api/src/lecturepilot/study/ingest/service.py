@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import uuid4
@@ -32,6 +33,9 @@ from lecturepilot.study.ingest.visibility import PublicKnowledge, public_knowled
 from lecturepilot.study.knowledge import KnowledgeSnapshot, MaterialRole
 
 
+Guard = Callable[[], AbstractContextManager]
+
+
 class NothingBuilt(RuntimeError):
     pass
 
@@ -45,24 +49,30 @@ class IngestionService:
         self.app = app if app is not None else SimpleNamespace(state=SimpleNamespace())
         self._jobs: dict[str, asyncio.Task] = {}
         self._locks: dict[str, asyncio.Lock] = {}
+        self._starting: dict[str, asyncio.Lock] = {}
 
     def _paths(self, course_id: str) -> KnowledgePaths:
         read_course(self.layout, course_id)
         return KnowledgePaths(self.layout, course_id)
 
+    def has_live_job(self, course_id: str) -> bool:
+        """A status file saying `running` without a live job here was interrupted (restart)."""
+        task = self._jobs.get(course_id)
+        return task is not None and not task.done()
+
     async def start_ingestion(self, course_id: str) -> IngestStatus:
         paths = await asyncio.to_thread(self._paths, course_id)
-        running = self._jobs.get(course_id)
-        if running is None or running.done():
-            status = IngestStatus(
-                course_id=course_id,
-                state="running",
-                job_id=uuid4().hex,
-                started_at=datetime.now(UTC).isoformat(),
-                revision=(await asyncio.to_thread(read_status, paths)).revision,
-            )
-            await asyncio.to_thread(write_status, paths, status)
-            self._jobs[course_id] = asyncio.create_task(self._full_run(paths, status))
+        async with self._starting.setdefault(course_id, asyncio.Lock()):  # one claim at a time
+            if not self.has_live_job(course_id):
+                status = IngestStatus(
+                    course_id=course_id,
+                    state="running",
+                    job_id=uuid4().hex,
+                    started_at=datetime.now(UTC).isoformat(),
+                    revision=(await asyncio.to_thread(read_status, paths)).revision,
+                )
+                await asyncio.to_thread(write_status, paths, status)
+                self._jobs[course_id] = asyncio.create_task(self._full_run(paths, status))
         return await asyncio.to_thread(read_status, paths)
 
     async def wait(self, course_id: str) -> IngestStatus:
@@ -87,15 +97,23 @@ class IngestionService:
         return public_knowledge(course_id, snapshot, materials)
 
     async def set_material_role(
-        self, course_id: str, path: str, role: MaterialRole, pairs_with: str | None = None
+        self,
+        course_id: str,
+        path: str,
+        role: MaterialRole,
+        pairs_with: str | None = None,
+        *,
+        guard: Guard | None = None,
     ) -> IngestStatus:
         def change(o: Overrides) -> None:
             o.roles[path] = RoleOverride(role=role, pairs_with=pairs_with)
 
-        return await self._owner_edit(course_id, change)
+        return await self._owner_edit(course_id, change, guard)
 
-    async def set_seal(self, course_id: str, path: str, sealed: bool) -> IngestStatus:
-        return await self._owner_edit(course_id, lambda o: o.seals.__setitem__(path, sealed))
+    async def set_seal(
+        self, course_id: str, path: str, sealed: bool, *, guard: Guard | None = None
+    ) -> IngestStatus:
+        return await self._owner_edit(course_id, lambda o: o.seals.__setitem__(path, sealed), guard)
 
     async def flag_item(self, course_id: str, item_id: str, reason: str) -> IngestStatus:
         return await self._owner_edit(
@@ -124,9 +142,16 @@ class IngestionService:
             course_id, lambda o: o.concept_merges.__setitem__(source_id, into_id)
         )
 
-    async def _owner_edit(self, course_id: str, change) -> IngestStatus:
+    async def _owner_edit(self, course_id: str, change, guard: Guard | None = None) -> IngestStatus:
+        """`guard` is entered around the override write (e.g. a lock plus an unseal check), so
+        a refused edit persists nothing."""
         paths = await asyncio.to_thread(self._paths, course_id)
-        await asyncio.to_thread(update_overrides, paths, change)
+
+        def write() -> None:
+            with guard() if guard is not None else nullcontext():
+                update_overrides(paths, change)
+
+        await asyncio.to_thread(write)
         running = self._jobs.get(course_id)
         if running is None or running.done():
             await self._rebuild(paths)

@@ -5,6 +5,12 @@ answers marked as paper, confidence per item, then reveal); browser mocks by `su
 (autosaved drafts, confidence, reveal). Afterwards each item is self-graded against its
 criteria and may get a photo for a model second opinion. Opening the solution sheet is
 logged as `help_opened(solution)`: before the set is closed it makes every attempt assisted.
+
+Both ends of a set are resumable. Creation writes the set record with pre-assigned attempt
+ids (`issuing`) before issuing them; closing writes `closing_at` with the frozen answers and
+confidence before any commit. Every read completes an unfinished creation or closing, so a
+crash never leaves attempts without their set or a set half closed. A paper item's photo is a
+second opinion on its saved self-grade, never a replacement for it (409 `self_grade_required`).
 """
 
 from __future__ import annotations
@@ -17,9 +23,10 @@ from fastapi import HTTPException
 from lecturepilot.study.events import HelpOpened
 from lecturepilot.study.items import Item
 from lecturepilot.study_api import attempts as lifecycle
-from lecturepilot.study_api.answers import StoredAnswer, Upload, store_images
-from lecturepilot.study_api.attempt_meta import update_meta
+from lecturepilot.study_api.answers import MAX_IMAGES, StoredAnswer, Upload, store_images
+from lecturepilot.study_api.attempt_meta import read_meta, update_meta
 from lecturepilot.study_api.attempt_views import load, machine_grade
+from lecturepilot.study_api.errors import Conflict
 from lecturepilot.study_api.store import StudyStore, now
 
 
@@ -27,6 +34,9 @@ class PaperSet(Protocol):
     course_id: str
     item_ids: list[str]
     attempts: dict[str, str]
+    issuing: bool
+    closing_at: object
+    closing_confidence: dict[str, int]
     solutions_opened_before: object
     solutions_opened_after: object
 
@@ -37,16 +47,20 @@ class PaperSet(Protocol):
 def issue_set(
     store: StudyStore,
     course_id: str,
+    record: PaperSet,
     items: list[tuple[Item, str]],
     mode: str,
     **meta: str,
-) -> dict[str, str]:
-    """Issue one attempt per (item, variant); the items must have no open attempt."""
-    attempts: dict[str, str] = {}
+) -> None:
+    """Issue the set's pre-assigned attempt per (item, variant), idempotently."""
     for item, variant in items:
-        attempt_id, _ = lifecycle.issue(store, course_id, item, mode, variant, **meta)
-        attempts[item.id] = attempt_id
-    return attempts
+        attempt_id = record.attempts[item.id]
+        lifecycle.issue(store, course_id, item, mode, variant, attempt_id=attempt_id, **meta)
+
+
+def check_confidence(record: PaperSet, confidence: dict[str, int]) -> None:
+    if set(confidence) - set(record.item_ids):
+        raise HTTPException(422, "confidence must be keyed by item ids of this set.")
 
 
 def attempt_of(record: PaperSet, item_id: str) -> str:
@@ -68,9 +82,7 @@ def close_attempts(
     paper: bool,
 ) -> None:
     """Commit (idempotent), rate and reveal every attempt of the set, in item order."""
-    unknown = set(confidence) - set(record.item_ids)
-    if unknown:
-        raise HTTPException(422, "confidence must be keyed by item ids of this set.")
+    check_confidence(record, confidence)
     for item_id in record.item_ids:
         attempt_id = record.attempts[item_id]
         answer = answers.get(item_id) or StoredAnswer()
@@ -115,9 +127,24 @@ def add_photos(
     attempt_id = attempt_of(record, item_id)
     with store.lock(course_id):
         data = load(store, course_id)
+        if data.record(attempt_id).self_marked is None:
+            raise Conflict(
+                "Mark your answer against the checklist first; the photo is a second opinion.",
+                code="self_grade_required",
+                attempt_id=attempt_id,
+            )
         if machine_grade(data, attempt_id) is not None:
             raise HTTPException(409, "This answer already has a second opinion.")
-        names = store_images(data.paths.answer_dir(attempt_id), uploads)
+        meta = read_meta(data.paths, attempt_id)
+        if meta.grade_job is not None and meta.grade_job.status == "pending":
+            raise Conflict(
+                "Your photos are being graded; wait for the result before adding more.",
+                code="grading_in_progress",
+                attempt_id=attempt_id,
+            )
+        if len({*meta.photos, *(u.name for u in uploads)}) > MAX_IMAGES:
+            raise HTTPException(413, f"At most {MAX_IMAGES} photos per answer.")
+        names = store_images(data.paths.answer_dir(attempt_id), uploads, data.paths.root)
 
         def add(meta) -> None:
             meta.photos = list(dict.fromkeys([*meta.photos, *names]))

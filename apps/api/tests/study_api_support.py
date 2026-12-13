@@ -19,7 +19,11 @@ from lecturepilot.study.knowledge import Concept, KnowledgeSnapshot, Material
 from lecturepilot.study_api.grade_jobs import GradeJobs
 from lecturepilot.study_api.model_seam import StudyCall, StudyModels, StudyReply
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 32
+PNG = (  # the smallest complete PNG header: signature, 1x1 IHDR, IEND
+    b"\x89PNG\r\n\x1a\n"
+    + b"\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x00\x00\x00\x00:~\x9bU"
+    + b"\x00\x00\x00\x00IEND\xaeB`\x82"
+)
 
 
 def digest(name: str) -> str:
@@ -113,8 +117,9 @@ def snapshot(course_id: str, *, sealed: bool = False) -> tuple[KnowledgeSnapshot
             "ord-one",
             "ordering",
             concepts=["c-conv"],
-            subparts=[ItemSubpart(label=x, stem=f"Step {x} text") for x in ("a", "b", "c")],
-            private=private("ord-one", ("k1",)),
+            # printed c, a, b; the solution orders them a, b, c
+            subparts=[ItemSubpart(label=x, stem=f"Step {x} text") for x in ("c", "a", "b")],
+            private=private("ord-one", ("k1",), step_order=["a", "b", "c"]),
         ),
     ]
     if sealed:
@@ -201,8 +206,10 @@ def wait_grades(client) -> None:
 def grade_all(met: bool = True, error: str = "Sign error") -> Callable[[StudyCall], dict]:
     def handler(call: StudyCall) -> dict:
         ids = [line.split(" ")[1] for line in call.context.splitlines() if line.startswith("- k")]
+        typed = call.prompt.partition("Typed answer:\n")[2].split("\n\n")[0].strip()
+        quote = typed[:40] or None if met else None  # met verdicts cite the learner's work
         return {
-            "verdicts": [{"criterion_id": i, "met": met, "quote": None} for i in ids],
+            "verdicts": [{"criterion_id": i, "met": met, "quote": quote} for i in ids],
             "named_error": None if met else error,
             "error_severity": None if met else "major",
             "correction_hint": None if met else "Fix the sign of the exponent.",

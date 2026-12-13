@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 from lecturepilot.exams.practice_exam_latex import escape_tex, render_exam_markup
 from lecturepilot.study.items import Item
-from lecturepilot.study_api.item_wire import canonical_steps, has_steps, max_points, step_id
+from lecturepilot.study_api.item_wire import canonical_steps, has_steps, max_points, printed_steps
 
 LABELS = {
     "en": {
@@ -28,6 +28,8 @@ LABELS = {
         "examples": "Worked examples: study these first",
         "solution": "Solution",
         "name": "Name, date",
+        "no_solution": "No reference solution is available: mark this answer with the "
+        "criteria only.",
     },
     "de": {
         "question": "Aufgabe",
@@ -41,6 +43,8 @@ LABELS = {
         "examples": "Lösungsbeispiele: zuerst durcharbeiten",
         "solution": "Lösung",
         "name": "Name, Datum",
+        "no_solution": "Keine Musterlösung vorhanden: bewerte diese Antwort nur anhand der "
+        "Kriterien.",
     },
 }
 
@@ -64,9 +68,7 @@ class Sheet:
 
 def _steps(entry: SheetEntry) -> list[tuple[int, str, str]]:
     """(printed number, step id, text) in the attempt's shuffled order."""
-    by_id = {step_id(entry.attempt_id, s.label): s for s in entry.item.subparts}
-    order = sorted(by_id)
-    return [(n, sid, by_id[sid].stem) for n, sid in enumerate(order, start=1)]
+    return [(n, sid, text) for n, sid, _, text in printed_steps(entry.item, entry.attempt_id)]
 
 
 def _solution_lines(entry: SheetEntry, t: dict) -> list[tuple[str, str]]:
@@ -85,8 +87,12 @@ def _solution_lines(entry: SheetEntry, t: dict) -> list[tuple[str, str]]:
         printed = {sid: n for n, sid, _ in _steps(entry)}
         order = ", ".join(str(printed[sid]) for sid in canonical_steps(item, entry.attempt_id))
         out.append(("label", f"{t['order_solution']}: {order}"))
-    if text := private.worked_solution or private.reference:
+    if text := (private.worked_solution or private.reference or "").strip():
         out.append(("text", text))
+    if not any(kind == "text" for kind, _ in out) and not (
+        private.mcq_key or private.numeric_answer is not None or has_steps(item)
+    ):
+        out.append(("label", t["no_solution"]))  # said explicitly, never a silent checklist
     return out
 
 
@@ -119,11 +125,11 @@ def tex_source(sheet: Sheet, *, solutions: bool, markup: bool = True) -> str:
         item = entry.item
         points = max_points(item)
         lines += [
-            r"\vspace{1em}\noindent\begin{minipage}{\textwidth}",
+            r"\vspace{1em}\goodbreak",  # long questions may break across pages
             rf"\subsection*{{{t['question']} {entry.number} \hfill {points:g} {t['points']}}}",
             render(item.stem) + r"\par",
         ]
-        if item.form != "ordering":
+        if not has_steps(item):
             lines += [
                 rf"\textbf{{({escape_tex(s.label)})}} " + render(s.stem) + r"\par"
                 for s in item.subparts
@@ -151,7 +157,7 @@ def tex_source(sheet: Sheet, *, solutions: bool, markup: bool = True) -> str:
         else:
             space = min(12.0, max(3.0, item.est_minutes * 0.6))
             lines.append(rf"\vspace{{{space:.1f}cm}}")
-        lines.append(r"\end{minipage}")
+        lines.append(r"\par")
     lines += [r"\end{document}", ""]
     return "\n".join(lines)
 
@@ -162,7 +168,7 @@ def html_source(sheet: Sheet, *, solutions: bool) -> str:
     parts = [
         "<!doctype html><html><head><meta charset='utf-8'><title>", e(head), "</title><style>",
         "body{font:12pt/1.45 Georgia,serif;max-width:46rem;margin:2rem auto;color:#111}",
-        "h1{font-size:1.4rem}h2{font-size:1.1rem;margin-top:1.6rem}section{break-inside:avoid}",
+        "h1{font-size:1.4rem}h2{font-size:1.1rem;margin-top:1.6rem}h2{break-after:avoid}",
         ".space{border-bottom:1px solid #999}.pts{float:right;font-weight:normal}",
         "p{white-space:pre-wrap}@media print{body{margin:0}}",
         "</style></head><body><h1>", e(head), "</h1>",
@@ -181,7 +187,7 @@ def html_source(sheet: Sheet, *, solutions: bool) -> str:
             f"<span class='pts'>{max_points(item):g} {e(t['points'])}</span></h2>"
             f"<p>{e(item.stem)}</p>"
         )
-        if item.form != "ordering":
+        if not has_steps(item):
             parts += [f"<p><b>({e(s.label)})</b> {e(s.stem)}</p>" for s in item.subparts]
         if item.form == "mcq" and entry.variant == "standard":
             parts += [f"<p>☐ <b>{e(c.id)}</b> {e(c.text)}</p>" for c in item.choices]

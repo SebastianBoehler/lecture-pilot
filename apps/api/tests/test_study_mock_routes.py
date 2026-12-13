@@ -10,7 +10,7 @@ from lecturepilot.study_api.paths import StudyPaths
 
 from study_api_support import PNG, FakeStructured, grade_all, seed, use_models, wait_grades
 
-JPEG = b"\xff\xd8\xff\xe0" + b"\0" * 32
+JPEG = b"\xff\xd8\xff\xe0" + b"\0" * 32 + b"\xff\xd9"
 
 
 @pytest.fixture

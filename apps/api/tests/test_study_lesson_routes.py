@@ -105,7 +105,9 @@ def test_a_leaking_or_invalid_lesson_fails_until_regenerated(study):
     fake.handlers["study.lesson"] = lambda call: lesson_output(call, prose=leak)
     failed = generate(client, course_id)
     assert failed.status_code == 502 and "SECRET" not in failed.text
-    assert client.get(url(course_id)).status_code == 502
+    again = client.get(url(course_id))
+    assert again.status_code == 502 and again.json()["detail"]["code"] == "lesson_failed"
+    assert again.json()["detail"]["error"]
 
     fake.handlers["study.lesson"] = lambda call: lesson_output(call, type="mcq_check")
     assert client.post(url(course_id, tail="regenerate")).status_code == 202

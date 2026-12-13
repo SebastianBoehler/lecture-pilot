@@ -17,7 +17,10 @@ from lecturepilot.study.ingest.records import MaterialsFile
 from lecturepilot.study.items import Item
 from lecturepilot.study.knowledge import KnowledgeSnapshot
 from lecturepilot.study.learner_state import AttemptRecord, LearnerState
-from lecturepilot.study_api.answers import StoredAnswer
+from lecturepilot.study.publish import published
+from lecturepilot.study.replay import replay
+from lecturepilot.study.workflow import correction_due
+from lecturepilot.study_api.answers import load_answer
 from lecturepilot.study_api.attempt_meta import AttemptMeta, read_meta
 from lecturepilot.study_api.attempt_models import (
     AnswerView,
@@ -31,7 +34,7 @@ from lecturepilot.study_api.attempt_models import (
 )
 from lecturepilot.study_api.item_wire import attempt_item_view, canonical_steps, has_steps
 from lecturepilot.study_api.paths import StudyPaths
-from lecturepilot.study_api.store import StudyStore, now, read_json
+from lecturepilot.study_api.store import StudyStore, now
 
 
 @dataclass
@@ -50,6 +53,9 @@ class CourseData:
         except KeyError as error:
             raise HTTPException(404, "Attempt not found.") from error
 
+    def item_or_none(self, record: AttemptRecord) -> Item | None:
+        return self.snapshot.item_revision(record.item_id, record.item_revision)
+
     def item_of(self, record: AttemptRecord) -> Item:
         item = self.snapshot.item_revision(record.item_id, record.item_revision)
         if item is None:
@@ -60,7 +66,6 @@ class CourseData:
 def load(store: StudyStore, course_id: str) -> CourseData:
     snapshot = store.require_snapshot(course_id)
     events = store.events(course_id)
-    from lecturepilot.study.replay import replay
 
     return CourseData(
         store=store,
@@ -69,7 +74,7 @@ def load(store: StudyStore, course_id: str) -> CourseData:
         snapshot=snapshot,
         materials=store.materials(course_id),
         events=events,
-        state=replay(events, snapshot, now()),
+        state=replay(published(events), snapshot, now()),  # raw `events` stay for writers
     )
 
 
@@ -82,33 +87,77 @@ def machine_grade(data: CourseData, attempt_id: str) -> Graded | None:
     return grades[-1] if grades else None
 
 
-def self_mark_state(record: AttemptRecord, meta: AttemptMeta) -> str:
+def self_mark_state(record: AttemptRecord) -> str:
     if record.self_marked is not None:
         return "saved"
-    if meta.self_mark_skipped_at or record.could_not_start:
+    if record.self_mark_skipped or record.could_not_start:
         return "skipped"
     return "pending"
 
 
 def grade_view(data: CourseData, record: AttemptRecord, item: Item, meta: AttemptMeta) -> GradeView:
+    """The effective grade: after an adjudication its verdict and points, not the machine's.
+    While the self-mark is pending nothing of the result is shown (`withheld`)."""
     total = float(sum(c.points for c in item.private.criteria))
+    if record.could_not_start:
+        return GradeView(
+            status="done", score=0.0, max_score=total, outcome=record.outcome, verified=True
+        )
+    grade = machine_grade(data, record.attempt_id)
+    job = meta.grade_job
+    status = (
+        "done"
+        if grade is not None
+        else "failed"
+        if job and job.status == "failed"
+        else "pending"
+        if job
+        else "none"
+    )
+    error = job.error if grade is None and job else None
+    if self_mark_state(record) == "pending":
+        return GradeView(
+            status=status,
+            grader=grade.grader if grade else None,
+            max_score=total,
+            outcome=None,
+            verified=False,
+            withheld=True,
+            error=error,
+        )
+    disputed = record.unverified_reason == "disputed"
     common = {
         "max_score": total,
         "outcome": record.outcome,
         "verified": record.verified,
-        "disputed": record.unverified_reason == "disputed",
+        "disputed": disputed,
+        "error": error,
+        "dispute_allowed": not disputed and (grade is not None or record.self_marked is not None),
     }
-    if record.could_not_start:
-        return GradeView(status="done", score=0.0, **common)
-    grade = machine_grade(data, record.attempt_id)
-    if grade is None:
-        job = meta.grade_job
-        status = "failed" if job and job.status == "failed" else "pending" if job else "none"
-        return GradeView(status=status, error=job.error if job else None, **common)
     points = {c.id: c.points for c in item.private.criteria}
-    if self_mark_state(record, meta) == "pending":
-        return GradeView(status="done", grader=grade.grader, withheld=True, **common)
-    return GradeView(
+    quotes = {v.id: v for v in grade.criteria_verdicts} if grade else {}
+    if record.verified:
+        met = set(record.criteria_met)
+        return GradeView(
+            status="done",
+            grader="owner" if record.verdict_source in ("resolution", "owner") else grade.grader,
+            verdicts=[
+                VerdictView(
+                    criterion_id=c.id,
+                    met=c.id in met,
+                    quote=v.quote if (v := quotes.get(c.id)) and v.met == (c.id in met) else None,
+                )
+                for c in item.private.criteria
+            ],
+            score=float(sum(points[c] for c in met if c in points)),
+            named_error=record.named_error,
+            error_severity=record.error_severity,
+            correction_hint=record.correction_hint,
+            **common,
+        )
+    if grade is None or record.unverified_reason == "voided":
+        return GradeView(status=status if grade is None else "done", **common)
+    return GradeView(  # the machine's proposal while it is uncertain or disputed
         status="done",
         grader=grade.grader,
         verdicts=[
@@ -141,10 +190,10 @@ def reveal_view(item: Item, attempt_id: str) -> RevealView:
 
 
 def answer_view(data: CourseData, attempt_id: str, meta: AttemptMeta) -> AnswerView | None:
-    raw = read_json(data.paths.answer_dir(attempt_id) / "answer.json")
-    if raw is None:
+    record = data.record(attempt_id)
+    if record.committed_at is None:
         return None
-    answer = StoredAnswer.model_validate(raw)
+    answer = load_answer(data.paths, record, paper=meta.paper_set is not None)
     base = f"/courses/{data.course_id}/study/attempts/{attempt_id}/images/"
     return AnswerView(
         markdown=answer.markdown,
@@ -165,7 +214,7 @@ def stage_of(record: AttemptRecord, grade: GradeView, meta: AttemptMeta, expecte
         if record.could_not_start or record.confidence is not None or meta.paper_set:
             return "rated"
         return "committed"
-    if self_mark_state(record, meta) == "pending":
+    if self_mark_state(record) == "pending":
         return "revealed"
     if grade.status in ("pending", "failed"):
         return "graded"
@@ -180,11 +229,7 @@ def attempt_view(data: CourseData, attempt_id: str) -> AttemptView:
     meta = read_meta(data.paths, attempt_id)
     committed = record.committed_at is not None
     grade = grade_view(data, record, item, meta) if committed else None
-    expected = bool(grade) and _expects_correction(record, item, grade)
-    # One correction; a wrong MCQ choice must be corrected until the right option is chosen.
-    expected = expected and (
-        meta.correction is None or (item.form == "mcq" and not meta.correction.success)
-    )
+    expected = bool(grade) and correction_due(record, item)
     levels = [h.level for h in data.state.help if h.attempt_id == attempt_id]
     return AttemptView(
         attempt_id=attempt_id,
@@ -201,7 +246,7 @@ def attempt_view(data: CourseData, attempt_id: str) -> AttemptView:
         confidence=record.confidence,
         reveal=reveal_view(item, attempt_id) if committed and record.revealed else None,
         criteria_met=record.self_marked,
-        self_mark=self_mark_state(record, meta),
+        self_mark=self_mark_state(record),
         grade=grade if committed and record.revealed else None,
         correction=CorrectionView(**meta.correction.model_dump(exclude={"at"}))
         if meta.correction
@@ -215,13 +260,3 @@ def attempt_view(data: CourseData, attempt_id: str) -> AttemptView:
         issued_at=record.issued_at.isoformat() if record.issued_at else None,
         committed_at=record.committed_at.isoformat() if record.committed_at else None,
     )
-
-
-def _expects_correction(record: AttemptRecord, item: Item, grade: GradeView) -> bool:
-    if record.could_not_start or grade.disputed:
-        return False
-    if grade.status == "done" and not grade.withheld and grade.score is not None:
-        return bool(grade.named_error) or grade.score < grade.max_score
-    if grade.status == "none" and record.self_marked is not None:
-        return set(record.self_marked) != item.private.criterion_ids()
-    return False

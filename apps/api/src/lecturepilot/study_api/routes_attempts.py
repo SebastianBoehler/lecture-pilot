@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, Upl
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 
+from lecturepilot.study_api import attempt_review as review
 from lecturepilot.study_api import attempts as lifecycle
 from lecturepilot.study_api.answers import build_answer, image_bytes, parse_flag, read_uploads
 from lecturepilot.study_api.attempt_models import AttemptView, CorrectionResult, GradeView, HelpView
@@ -18,6 +19,7 @@ from lecturepilot.study_api.help import open_help
 from lecturepilot.study_api.mock_store import require_no_exam_conditions
 from lecturepilot.study_api.plan_entries import resolve_start
 from lecturepilot.study_api.set_guard import require_released
+from lecturepilot.study_api.set_recovery import recover_owner
 from lecturepilot.study_api.store import StudyStore
 
 router = APIRouter(prefix="/courses/{course_id}/study/attempts")
@@ -82,6 +84,7 @@ def start(course_id: str, body: IssueBody, store: Store, response: Response) -> 
 
 @router.get("/{attempt_id}")
 async def get(course_id: str, attempt_id: str, store: Store, study: Services) -> AttemptView:
+    await run_in_threadpool(recover_owner, store, course_id, attempt_id)
     view = await run_in_threadpool(_view, store, course_id, attempt_id)
     if view.grade is not None and view.grade.status == "pending":
         await study.grades.resume(store, course_id, attempt_id)
@@ -167,13 +170,13 @@ async def regrade(course_id: str, attempt_id: str, store: Store, study: Services
 
 @router.post("/{attempt_id}/dispute")
 def dispute(course_id: str, attempt_id: str, body: DisputeBody, store: Store) -> GradeView:
-    lifecycle.dispute(store, course_id, attempt_id, body.reason)
+    review.dispute(store, course_id, attempt_id, body.reason)
     return _view(store, course_id, attempt_id).grade
 
 
 @router.post("/{attempt_id}/resolve")
 def resolve(course_id: str, attempt_id: str, body: ResolveBody, store: Store) -> GradeView:
-    lifecycle.resolve(store, course_id, attempt_id, body.resolution, body.criteria_met)
+    review.resolve(store, course_id, attempt_id, body.resolution, body.criteria_met)
     return _view(store, course_id, attempt_id).grade
 
 
@@ -186,5 +189,6 @@ async def correction(
 
 @router.get("/{attempt_id}/images/{name}")
 def image(course_id: str, attempt_id: str, name: str, store: Store) -> Response:
-    data, media = image_bytes(store.paths(course_id).answer_dir(attempt_id), name)
+    paths = store.paths(course_id)
+    data, media = image_bytes(paths.answer_dir(attempt_id), name, paths.root)
     return Response(data, media_type=media, headers={"Cache-Control": "private, max-age=86400"})

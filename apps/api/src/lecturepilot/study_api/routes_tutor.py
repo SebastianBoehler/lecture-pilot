@@ -94,7 +94,9 @@ async def stream(course_id: str, body: TutorBody, store: Store, study: Services)
     )
     citations: list[dict] = []
     tools = await run_in_threadpool(_tools, store, course_id, citations)
-    call = TutorCall(INSTRUCTIONS, scope.context, scope.history, body.message, tools)
+    call = TutorCall(
+        INSTRUCTIONS, scope.context, scope.history, body.message, tools, scope.private_context
+    )
 
     async def events():
         reply = ""

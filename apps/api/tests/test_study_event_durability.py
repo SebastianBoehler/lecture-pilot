@@ -13,9 +13,12 @@ from pydantic import ValidationError
 from lecturepilot.study.event_log import EventConflictError, EventLog
 from lecturepilot.study.event_rules import EventRejectedError
 from lecturepilot.study.events import (
+    ConfidenceRated,
     CriterionVerdict,
     Graded,
     HelpOpened,
+    ReferenceRevealed,
+    SelfMarkSkipped,
     SessionStarted,
 )
 from study_test_helpers import COURSE, T0
@@ -192,7 +195,40 @@ def test_help_phase_is_checked_against_the_log(tmp_path: Path) -> None:
     log.append(_commit())
     with pytest.raises(EventRejectedError, match="before_commit=True"):
         log.append(_help(True).model_copy(update={"event_id": "h-late"}))
+    with pytest.raises(EventRejectedError, match="confidence rating first"):
+        log.append(_help(False))
+    log.append(_event(ConfidenceRated, "r1", confidence=3))
     assert log.append(_help(False)).created
+
+
+def _event(cls, event_id: str, attempt: str = "a1", **fields):
+    base = dict(event_id=event_id, ts=T0, course_id=COURSE, session_id="s", attempt_id=attempt)
+    return cls(**base, item_id=f"q-{attempt}", item_revision=1, **fields)
+
+
+def test_reveal_waits_for_confidence_and_confidence_precedes_feedback(tmp_path: Path) -> None:
+    log = _issued_log(tmp_path / "events.jsonl")
+    log.append(_commit())
+    with pytest.raises(EventRejectedError, match="confidence rating first"):
+        log.append(_event(ReferenceRevealed, "v1"))
+    log.append(_event(ConfidenceRated, "r1", confidence=2))
+    log.append(_event(ReferenceRevealed, "v1"))
+    with pytest.raises(EventRejectedError, match="after feedback"):
+        log.append(_event(ConfidenceRated, "r2", confidence=4))
+
+
+def test_set_and_paper_attempts_follow_their_own_rules(tmp_path: Path) -> None:
+    log = EventLog(tmp_path / "events.jsonl")
+    log.append(_issue().model_copy(update={"mode": "worksheet", "paper": True}))
+    log.append(_commit())
+    log.append(_event(ReferenceRevealed, "v1"))  # sets rate optionally
+    with pytest.raises(EventRejectedError, match="cannot skip"):
+        log.append(_event(SelfMarkSkipped, "k1"))
+
+
+def test_legacy_critical_severity_reads_as_conceptual() -> None:
+    fields = _graded(1.0) | {"error_severity": "critical", "named_error": "x"}
+    assert Graded(**fields).error_severity == "conceptual"
 
 
 def test_sibling_worked_example_must_name_its_source() -> None:

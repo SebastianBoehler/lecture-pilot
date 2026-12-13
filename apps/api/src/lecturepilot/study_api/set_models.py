@@ -44,6 +44,7 @@ class WorksheetSummary(Wire):
     created_at: datetime
     finished_at: datetime | None
     items: int
+    status: Literal["open", "awaiting_review", "done"]
 
 
 class WorksheetList(Wire):
@@ -117,6 +118,7 @@ class CreateMock(Wire):
     concept_ids: list[str] | None = None
     include_generated: bool = False
     outside_window_ok: bool = False
+    timezone: str | None = Field(default=None, max_length=64)  # as sent to GET /study/today
 
 
 class FinishBody(Wire):
@@ -131,4 +133,4 @@ class SelfGradeBody(Wire):
 class CreateWorksheet(Wire):
     course_id: str | None = None
     entry_ids: list[str] | None = None
-    timezone: str | None = None
+    timezone: str | None = Field(default=None, max_length=64)  # as sent to GET /study/today

@@ -12,6 +12,7 @@ from lecturepilot.study.events import IssueMode
 from lecturepilot.study.knowledge import Course, KnowledgeSnapshot
 from lecturepilot.study.learner_state import LearnerState
 from lecturepilot.study.records import StrictRecord
+from lecturepilot.study.workflow import WorkflowStage
 
 EntryKind = Literal[
     "resume",
@@ -103,6 +104,7 @@ class PlanEntry(StrictRecord):
     variant: Literal["standard", "without_choices"] = "standard"
     due_on: date | None = None
     overdue_days: int | None = None
+    stage: WorkflowStage | None = None  # resume of an answered attempt: the next step
 
 
 class DisplacedEntry(StrictRecord):

@@ -23,6 +23,7 @@ class Draft:
     reference: str | None = None
     mcq_key: str | None = None
     numeric_answer: float | None = None
+    step_order: list[str] | None = None
     family_id: str = ""
     warnings: list[str] = field(default_factory=list)
 
@@ -73,6 +74,7 @@ def attach_solutions(drafts: list[Draft], windows: list[dict]) -> None:
         draft.mcq_key = next((p["mcq_key"] for _, p in pieces if p["mcq_key"]), None)
         number = next((p["numeric_answer"] for _, p in pieces if p["numeric_answer"]), None)
         draft.numeric_answer = parse_number(number)
+        draft.step_order = next((p["step_order"] for _, p in pieces if p.get("step_order")), None)
 
 
 def parse_number(value: str | None) -> float | None:

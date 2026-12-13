@@ -64,6 +64,11 @@ class ItemIssued(_EventBase):
     attempt_id: NonEmpty
     mode: IssueMode
     variant: IssueVariant = "standard"
+    # The set an attempt belongs to and whether it is answered on paper are facts of the log,
+    # not of a side file: guards and replay read them from here.
+    mock_id: str | None = None
+    worksheet_id: str | None = None
+    paper: bool = False
 
     @model_validator(mode="after")
     def _item(self) -> ItemIssued:
@@ -121,6 +126,13 @@ class SelfMarked(_EventBase):
     criteria_met: list[NonEmpty]
 
 
+class SelfMarkSkipped(_EventBase):
+    """The learner chose not to self-mark (never on paper): the grade is published as is."""
+
+    type: Literal["self_mark_skipped"] = "self_mark_skipped"
+    attempt_id: NonEmpty
+
+
 class Graded(_EventBase):
     type: Literal["graded"] = "graded"
     attempt_id: NonEmpty
@@ -132,6 +144,11 @@ class Graded(_EventBase):
     correction_hint: str | None = None
     score: Annotated[float, Field(ge=0)]
     uncertain: bool
+
+    @field_validator("error_severity", mode="before")
+    @classmethod
+    def _legacy_severity(cls, value: object) -> object:
+        return "conceptual" if value == "critical" else value  # pre-C3 name, same meaning
 
     @model_validator(mode="after")
     def _model_name(self) -> Graded:
@@ -203,6 +220,7 @@ StudyEvent = Annotated[
         ConfidenceRated,
         ReferenceRevealed,
         SelfMarked,
+        SelfMarkSkipped,
         Graded,
         GradeDisputed,
         GradeResolved,

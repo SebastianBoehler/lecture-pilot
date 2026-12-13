@@ -15,7 +15,7 @@ from lecturepilot.courses.course_store import locked_course_state
 from lecturepilot.sources.source_index import refresh_course_source_index
 from lecturepilot.study.ingest.assemble import build_snapshot
 from lecturepilot.study.ingest.extract import extract_file, is_material
-from lecturepilot.study.ingest.jobs import Job, bounded, finish_steps, unit
+from lecturepilot.study.ingest.jobs import Job, bounded, finish_all, finish_steps, unit
 from lecturepilot.study.ingest.overrides import read_overrides
 from lecturepilot.study.ingest.page_store import read_manifest
 from lecturepilot.study.ingest.pipeline_concepts import build_concepts, fill_gaps, resolve, tag_all
@@ -135,6 +135,7 @@ async def run_pipeline(job: Job) -> str | None:
     concepts, items = await resolve(job, state, candidates, edges, overrides, materials)
     await fill_gaps(job, concepts, items)
     finish_steps(job, "gaps", "gap-critic", "gap-repair")
+    finish_all(job)
     return await asyncio.to_thread(_persist, job, concepts, items, overrides, seal)
 
 

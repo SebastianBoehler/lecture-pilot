@@ -125,3 +125,40 @@ async def test_a_failed_candidate_window_keeps_existing_concepts(course):
     assert status.steps["candidates"].errors and "merge" not in model.steps()
     after = await service.knowledge_snapshot(course_id)
     assert {c.id for c in after.concepts} == before
+
+
+async def test_a_cancelled_call_still_saves_its_paid_result(tmp_path):
+    """A sibling failure cancels in-flight calls; a reply already paid for is saved first."""
+    import asyncio
+    import threading
+    import time
+
+    from lecturepilot.study.ingest.artifacts import ArtifactStore
+    from lecturepilot.study.ingest.calls import StepRunner
+    from lecturepilot.study.ingest.model_client import ModelRequest
+
+    class SlowStore(ArtifactStore):
+        def __init__(self) -> None:
+            self.saved: dict[str, dict] = {}
+            self.started = threading.Event()
+
+        def get(self, step, key):
+            return None
+
+        def put(self, step, key, value):
+            self.started.set()
+            time.sleep(0.2)
+            self.saved[key] = value
+            return value
+
+    store = SlowStore()
+    runner = StepRunner(fake_model(), store, {})
+    request = ModelRequest(
+        step="role", instructions="", context="", prompt="File path: x.pdf", schema={}
+    )
+    task = asyncio.create_task(runner.call(request, "k1"))
+    await asyncio.to_thread(store.started.wait, 5)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert "k1" in store.saved

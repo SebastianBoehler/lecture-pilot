@@ -31,7 +31,8 @@ class GradeJob(Meta):
     status: Literal["pending", "failed"]
     requested_at: str
     error: str | None = None
-    images: list[str] = Field(default_factory=list)  # paper photos graded by this job
+    job_id: str | None = None  # a result is recorded only for the job that is still current
+    images: list[str] = Field(default_factory=list)  # every image this job grades, frozen
 
 
 class CorrectionRecord(Meta):

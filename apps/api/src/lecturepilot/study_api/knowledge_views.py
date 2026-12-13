@@ -99,11 +99,13 @@ def ingestion_view(
     materials: MaterialsFile,
     snapshot: KnowledgeSnapshot | None,
     cost: float | None,
+    *,
+    live: bool,
 ) -> IngestionView:
     pending_seal = materials.seal.seal_decision_pending or status.seal_decision_pending
     files = [material_view(m, status, pending_seal) for m in materials.materials]
     known = {f.path for f in files}
-    running = status.state == "running"
+    running = status.state == "running" and live
     files += [_unbuilt_file(f, running) for f in status.files.values() if f.path not in known]
     steps = [
         StepView(
@@ -126,6 +128,8 @@ def ingestion_view(
     if status.state == "succeeded":
         failed = any(f.status == "failed" for f in files) or any(s.state == "failed" for s in steps)
         state = "partial" if failed else "done"
+    elif status.state == "running" and not live:
+        state = "interrupted"  # the status file outlived its job (e.g. an API restart)
     else:
         state = status.state
     return IngestionView(

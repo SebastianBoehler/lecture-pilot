@@ -115,6 +115,7 @@ def solutions(request):
                     "reference": " ".join(match.group(2).split()),
                     "mcq_key": None,
                     "numeric_answer": None,
+                    "step_order": None,
                     "start_page": page,
                 }
             )

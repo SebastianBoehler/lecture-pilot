@@ -35,6 +35,8 @@ to model providers; all model calls go through `lecturepilot.llm`.
   `apps/api/.venv`. Run `uv lock --project apps/api` after dependency changes.
 - `lecturepilot serve` serves the built web app and the API on one loopback origin. In
   development, Vite proxies `/api` to the API and preserves the Host header.
+  Run one API process per workspace: grading claims, set recovery and lesson jobs are
+  process-local. Stored answers are checked against their committed digest before use.
 - TeX compiles only in the bounded local Tectonic worker or the isolated compiler service.
   MarkItDown reads Office documents locally. Whistle dictation assets download on first use.
 - `npm run test:e2e` runs the Playwright smoke test (install Chromium first); it is not part
@@ -123,8 +125,12 @@ Never commit `.lecturepilot/`, `local-course-materials/` or any private course m
   only after a commit, or as explicitly recorded assisted help.
 - **Private item data never leaks.** Reference solutions, criteria, keys and sealed
   material never reach learner-visible payloads, other items' prompts, asset URLs or tool
-  outputs before they are due. Sealed past exams are excluded from every model call,
-  search, lesson and tutor tool until the sealed mock. Test this with distinctive strings.
+  outputs before they are due. A sealed past exam (and a single exam whose seal decision is
+  still pending) is sent to a model only in isolated extraction calls: that paper, its own
+  solution and the concept list for tagging. It and anything derived from it never reach
+  lessons, generated items, the tutor, search, page views, worked examples, hints, exam
+  weights, planner priorities or any other model call until the sealed mock starts. Test
+  this with distinctive strings.
 - **Full extraction.** Item and concept extraction read every page and record coverage.
   Never infer absence from a sample.
 - **Grading** names the error, its severity and one correction. Deterministic checks for

@@ -2,8 +2,10 @@
 
 Prompt and cue are written once per item revision by one structured call and cached at
 course level; they are checked so that no reference line, numeric answer or MCQ key text
-leaks. A sibling worked example prefers an authentic item of the same family whose solution
-is already exposed, and never uses a family's last fresh item when another sibling exists.
+leaks. A worked step before the commit is only a distinct first step of a solution with at
+least three steps that names no answer; otherwise it is refused. A sibling worked example
+prefers an authentic item of the same family whose solution is already exposed, and never
+spends a family's last fresh item (the planner keeps it for the delayed check).
 """
 
 from __future__ import annotations
@@ -87,18 +89,34 @@ def solution_text(item: Item) -> str | None:
     return item.private.worked_solution or item.private.reference
 
 
+def _steps(text: str) -> list[str]:
+    for pattern in (r"\n\s*\n", r"\n", r"(?<=[.!?])\s+"):
+        chunks = [c.strip() for c in re.split(pattern, text.strip()) if c.strip()]
+        if len(chunks) >= 2:
+            return chunks
+    return [text.strip()]
+
+
 def first_step(item: Item) -> str | None:
+    """The first step of a worked solution (after the commit, any length is fine)."""
     text = solution_text(item)
-    if not text:
+    return _steps(text)[0] if text else None
+
+
+def safe_first_step(item: Item) -> str | None:
+    """A pre-commit step: never for choice or ordering items (a step names the key), only
+    from a solution of at least three steps, under half of it, naming no answer."""
+    text = solution_text(item)
+    if not text or item.form in ("mcq", "ordering"):
         return None
-    chunks = [c.strip() for c in re.split(r"\n\s*\n", text) if c.strip()]
-    if len(chunks) < 2:
-        lines = [line for line in text.splitlines() if line.strip()]
-        chunks = lines if len(lines) >= 2 else [text.strip()]
-    if len(chunks) == 1:
-        sentences = re.split(r"(?<=[.!?])\s+", chunks[0])
-        return " ".join(sentences[: max(1, len(sentences) // 3)])
-    return chunks[0]
+    steps = _steps(text)
+    step = steps[0]
+    if len(steps) < 3 or 2 * len(step) > len(text) or step in steps[-1]:
+        return None
+    answer = item.private.numeric_answer
+    if answer is not None and re.search(rf"(?<![\d.]){re.escape(f'{answer:g}')}(?![\d.])", step):
+        return None
+    return step
 
 
 def worked_example_markdown(item: Item, heading: str) -> str:
@@ -107,34 +125,35 @@ def worked_example_markdown(item: Item, heading: str) -> str:
 
 
 def choose_sibling(data: CourseData, item: Item) -> Item | None:
+    """Same rule as the planner's `spare_fresh`: a fresh sibling is shown only when its family
+    keeps another fresh item; the open target and items open elsewhere are not fresh."""
     open_items = {a.item_id for a in data.state.open_attempts()}
     seen = set(data.state.exposed_items) | {a.item_id for a in data.state.committed()}
+
+    def usable(other: Item) -> bool:
+        return other.status == "active" and not data.state.is_flagged(other.id, other.revision)
+
+    def fresh(other: Item) -> bool:
+        return other.id not in seen and other.id not in open_items and other.id != item.id
+
+    def spare(other: Item) -> bool:
+        return any(
+            i.id != other.id and i.family_id == other.family_id and usable(i) and fresh(i)
+            for i in data.snapshot.items
+        )
+
     candidates = [
         other
         for other in data.snapshot.items
         if other.id != item.id
-        and other.status == "active"
+        and usable(other)
         and other.id not in open_items
         and solution_text(other)
         and (other.family_id == item.family_id or set(other.concept_ids) & set(item.concept_ids))
-        and not data.state.is_flagged(other.id, other.revision)
+        and (other.id in seen or spare(other))
     ]
 
-    def fresh_in_family(other: Item) -> int:
-        return sum(
-            1
-            for i in data.snapshot.items
-            if i.family_id == other.family_id and i.status == "active" and i.id not in seen
-        )
-
     def rank(other: Item) -> tuple:
-        last_fresh = other.id not in seen and fresh_in_family(other) <= 1
-        return (
-            other.family_id != item.family_id,
-            not other.authentic,
-            other.id not in seen,
-            last_fresh,
-            other.id,
-        )
+        return (other.family_id != item.family_id, not other.authentic, fresh(other), other.id)
 
     return min(candidates, key=rank) if candidates else None

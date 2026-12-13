@@ -12,20 +12,21 @@ from fastapi import HTTPException
 from lecturepilot.study.events import (
     AnswerCommitted,
     ConfidenceRated,
-    GradeDisputed,
-    GradeResolved,
     ItemIssued,
     ReferenceRevealed,
     SelfMarked,
+    SelfMarkSkipped,
 )
 from lecturepilot.study.item_views import issuable
 from lecturepilot.study.items import Item
 from lecturepilot.study_api.answers import StoredAnswer, Upload, check_answer, store_images
-from lecturepilot.study_api.attempt_meta import read_meta, update_meta
+from lecturepilot.study_api.attempt_meta import update_meta
+from lecturepilot.study.learner_state import AttemptRecord
+from lecturepilot.study.workflow import in_set, workflow_stage
 from lecturepilot.study_api.attempt_views import CourseData, load, machine_grade
 from lecturepilot.study_api.errors import Conflict
-from lecturepilot.study_api.set_guard import open_set
-from lecturepilot.study_api.store import StudyStore, new_id, now, read_json, write_json
+from lecturepilot.study_api.set_guard import open_set, set_of
+from lecturepilot.study_api.store import StudyStore, new_id, now, write_json
 
 LEARNER_MODES = frozenset({"placement", "new", "review", "probe", "mixed", "lesson"})
 
@@ -37,45 +38,83 @@ def open_attempt_on(data: CourseData, item_id: str) -> str | None:
     return None
 
 
+def unfinished_on(data: CourseData, item_id: str) -> str | None:
+    """A committed practice attempt on the item whose next step is still the learner's."""
+    for record in data.state.attempts:
+        if record.item_id == item_id and workflow_stage(record, data.item_or_none(record)):
+            return record.attempt_id
+    return None
+
+
 def issue(
     store: StudyStore,
     course_id: str,
     item: Item,
     mode: str,
     variant: str = "standard",
+    *,
+    attempt_id: str | None = None,
     **meta,
 ) -> tuple[str, bool]:
-    """Issue `item`, or return the open attempt on it. An attempt that belongs to an open
-    mock or worksheet is never handed out elsewhere, and a set never adopts an attempt that
-    is open outside it."""
+    """Issue `item`, or return the open attempt on it when it was issued the same way. An
+    attempt that belongs to an open mock or worksheet is never handed out elsewhere, a set
+    never adopts an attempt that is open outside it, and an attempt opened in another mode,
+    variant or revision (or answered but unfinished) is never silently reused. A set passes
+    the attempt id it reserved in its record, which makes reissuing it idempotent."""
+    if variant == "without_choices" and item.form != "mcq":
+        variant = "standard"
+    want = meta.get("mock_id") or meta.get("worksheet_id")
     with store.lock(course_id):
         data = load(store, course_id)
+        if attempt_id is not None and any(a.attempt_id == attempt_id for a in data.state.attempts):
+            return attempt_id, False
         existing = open_attempt_on(data, item.id)
+        if existing is None and want is None:
+            existing = unfinished_on(data, item.id)
         if existing is not None:
-            current = read_meta(data.paths, existing)
-            have = current.mock_id or current.worksheet_id
-            want = meta.get("mock_id") or meta.get("worksheet_id")
-            if have == want:
-                return existing, False
-            if have is not None:
-                raise open_set(store, course_id, current) or Conflict(
-                    "This problem belongs to another set.", attempt_id=existing
+            record = data.record(existing)
+            have = set_of(store, course_id, record)
+            if have is not None or want is not None:
+                if have == want:
+                    return existing, False
+                if have is not None:
+                    raise open_set(store, course_id, record) or Conflict(
+                        "This problem belongs to another set.", attempt_id=existing
+                    )
+                raise Conflict(
+                    "This problem is open in another attempt. Finish that attempt first.",
+                    attempt_id=existing,
                 )
+            same = (record.mode, record.variant, record.item_revision) == (
+                mode,
+                variant,
+                item.revision,
+            )
+            if record.committed_at is None and same:
+                return existing, False
             raise Conflict(
-                "This problem is open in another attempt. Finish that attempt first.",
+                f"You have this question open as {record.mode} practice. Finish it there.",
+                code="attempt_open_elsewhere",
                 attempt_id=existing,
+                mode=record.mode or "new",
             )
         if not issuable(item, mode):
             raise HTTPException(409, f"This item cannot be practised now ({item.status}).")
-        if variant == "without_choices" and item.form != "mcq":
-            variant = "standard"
-        attempt_id = new_id("a")
+        attempt_id = attempt_id or new_id("a")
         if meta:
             update_meta(
                 data.paths, attempt_id, lambda m: [setattr(m, k, v) for k, v in meta.items()]
             )
         event = store.event(
-            ItemIssued, course_id, item, attempt_id=attempt_id, mode=mode, variant=variant
+            ItemIssued,
+            course_id,
+            item,
+            attempt_id=attempt_id,
+            mode=mode,
+            variant=variant,
+            mock_id=meta.get("mock_id"),
+            worksheet_id=meta.get("worksheet_id"),
+            paper=meta.get("paper_set") is not None,
         )
         store.append(course_id, event)
         return attempt_id, True
@@ -98,13 +137,12 @@ def commit(
         item = data.item_of(record)
         directory = data.paths.answer_dir(attempt_id)
         if record.committed_at is not None:
-            stored = read_json(directory / "answer.json")
-            if stored is not None and StoredAnswer.model_validate(stored) == answer:
+            if answer.digest() == record.answer_sha256:
                 return  # identical retry
             raise HTTPException(409, "This attempt was already committed with another answer.")
         if validate:
             check_answer(answer, item, attempt_id, record.variant)
-        store_images(directory, uploads)
+        store_images(directory, uploads, data.paths.root)
         write_json(directory / "answer.json", answer.model_dump(mode="json"))
         elapsed = int((now() - record.issued_at).total_seconds()) if record.issued_at else 0
         event = store.event(
@@ -149,6 +187,16 @@ def rate(store: StudyStore, course_id: str, attempt_id: str, confidence: int) ->
         )
 
 
+def require_confidence(record: AttemptRecord) -> None:
+    """Outside sets, an answered attempt is rated before its reference or post-commit help."""
+    if record.confidence is None and not record.could_not_start and not in_set(record):
+        raise Conflict(
+            "Rate your confidence first: how sure are you of this answer?",
+            code="confidence_required",
+            attempt_id=record.attempt_id,
+        )
+
+
 def reveal(store: StudyStore, course_id: str, attempt_id: str) -> None:
     with store.lock(course_id):
         data = load(store, course_id)
@@ -157,6 +205,7 @@ def reveal(store: StudyStore, course_id: str, attempt_id: str) -> None:
             raise HTTPException(409, "Commit an answer before the reference is shown.")
         if record.revealed:
             return
+        require_confidence(record)
         item = data.item_of(record)
         store.append(
             course_id, store.event(ReferenceRevealed, course_id, item, attempt_id=attempt_id)
@@ -177,13 +226,19 @@ def self_mark(
         record = data.record(attempt_id)
         if not record.revealed:
             raise HTTPException(409, "The criteria are shown after the reveal.")
-        meta = read_meta(data.paths, attempt_id)
-        if record.self_marked is not None or meta.self_mark_skipped_at:
+        if record.self_marked is not None or record.self_mark_skipped:
             raise HTTPException(409, "This attempt was already self-marked.")
-        if criteria_met is None:
-            update_meta(data.paths, attempt_id, lambda m: setattr(m, "self_mark_skipped_at", _ts()))
-            return
         item = data.item_of(record)
+        if criteria_met is None:
+            if record.paper:
+                raise Conflict(
+                    "Mark your paper answer against the checklist first.",
+                    code="self_grade_required",
+                )
+            store.append(
+                course_id, store.event(SelfMarkSkipped, course_id, item, attempt_id=attempt_id)
+            )
+            return
         unknown = set(criteria_met) - item.private.criterion_ids()
         if unknown or len(set(criteria_met)) != len(criteria_met):
             raise HTTPException(422, "criteria_met must name rubric criteria once each.")
@@ -195,57 +250,3 @@ def self_mark(
                 SelfMarked, course_id, item, attempt_id=attempt_id, criteria_met=criteria_met
             ),
         )
-
-
-def dispute(store: StudyStore, course_id: str, attempt_id: str, reason: str | None) -> None:
-    with store.lock(course_id):
-        data = load(store, course_id)
-        record = data.record(attempt_id)
-        if machine_grade(data, attempt_id) is None and record.self_marked is None:
-            raise HTTPException(409, "There is no grade to dispute yet.")
-        item = data.item_of(record)
-        store.append(
-            course_id,
-            store.event(
-                GradeDisputed, course_id, item, attempt_id=attempt_id, reason=(reason or None)
-            ),
-        )
-
-
-def resolve(
-    store: StudyStore,
-    course_id: str,
-    attempt_id: str,
-    resolution: str,
-    criteria_met: list[str] | None,
-) -> None:
-    with store.lock(course_id):
-        data = load(store, course_id)
-        record = data.record(attempt_id)
-        item = data.item_of(record)
-        if resolution == "overturned":
-            if criteria_met is None or not set(criteria_met) <= item.private.criterion_ids():
-                raise HTTPException(422, "An overturned grade needs criteria_met from the rubric.")
-        else:
-            criteria_met = None
-        if record.unverified_reason not in (
-            "disputed",
-            "uncertain grade",
-            "grade does not match rubric",
-        ):
-            raise HTTPException(409, "There is nothing to adjudicate on this attempt.")
-        store.append(
-            course_id,
-            store.event(
-                GradeResolved,
-                course_id,
-                item,
-                attempt_id=attempt_id,
-                resolution=resolution,
-                criteria_met=criteria_met,
-            ),
-        )
-
-
-def _ts() -> str:
-    return now().isoformat()

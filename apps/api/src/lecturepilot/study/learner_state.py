@@ -89,10 +89,14 @@ class AttemptRecord(StrictRecord):
     concept_ids: list[str]
     mode: IssueMode | None
     variant: IssueVariant = "standard"
+    mock_id: str | None = None  # set membership, from the issue event
+    worksheet_id: str | None = None
+    paper: bool = False
     issued_at: datetime | None
     committed_at: datetime | None
     commit_seq: int | None = None
     could_not_start: bool = False
+    answer_sha256: str | None = None  # digest of the committed answer file
     elapsed_s: int | None = None
     help_before_commit: list[HelpLevel] = Field(default_factory=list)
     assisted: bool = False
@@ -101,6 +105,7 @@ class AttemptRecord(StrictRecord):
     confidence: int | None = None
     revealed: bool = False
     self_marked: list[str] | None = None
+    self_mark_skipped: bool = False
     outcome: AttemptOutcome = "open"
     unverified_reason: str | None = None
     verdict_source: str | None = None

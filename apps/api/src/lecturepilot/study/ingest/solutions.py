@@ -16,7 +16,7 @@ from lecturepilot.study.ingest.windows import (
     window_payload,
 )
 
-SOLUTION_PROMPT = "solutions-v1"
+SOLUTION_PROMPT = "solutions-v2"
 SOLUTION_WINDOW_PAGES = 4
 
 INSTRUCTIONS = """You extract reference solutions from pages of one solution file, verbatim.
@@ -29,6 +29,9 @@ INSTRUCTIONS = """You extract reference solutions from pages of one solution fil
 - mcq_key: the correct choice id if the task is multiple choice, else null.
   numeric_answer: the final number as a plain decimal (e.g. "0.25"), only if the task asks
   for one number, else null.
+  step_order: only if the task asks to put its labelled steps or subparts in order, those
+  labels in the correct order exactly as the solution gives it, else null. Never infer an
+  order the solution does not state.
 - pages: list every owned page exactly once with the labels solved on it, or a short
   no_item_reason such as "cover page" or "blank page"."""
 
@@ -38,6 +41,7 @@ class SolutionOut(Output):
     reference: str
     mcq_key: str | None
     numeric_answer: str | None
+    step_order: list[str] | None
     start_page: int
 
 

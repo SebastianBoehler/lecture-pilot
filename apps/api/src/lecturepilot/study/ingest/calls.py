@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from typing import TypeVar
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -12,6 +13,8 @@ from lecturepilot.llm.provider_json_schema import provider_json_schema
 from lecturepilot.study.ingest.artifacts import ArtifactStore
 from lecturepilot.study.ingest.model_client import IngestModel, ModelRequest
 from lecturepilot.study.ingest.records import StepStatus
+
+T = TypeVar("T")
 
 
 class Output(BaseModel):
@@ -87,12 +90,28 @@ class StepRunner:
             meter.input_tokens += reply.input_tokens
             meter.output_tokens += reply.output_tokens
         output = request.validate(reply.output) if request.validate else reply.output
-        record = await asyncio.to_thread(
-            self.store.put, request.step, key, {"output": output, **(extra or {})}
+        record = await _uncancelled(
+            asyncio.to_thread(
+                self.store.put, request.step, key, {"output": output, **(extra or {})}
+            )
         )
         if self.on_change is not None:
             await self.on_change()
         return record
 
     async def put(self, step: str, key: str, value: dict) -> dict:
-        return await asyncio.to_thread(self.store.put, step, key, value)
+        return await _uncancelled(asyncio.to_thread(self.store.put, step, key, value))
+
+
+async def _uncancelled(work: Awaitable[T]) -> T:
+    """Finish saving a paid result before honouring a cancellation (a sibling unit failed).
+
+    Cancelling a plain `to_thread` await also cancels the queued write, so a resumed run
+    would pay for the same call again.
+    """
+    task = asyncio.ensure_future(work)
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        await task
+        raise

@@ -6,12 +6,16 @@ generated items when allowed; items seen in the last `RECENT_DAYS` days and fami
 already used come last. The chosen items are interleaved by concept so neighbouring
 questions differ. Items with an open attempt, flagged or sealed items are never chosen.
 
+A mock may spend a family's last fresh item (the planner keeps it for a delayed check): a
+mock is itself an unaided, delayed retrieval test. It prefers any other item of the concept
+first and says in `selection_note` how many reserved items it used.
+
 A sealed mock is the sealed paper's own items in page order.
 """
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 
 from lecturepilot.study.items import Item
@@ -57,6 +61,11 @@ def select_mock(
     ]
     seen = _seen_at(state)
     recent = at - timedelta(days=RECENT_DAYS)
+    fresh = Counter(i.family_id for i in usable if i.id not in seen)
+
+    def reserved(item: Item) -> bool:
+        return item.id not in seen and fresh[item.family_id] <= 1
+
     weights = {c.id: c.exam_weight for c in concepts}
     if not sum(weights.values()):  # owner-chosen topics without weight: equal shares
         weights = dict.fromkeys(weights, 1.0)
@@ -70,7 +79,8 @@ def select_mock(
 
     def rank(item: Item) -> tuple:
         last = seen.get(item.id)
-        return (last is not None and last >= recent, ORIGIN_RANK[item.origin], last or at, item.id)
+        recently = last is not None and last >= recent
+        return (recently, reserved(item), ORIGIN_RANK[item.origin], last or at, item.id)
 
     chosen: dict[str, list[Item]] = defaultdict(list)
     families: set[str] = set()
@@ -102,6 +112,8 @@ def select_mock(
     recent_used = sum(1 for i in ordered if (s := seen.get(i.id)) is not None and s >= recent)
     if recent_used:
         note += f"; {recent_used} seen in the last {RECENT_DAYS} days (no fresh alternative)"
+    if spent_reserve := sum(1 for i in ordered if reserved(i)):
+        note += f"; {spent_reserve} last unseen problem(s) of their family, kept for later review"
     return ordered, note
 
 

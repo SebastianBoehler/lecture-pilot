@@ -53,7 +53,16 @@ class ItemView(Wire):
 
 
 def has_steps(item: Item) -> bool:
-    return item.form == "ordering" and len(item.subparts) >= 2
+    """An ordering item with unique step labels and a private order that permutes them."""
+    labels = [s.label for s in item.subparts]
+    order = item.private.step_order
+    return (
+        item.form == "ordering"
+        and len(labels) >= 2
+        and len(set(labels)) == len(labels)
+        and order is not None
+        and sorted(order) == sorted(labels)
+    )
 
 
 def step_id(attempt_id: str, label: str) -> str:
@@ -61,8 +70,16 @@ def step_id(attempt_id: str, label: str) -> str:
 
 
 def canonical_steps(item: Item, attempt_id: str) -> list[str]:
-    """The private correct order (authored subpart order) as this attempt's step ids."""
-    return [step_id(attempt_id, s.label) for s in item.subparts]
+    """The private correct order (from the solution, never the printed order) as this
+    attempt's step ids."""
+    return [step_id(attempt_id, label) for label in item.private.step_order or []]
+
+
+def printed_steps(item: Item, attempt_id: str) -> list[tuple[int, str, str, str]]:
+    """(printed number, step id, label, text) in this attempt's shuffled order."""
+    by_id = {step_id(attempt_id, s.label): s for s in item.subparts}
+    order = sorted(by_id)
+    return [(n, sid, by_id[sid].label, by_id[sid].stem) for n, sid in enumerate(order, 1)]
 
 
 def shuffled_steps(item: Item, attempt_id: str) -> list[StepView]:

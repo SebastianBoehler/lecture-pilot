@@ -25,7 +25,7 @@ proposals (GPT-6.3, Opus), their cross-reviews and the 2026-12-13 research notes
 ```
 
 Private item fields never leave the server before the learner commits an answer (and never for
-sealed material until the sealed mock is taken). Tests check distinctive strings across all
+sealed material until the sealed mock starts). Tests check distinctive strings across all
 learner-visible payloads, prompts of other items, asset URLs and tool outputs.
 
 Event log durability: reads and appends hold one lock. The committed boundary is the last
@@ -45,21 +45,24 @@ written.
   sealed together, and a snapshot rejects an unsealed item or any concept anchored to a sealed
   material)
 - `Concept {id, title, summary, kind ∈ fact|concept|procedure|problem_type, anchors[], prerequisites[], confusable_with[], exam_weight, weight_basis ∈ past_exam_points|exercise_frequency|source_emphasis|unknown, owner_flags}`
-- `Item {id, revision, family_id, concept_ids[], form ∈ free_response|derivation|numeric|mcq|ordering|recall|explain, origin ∈ past_exam|exercise_sheet|generated, difficulty_hint?, points?, est_minutes, stem (visible), subparts[], anchors[], private: {reference?, criteria[{id, text, points}], criteria_source ∈ reference|generated, worked_solution?, mcq_key?, option_explanations?, numeric_answer?, tolerance?}, status ∈ active|flagged|quarantined|sealed}`
+- `Item {id, revision, family_id, concept_ids[], form ∈ free_response|derivation|numeric|mcq|ordering|recall|explain, origin ∈ past_exam|exercise_sheet|generated, difficulty_hint?, points?, est_minutes, stem (visible), subparts[], anchors[], private: {reference?, criteria[{id, text, points}], criteria_source ∈ reference|generated, worked_solution?, mcq_key?, option_explanations?, numeric_answer?, tolerance?, step_order?}, status ∈ active|flagged|quarantined|sealed}`
 - Events (each with `event_id`, `ts`, `course_id`, `item_id?`, `item_revision?`, `session_id`):
-  `item_issued{attempt_id, mode: placement|new|review|probe|mixed|lesson|worksheet|mock|sealed_mock, variant: standard|without_choices}`
+  `item_issued{attempt_id, mode: placement|new|review|probe|mixed|lesson|worksheet|mock|sealed_mock, variant: standard|without_choices, mock_id?, worksheet_id?, paper}`
   (`lesson` practice beside visible teaching is assisted: `supported` at most; `worksheet` is
-  today's set on paper and hides the method like review),
+  today's set on paper and hides the method like review; set attempts name their set, `paper`
+  marks a printed one),
   `help_opened{level: prompt|cue|sibling_worked_example|worked_step|tutor|solution, before_commit, attempt_id?, source_item_id?}`
   (a sibling worked example names its source),
   `answer_committed{attempt_id, answer_ref, answer_sha256?, could_not_start, elapsed_s}` (idempotent on attempt_id + payload digest; `answer_sha256` names the immutable answer bytes),
   `confidence_rated{attempt_id, confidence 1..4}` (after commit, before feedback),
   `reference_revealed{attempt_id}`,
-  `self_marked{attempt_id, criteria_met[]}`,
+  `self_marked{attempt_id, criteria_met[]}`, `self_mark_skipped{attempt_id}` (never on paper),
   `graded{attempt_id, grader ∈ deterministic|model|owner, model?, criteria_verdicts[{id, met, quote?}], named_error?, error_severity? ∈ minor|major|conceptual, correction_hint?, score, uncertain}`,
   `grade_disputed{attempt_id}` / `grade_resolved{attempt_id, resolution}`,
   `correction_submitted{attempt_id, success?}`, `item_flagged{reason}`,
   `plan_overridden{skip_placement | set_course_minutes}`, `session_started/ended`.
+- A model grade stays withheld (the `published` projection) until the learner self-marks or
+  skips; paper attempts require photos and a self-mark before grading.
 - Write-time binding (`event_rules.py`, under the log lock): a commit, grade, rating, dispute,
   resolution, correction or reveal must name an issued attempt for the same item and revision;
   post-commit events need the commit; help's `before_commit` must match the log and help on an
@@ -179,8 +182,10 @@ ids that do not name the method, since the item id stays in the payload.
    page_count; never infer absence from a sample.
 3. Role + pairing per file (one call; owner override). Sealing: before ANY other model call,
    reserve sealed papers: if ≥2 past exams, seal the most recent (owner can change); if 1, ask.
-   Sealed material and its solutions are excluded from every model call, search, lesson and
-   tutor tool until the sealed mock.
+   A sealed paper (or a single exam awaiting the seal decision) and its solution reach a model
+   only in isolated extraction calls (that paper, its solution, the concept list for tagging);
+   they and anything derived from them stay out of every other model call, search, lessons,
+   the tutor, exam weights and planner priorities until the sealed mock starts.
 4. Item extraction per sheet/exam (+ paired solution) over page ranges with page images
    (vision) + text: stem verbatim (LaTeX), subparts, points, anchors, reference solution
    verbatim, criteria (idea units) from the reference; generated criteria marked as such.
@@ -216,6 +221,14 @@ preferred), faded version, at most one "why this step?" prompt at the principle.
 failure by default under exam pressure. Typed components: mcq_check, numeric/formula answer,
 ordering (derivation/proof steps), predict→reveal, function plot with real parameters, step
 trace. Free-form sandboxed explorables later, never graded.
+
+One structured call without tools sees the concept, up to six open pages anchoring it (never
+sealed, solution or past-exam pages) and the public fields of up to six candidate checks:
+active, non-past-exam items of the concept, generated first, never a family's last unseen item.
+The backend rejects components with the wrong item form, a check used twice, sources that were
+not supplied, fences, HTML or external links in prose, and any copied reference line (or, for
+embedded checks, the numeric answer or MCQ key text). A saved lesson is current only while the
+knowledge revision, the open sources' digests and its checks' item revisions are unchanged.
 
 ## 8. Tutor
 

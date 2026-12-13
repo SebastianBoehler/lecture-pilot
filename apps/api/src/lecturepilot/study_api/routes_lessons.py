@@ -18,6 +18,7 @@ from lecturepilot.study_api.item_wire import AnchorView
 from lecturepilot.study_api.lesson_jobs import is_current, mark_generating, read_status
 from lecturepilot.study_api.lesson_models import LessonView
 from lecturepilot.study_api.mock_store import require_no_exam_conditions
+from lecturepilot.study_api.safe_files import LinkedPath, read_bytes
 from lecturepilot.study_api.store import StudyStore
 
 router = APIRouter(prefix="/courses/{course_id}/lessons/{concept_id}")
@@ -35,15 +36,22 @@ def _read(store: StudyStore, course_id: str, concept_id: str, running: bool):
     if running:
         return GENERATING
     meta = read_status(store, course_id, concept_id)
-    path = store.paths(course_id).lesson(concept_id)
+    study_paths = store.paths(course_id)
     if meta is not None and meta.get("status") == "failed":
-        raise HTTPException(502, f"Lesson generation failed: {meta.get('error')}")
-    if meta is not None and meta.get("status") == "ready" and path.is_file():
+        error = str(meta.get("error") or "failed")
+        raise HTTPException(502, {"code": "lesson_failed", "error": error})
+    text = None
+    if meta is not None and meta.get("status") == "ready":
+        try:
+            text = read_bytes(study_paths.lesson(concept_id), study_paths.course_root)
+        except LinkedPath:
+            text = None
+    if text is not None and meta is not None:
         if is_current(store, course_id, meta):
             paths = {m.digest: m.path for m in store.materials(course_id).materials}
             return LessonView(
                 concept_id=concept_id,
-                markdown=path.read_text(encoding="utf-8"),
+                markdown=text.decode("utf-8"),
                 generated_at=datetime.fromisoformat(meta["generated_at"]),
                 sources=[
                     AnchorView(**s, path=paths.get(s["material_digest"])) for s in meta["sources"]

@@ -11,6 +11,7 @@ from lecturepilot.study.items import Item
 from lecturepilot.study.learner_state import EVIDENCE_VALUE, AttemptRecord, EvidenceTrack
 from lecturepilot.study.plan_calendar import CourseCalendar
 from lecturepilot.study.plan_models import CoursePlanInput
+from lecturepilot.study.workflow import workflow_stage
 
 LESSON_MINUTES = 8
 HISTORY_DAYS = 7  # recent committed work that breaks daily queue ties
@@ -51,7 +52,13 @@ class CourseContext:
         self.attempts_by_item: dict[str, list[AttemptRecord]] = {}
         for record in committed:
             self.attempts_by_item.setdefault(record.item_id, []).append(record)
-        self.open_items = {a.item_id for a in data.state.open_attempts()}
+        # Answered attempts with a step left (rate, reveal, self-mark, correct) stay open too:
+        # issuing their item again is refused until that step is done.
+        self.open_items = {a.item_id for a in data.state.open_attempts()} | {
+            a.item_id
+            for a in committed
+            if workflow_stage(a, data.knowledge.item_revision(a.item_id, a.item_revision))
+        }
         # Attempts on withdrawn (flagged) items carry no evidence: planning ignores them except
         # for freshness, so a concept with only withdrawn history counts as unseen.
         self.evidence_attempts = [a for a in committed if a.unverified_reason != "item flagged"]

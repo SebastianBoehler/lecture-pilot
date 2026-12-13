@@ -29,14 +29,23 @@ from lecturepilot.study.ingest.records import MaterialsFile
 BANK_STATUSES = frozenset({"active", "flagged", "quarantined"})
 
 
-def self_graded_pass(record: AttemptRecord, item: Item | None) -> bool:
+def self_marked_full(record: AttemptRecord, item: Item | None) -> bool:
+    """The learner ticked every criterion of the rubric revision they answered."""
     return (
         item is not None
-        and record.outcome == "unverified"
-        and record.unverified_reason == "self-marked only"
         and record.self_marked is not None
         and set(record.self_marked) == item.private.criterion_ids()
     )
+
+
+def self_graded_pass(record: AttemptRecord, item: Item | None) -> bool:
+    """A full self-mark that no grade has verified (yet)."""
+    return self_marked_full(record, item) and not record.verified
+
+
+def answered_item(snapshot: KnowledgeSnapshot, record: AttemptRecord) -> Item | None:
+    """The exact revision the attempt answered (never another revision's rubric)."""
+    return snapshot.item_revision(record.item_id, record.item_revision)
 
 
 def next_due(course_plan: CoursePlan | None) -> dict[str, date]:
@@ -58,7 +67,6 @@ def concept_view(
     has_lesson: bool,
 ) -> ConceptView:
     total = sum(c.exam_weight for c in snapshot.concepts)
-    items = {i.id: i for i in [*snapshot.items, *snapshot.item_history]}
     records = [a for a in state.committed() if concept.id in a.concept_ids]
     track = state.concepts.get(concept.id)
     last = max((a.committed_at for a in records if a.committed_at), default=None)
@@ -76,7 +84,9 @@ def concept_view(
             attempts=len(records),
             unaided_passes=sum(1 for a in records if a.full_credit and not a.assisted),
             failures=sum(1 for a in records if a.outcome == "failed"),
-            self_graded_passes=sum(1 for a in records if self_graded_pass(a, items.get(a.item_id))),
+            self_graded_passes=sum(
+                1 for a in records if self_graded_pass(a, answered_item(snapshot, a))
+            ),
         ),
         last_attempt_at=last.isoformat() if last else None,
         next_due_at=due.get(concept.id),

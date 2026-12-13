@@ -54,6 +54,7 @@ class ItemPrivate(StrictRecord):
     option_explanations: dict[str, str] | None = None
     numeric_answer: float | None = None
     tolerance: NonNegative | None = None
+    step_order: list[str] | None = None  # ordering: subpart labels in the solution's order
 
     @model_validator(mode="after")
     def _unique_criteria(self) -> ItemPrivate:
