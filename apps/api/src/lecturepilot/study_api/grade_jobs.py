@@ -44,6 +44,7 @@ class Pending:
     images: tuple[str, ...]
     printed: tuple[tuple[int, str, str, str], ...] = ()
     settled: Settlement | None = None  # criteria an exact check already decided
+    ordered: tuple[str, ...] = ()  # a browser ordering answer: "label: text" in its order
 
     def load_images(self) -> list[tuple[bytes, str]]:
         return [image_bytes(self.directory, name, self.root) for name in self.images]
@@ -98,7 +99,15 @@ def prepare(
             images=images,
             printed=tuple(printed_steps(item, attempt_id)) if paper and has_steps(item) else (),
             settled=settled,
+            ordered=_ordered(item, attempt_id, answer) if not paper else (),
         )
+
+
+def _ordered(item: Item, attempt_id: str, answer: StoredAnswer) -> tuple[str, ...]:
+    if not (answer.ordering and has_steps(item)):
+        return ()
+    by_id = {sid: f"{label}: {text}" for _, sid, label, text in printed_steps(item, attempt_id)}
+    return tuple(by_id[sid] for sid in answer.ordering if sid in by_id)
 
 
 def needs_grading(store: StudyStore, course_id: str, attempt_ids: list[str]) -> list[str]:
@@ -199,7 +208,14 @@ class GradeJobs:
             async with self.gate:
                 images = await run_in_threadpool(pending.load_images)
                 printed = list(pending.printed)
-                call = grade_call(pending.item, pending.answer, images, printed, pending.settled)
+                call = grade_call(
+                    pending.item,
+                    pending.answer,
+                    images,
+                    printed,
+                    pending.settled,
+                    list(pending.ordered),
+                )
                 reply = await self.models.structured.complete(call)
             args = {"output": reply.output, "model": reply.model}
         except Exception as error:  # recorded on the attempt; the task never raises

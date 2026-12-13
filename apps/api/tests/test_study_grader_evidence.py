@@ -69,3 +69,34 @@ def test_a_miss_needs_its_error_severity_and_hint(missing):
     }
     with pytest.raises(ValueError):
         check(output | {missing: None})
+
+
+OUT = {"named_error": None, "error_severity": None, "correction_hint": None, "uncertain": False}
+
+
+def test_a_blank_quote_never_locates_a_judgement():
+    item = numeric(("k1", "k2")).model_copy(update={"form": "free_response"})
+    check = grade_call(item, StoredAnswer(markdown="some derivation"), []).validate
+    for blank in ("   ", "\n", "..."):
+        result = check({"verdicts": verdicts(True, blank), **OUT})
+        assert outcomes(result) == [("unclear", "judgement")] * 2
+
+
+def test_quotes_may_cite_the_chosen_option_the_final_answer_or_the_step_order():
+    from lecturepilot.study.items import McqChoice
+
+    choices = [McqChoice(id="a", text="The spectrum is periodic"),
+               McqChoice(id="b", text="The spectrum is continuous")]  # fmt: skip
+    mcq = _item("m", "mcq", choices=choices, private=private("m", ("k1", "k2"), mcq_key="a"))
+    check = grade_call(mcq, StoredAnswer(choice="a"), []).validate
+    chosen = check({"verdicts": verdicts(True, "spectrum is periodic"), **OUT})
+    assert outcomes(chosen) == [("met", "quote")] * 2
+    other = check({"verdicts": verdicts(True, "spectrum is continuous"), **OUT})
+    assert outcomes(other) == [("unclear", "judgement")] * 2  # not what was submitted
+    final = grade_call(numeric(("k1", "k2")), StoredAnswer(numeric="2.5"), []).validate
+    assert outcomes(final({"verdicts": verdicts(True, "2.5"), **OUT})) == [("met", "quote")] * 2
+    steps = ["B: integrate", "A: differentiate"]
+    ordered = grade_call(numeric(("k1", "k2")), StoredAnswer(), [], ordered=steps)
+    assert "B: integrate" in ordered.prompt
+    located = ordered.validate({"verdicts": verdicts(True, "integrate"), **OUT})
+    assert outcomes(located) == [("met", "quote")] * 2

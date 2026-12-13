@@ -94,13 +94,17 @@ def grade_call(
     images: list[tuple[bytes, str]],
     printed: list[tuple[int, str, str, str]] | None = None,
     settled: Settlement | None = None,
+    ordered: list[str] | None = None,
 ) -> StudyCall:
     """`printed`: a paper attempt's step numbers as printed on its sheet (the photo may show
-    only numbers); it and `settled` are attempt-specific, so they go after the cache
-    boundary. The model judges exactly the criteria `settled` leaves open."""
+    only numbers); `ordered`: a browser attempt's steps in the learner's order. These and
+    `settled` are attempt-specific, so they go after the cache boundary. The model judges
+    exactly the criteria `settled` leaves open."""
     decided = settled.verdicts if settled else {}
     ids = {c.id for c in item.private.criteria if c.id not in decided}
     typed = answer.markdown.strip()
+    chosen = next((c.text for c in item.choices if c.id == answer.choice), None)
+    submitted = [typed, answer.numeric or "", chosen or "", *(ordered or [])]
 
     def check(output: dict) -> dict:
         parsed = GradeOut.model_validate(output)
@@ -113,18 +117,20 @@ def grade_call(
                 "when a criterion is unmet, give named_error, error_severity and correction_hint"
             )
         result = parsed.model_dump()
-        result["verdicts"] = [_located(v, typed, len(images)) for v in result["verdicts"]]
+        result["verdicts"] = [_located(v, submitted, len(images)) for v in result["verdicts"]]
         return result
 
     parts = []
     if answer.choice:
-        parts.append(f"Chosen option: {answer.choice}")
+        parts.append(f"Chosen option: {answer.choice}" + (f": {chosen}" if chosen else ""))
     if answer.numeric:
         parts.append(f"Final answer: {answer.numeric}")
     if typed:
         parts.append("Typed answer:\n" + typed)
     if images:
         parts.append(f"Handwritten answer: {len(images)} image(s) attached (index 0 first).")
+    if ordered:
+        parts.append("Steps in the learner's order:\n" + "\n".join(ordered))
     if printed:
         lines = [f"({n}) = step {label}: {text}" for n, _, label, text in printed]
         parts.append("Step numbers as printed on this learner's sheet:\n" + "\n".join(lines))
@@ -143,10 +149,12 @@ def grade_call(
     )
 
 
-def _located(verdict: dict, typed: str, image_count: int) -> dict:
-    """Keep only verifiable locations; an unlocated `met` becomes `unclear`."""
+def _located(verdict: dict, submitted: list[str], image_count: int) -> dict:
+    """Keep only verifiable locations: a quote with some word content that occurs in a
+    submitted field (typed answer, final answer, chosen option, step order). An unlocated
+    `met` becomes `unclear`."""
     quote, region = verdict["quote"], verdict["region"]
-    if quote and not (typed and _norm(quote) in _norm(typed)):
+    if not _quoted(quote, submitted):
         quote = None
     if region is not None and not _valid_region(region, image_count):
         region = None
@@ -192,6 +200,13 @@ def graded_fields(output: dict, model: str, settled: Settlement | None = None) -
         "correction_hint": error["correction_hint"],
         "uncertain": output["uncertain"],
     }
+
+
+def _quoted(quote: str | None, submitted: list[str]) -> bool:
+    needle = _norm(quote or "")
+    if not any(ch.isalnum() for ch in needle):
+        return False
+    return any(needle in _norm(field) for field in submitted if field.strip())
 
 
 def _norm(text: str) -> str:
