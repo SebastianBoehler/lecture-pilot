@@ -1,0 +1,188 @@
+import { useState, lazy, Suspense } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { ComponentBlock } from "../canvas/CanvasInteractiveComponents";
+import type { CanvasComponentData } from "../canvas/canvasTypes";
+import { course, study, id, write } from "./api";
+import { useJob } from "./query";
+import { Loading, Problem, useCopy } from "./ui";
+import { Text } from "./AnswerEditor";
+import ItemCard from "./ItemCard";
+import { Sources, Tutor } from "./Tutor";
+import type { Go } from "../shell/appRoute";
+import type { Lesson as Content } from "./types";
+import type { Attempt } from "./attemptTypes";
+import type { PlotSpec } from "./FunctionPlot";
+const FunctionPlot = lazy(() => import("./FunctionPlot"));
+type Props = { cid: string; conceptId: string; go: Go };
+export default function Lesson({ cid, conceptId, go }: Props) {
+  const c = useCopy();
+  const path = course(cid) + "/lessons/" + id(conceptId);
+  const query = useJob<Content>(path, (v) => "status" in v);
+  const regenerate = useMutation({
+    mutationFn: () => write(path + "/regenerate"),
+    onSuccess: () => query.refetch(),
+  });
+  const value = query.data;
+  if (!value || query.error) return <Loading query={query} />;
+  if ("status" in value)
+    return <p role="status">{c("Generating lesson…", "Lektion wird erstellt…")}</p>;
+  return (
+    <article className="study item" key={value.generated_at}>
+      <DocumentBody cid={cid} conceptId={conceptId} go={go} markdown={value.markdown} />
+      <Sources sources={value.sources} />
+      <div className="row">
+        <button onClick={() => go({ view: "course", courseId: cid, tab: "lessons" })}>
+          {c("All lessons", "Alle Lektionen")}
+        </button>
+        <button disabled={regenerate.isPending} onClick={() => regenerate.mutate()}>
+          {c("Regenerate lesson", "Lektion neu erstellen")}
+        </button>
+      </div>
+      <Problem error={regenerate.error} />
+    </article>
+  );
+}
+function DocumentBody({ cid, conceptId, go, markdown }: Props & { markdown: string }) {
+  const c = useCopy();
+  const [selected, setSelected] = useState<number>();
+  const issue = useMutation({
+    mutationFn: (item_id: string) =>
+      write<Attempt>(study(cid) + "/attempts", { item_id, mode: "new" }),
+  });
+  const chunks = markdown.split(/^:::component[ \t]*\r?\n([\s\S]*?)^:::[ \t]*\r?$/gm);
+  return (
+    <>
+      {chunks.map((chunk, i) => {
+        if (i % 2 === 0) return <Text key={i} text={chunk} />;
+        const block = parseBlock(chunk);
+        if (!block)
+          return (
+            <p role="alert" key={i}>
+              {c("Invalid lesson component.", "Ungültiger Lektionsbaustein.")}
+            </p>
+          );
+        const { type, data, title, prompt } = block;
+        if ("item_id" in data) {
+          if (selected === i && issue.data)
+            return (
+              <ItemCard cid={cid} aid={issue.data.attempt_id} go={go} key={issue.data.attempt_id} />
+            );
+          return (
+            <button
+              key={i}
+              disabled={issue.isPending}
+              onClick={() => {
+                setSelected(i);
+                issue.mutate(data.item_id);
+              }}
+            >
+              {title ?? c("Try this item", "Aufgabe bearbeiten")}
+            </button>
+          );
+        }
+        if ("reveal" in data)
+          return <Prediction key={i} prompt={prompt ?? title ?? ""} reveal={data.reveal} />;
+        if ("function" in data)
+          return (
+            <Suspense key={i}>
+              <FunctionPlot spec={data} title={title} />
+            </Suspense>
+          );
+        return (
+          <ComponentBlock
+            key={i}
+            sourceMarker={null}
+            className="canvas-block"
+            block={{
+              type: "component",
+              id: block.id,
+              items: [],
+              caption: title,
+              text: prompt,
+              component_type: type === "step_trace" ? "process_explorer" : type,
+              component_data: data,
+            }}
+          />
+        );
+      })}
+      <Problem error={issue.error} />
+      {!issue.data && <Tutor cid={cid} conceptId={conceptId} />}
+    </>
+  );
+}
+type Block = {
+  type: string;
+  id: string;
+  title?: string;
+  prompt?: string;
+  data: { item_id: string } | { reveal: string } | PlotSpec | CanvasComponentData;
+};
+function parseBlock(text: string): Block | null {
+  try {
+    const b = JSON.parse(text);
+    if (
+      !b ||
+      b.version !== 1 ||
+      typeof b.id !== "string" ||
+      !b.data ||
+      typeof b.data !== "object" ||
+      [b.title, b.prompt].some((v) => v != null && typeof v !== "string")
+    )
+      return null;
+    const data = b.data;
+    switch (b.type) {
+      case "mcq_check":
+      case "numeric_answer":
+      case "formula_answer":
+      case "ordering":
+      case "faded_worked_example":
+        return typeof data.item_id === "string" && data.item_id ? b : null;
+      case "predict_reveal":
+        return typeof data.reveal === "string" ? b : null;
+      case "function_plot":
+        return ["linear", "quadratic", "sine", "exponential"].includes(data.function) &&
+          [data.a, data.b, data.c].every(Number.isFinite)
+          ? b
+          : null;
+      case "step_trace":
+      case "process_explorer":
+      case "interactive_chart":
+      case "visual_artifact":
+      case "mechanism_comparison":
+        return Array.isArray(data.steps) &&
+          data.steps.every(
+            (s: { text: string; title: string }) =>
+              typeof s.title === "string" && typeof s.text === "string",
+          )
+          ? b
+          : null;
+      default:
+        return null;
+    }
+  } catch {
+    return null;
+  }
+}
+function Prediction({ prompt, reveal }: { prompt: string; reveal: string }) {
+  const c = useCopy();
+  const [guess, setGuess] = useState("");
+  const [done, setDone] = useState(false);
+  return (
+    <section className="line">
+      <Text text={prompt} />
+      <textarea
+        aria-label={c("Your prediction", "Deine Vorhersage")}
+        readOnly={done}
+        value={guess}
+        onChange={(e) => setGuess(e.target.value)}
+      />
+      {done ? (
+        <Text text={reveal} />
+      ) : (
+        <button disabled={!guess.trim()} onClick={() => setDone(true)}>
+          {c("Reveal explanation", "Erklärung anzeigen")}
+        </button>
+      )}
+    </section>
+  );
+}
