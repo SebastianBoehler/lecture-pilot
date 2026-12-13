@@ -21,6 +21,8 @@ from lecturepilot.courses.materials import (
     material_list,
 )
 from lecturepilot.courses.material_upload import UploadResponse, upload_materials
+from lecturepilot.study.ingest.paths import KnowledgePaths
+from lecturepilot.study.ingest.status_store import mark_stale
 
 
 def register_course_routes(app: FastAPI) -> None:
@@ -55,12 +57,16 @@ def register_course_routes(app: FastAPI) -> None:
     @app.post("/courses/{course_id}/materials")
     def upload(course_id: str, files: list[UploadFile]) -> UploadResponse:
         try:
-            return upload_materials(layout, course_id, files)
+            response = upload_materials(layout, course_id, files)
         except WorkspaceFSError as exc:
             raise HTTPException(400, f"{files[0].filename}: {exc}") from exc
         except OSError as exc:
             raise HTTPException(500, f"{files[0].filename}: Cannot stage upload batch.") from exc
+        if any(row.status == "uploaded" and not row.unchanged for row in response.results):
+            mark_stale(KnowledgePaths(layout, course_id))
+        return response
 
     @app.delete("/courses/{course_id}/materials/{path:path}", status_code=204)
     def discard(course_id: str, path: str) -> None:
         delete_material(layout, course_id, path)
+        mark_stale(KnowledgePaths(layout, course_id))

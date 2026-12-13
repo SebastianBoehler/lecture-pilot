@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { allocation, attempt, cid, entry, mock, open, reveal, root } from "./testStudy";
 import type { Entry, Ingestion } from "./types";
 
@@ -93,35 +93,40 @@ it("disables unbuilt and failed roles, shows unknown progress, and retries an in
   } satisfies Ingestion;
   let retried = false;
   const { click } = open(root + "/materials", (url, method) => {
-    if (url === "/materials") return { files: [], supported_uploads: [] };
+    if (url === "/materials")
+      return {
+        files: data.files.map(({ path }) => ({ path, size_bytes: 101, status: "ready" })),
+        supported_uploads: [],
+      };
     if (url === "/knowledge/ingest" && method === "POST") retried = true;
     if (method === "POST") return Response.json({ ...data, state: "running" }, { status: 202 });
     return retried ? { ...data, state: "done" } : data;
   });
+  await click(/notes.pdf/);
   const role = await screen.findByLabelText(/Role · notes/);
   expect(role).toBeDisabled();
   expect(role).toHaveDisplayValue("Unclassified");
+  await click(/bad.pdf/);
   expect(screen.getByLabelText(/Role · bad/)).toBeDisabled();
-  expect(screen.getByRole("progressbar")).not.toHaveAttribute("value");
-  expect(screen.getByText("Build was interrupted")).toBeVisible();
+  expect(screen.queryByRole("progressbar")).toBeNull();
+  expect(screen.getByText("Preparation was interrupted")).toBeVisible();
   await click("Retry");
-  expect(await screen.findByText("Complete")).toBeVisible();
+  expect(await screen.findByRole("progressbar")).not.toHaveAttribute("value");
+  expect(await screen.findByText("Ready to study")).toBeVisible();
 });
 
-it("enforces both mock duration limits on ordinary and sealed starts", async () => {
+it("enforces both mock duration limits on timed course practice", async () => {
   const { user } = open(root + "/exam", () => ({ courses: [] }));
-  const minutes = await screen.findByLabelText("Minutes (optional)");
+  const minutes = await screen.findByLabelText("Minutes");
   expect(minutes).toHaveAttribute("min", "5");
   expect(minutes).toHaveAttribute("max", "600");
   expect(screen.getByText(/5–600 minutes/)).toBeVisible();
   for (const n of [4, 5, 600, 601, 5.5]) {
     await user.clear(minutes);
     await user.type(minutes, String(n));
-    for (const name of ["Start mock", "Start sealed paper"]) {
-      const start = screen.getByRole("button", { name });
-      if (n === 5 || n === 600) expect(start).toBeEnabled();
-      else expect(start).toBeDisabled();
-    }
+    const start = screen.getByRole("button", { name: "Start practice exam" });
+    if (n === 5 || n === 600) await waitFor(() => expect(start).toBeEnabled());
+    else expect(start).toBeDisabled();
   }
 });
 
@@ -162,12 +167,94 @@ it("reopens the remaining paper questions after saving the first mark and leavin
   );
   await user.click((await screen.findAllByLabelText(/Correct sign/))[0]);
   await user.click(screen.getAllByText("Save self-grade")[0]);
-  await screen.findByText("Save self-grade");
+  await screen.findByText("Next unmarked question");
   await click("Return to plan");
   await click(/Finish reviewing/);
-  const checks = await screen.findAllByLabelText(/Correct sign/);
-  expect(checks[0]).toBeChecked();
-  expect(checks[0]).toBeDisabled();
-  expect(checks[1]).toBeEnabled();
+  expect(await screen.findByLabelText(/Correct sign/)).toBeEnabled();
   expect(screen.getByText("Save self-grade")).toBeEnabled();
+  await click(/Question 1/);
+  expect(screen.getByLabelText(/Correct sign/)).toBeChecked();
+  expect(screen.getByLabelText(/Correct sign/)).toBeDisabled();
+});
+
+it("keeps an empty setup free of preparation actions until files exist", async () => {
+  open(root + "/materials", (url) =>
+    url === "/materials"
+      ? { files: [], supported_uploads: [] }
+      : { state: "idle", counts: {}, steps: [], warnings: [], files: [] },
+  );
+  expect(await screen.findByText("No files yet.")).toBeVisible();
+  expect(screen.queryByText("Prepare course")).toBeNull();
+});
+it("groups storage and preparation by path, searches originals and suppresses raw progress", async () => {
+  const files = Array.from({ length: 14 }, (_, i) => ({
+    path: "week" + i + ".pdf",
+    role: "slides",
+    status: "ready",
+    page_count: 1,
+    pages_extracted: 1,
+    size_bytes: 101,
+  }));
+  const { user } = open(root + "/materials", (url) =>
+    url === "/materials"
+      ? { files, supported_uploads: [] }
+      : {
+          state: "done",
+          stale: true,
+          counts: { concepts: 10, items_authentic: 1, items_generated: 0, items_hidden: 0 },
+          steps: [{ name: "gap-critic", state: "done", done: 0, total: 0 }],
+          warnings: [],
+          files,
+        },
+  );
+  expect(await screen.findByText("Update course")).toBeVisible();
+  expect(screen.queryByText("Go to Today")).toBeNull();
+  expect(screen.queryByText(/gap-critic|0\/0/)).toBeNull();
+  expect(screen.getAllByRole("listitem")).toHaveLength(10);
+  expect(screen.queryByLabelText(/Role ·/)).toBeNull();
+  await user.type(screen.getByRole("searchbox"), "week8");
+  expect(screen.getAllByText("week8.pdf")).toHaveLength(1);
+  expect(screen.getAllByRole("listitem")).toHaveLength(1);
+});
+
+it("surfaces changed files even when a previous build says done", async () => {
+  const path = "changed.pdf";
+  const { click } = open(root + "/materials", (url) =>
+    url === "/materials"
+      ? {
+          files: [{ path, status: "failed", size_bytes: 100, error: "Upload again" }],
+          supported_uploads: [],
+        }
+      : {
+          state: "done",
+          counts: {},
+          steps: [],
+          warnings: [],
+          files: [{ path, status: "ready", role: "slides" }],
+        },
+  );
+  expect(await screen.findByText(/file needs attention/)).toBeVisible();
+  expect(screen.queryByText("Go to Today")).toBeNull();
+  await click(/changed.pdf/);
+  expect(screen.getByText("Upload again")).toBeVisible();
+});
+
+it("requires a fresh preparation when stored paths have changed", async () => {
+  const { user } = open(root + "/materials", (url) =>
+    url === "/materials"
+      ? { files: [{ path: "new.pdf", status: "ready", size_bytes: 101 }], supported_uploads: [] }
+      : {
+          state: "done",
+          stale: false,
+          counts: { concepts: 4, items_authentic: 1, items_generated: 0, items_hidden: 0 },
+          steps: [],
+          warnings: [],
+          files: [{ path: "deleted.pdf", role: "slides", status: "ready" }],
+        },
+  );
+  expect(await screen.findByText("Update course")).toBeVisible();
+  expect(screen.queryByText("Go to Today")).toBeNull();
+  expect(screen.queryByText("deleted.pdf")).toBeNull();
+  await user.click(screen.getByText("new.pdf"));
+  expect(screen.getByText("Delete file")).toBeVisible();
 });

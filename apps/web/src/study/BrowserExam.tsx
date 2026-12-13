@@ -1,20 +1,16 @@
-import { hasInk } from "./drafts";
-import { Confidence } from "./Confidence";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useVersionUpdateActivity } from "../shell/VersionUpdateBoundary";
 import { apiRequest } from "../shared/apiRequest";
 import { apiUrl } from "../shared/api";
-import { id, multipart, write } from "./api";
+import { write } from "./api";
 import { Problem, useCopy } from "./ui";
-import { AnswerEditor, emptyDraft, Stem } from "./AnswerEditor";
+import { AnswerEditor, Stem } from "./AnswerEditor";
 import { ExamTimer, useSeconds, deadlineReached } from "./ExamTimer";
-import type { Draft, Mock, Answer } from "./attemptTypes";
-import type { Item } from "./types";
+import { Confidence } from "./Confidence";
+import { useExamAnswers } from "./useExamAnswers";
+import type { Mock } from "./attemptTypes";
 
-function answerPath(path: string, itemId: string) {
-  return path + "/answers/" + id(itemId);
-}
 export function BrowserExam({
   path,
   mock,
@@ -28,38 +24,46 @@ export function BrowserExam({
 }) {
   const c = useCopy();
   const client = useQueryClient();
-  const [saving, setSaving] = useState<Record<string, Promise<void>>>({});
-  const [ink, setInk] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(
-      mock.items.map((item) => [item.id, hasInk("study:" + answerPath(path, item.id))]),
-    ),
-  );
-  const [locked, lock] = useState(false);
-  const dirty = Object.values(ink).some(Boolean);
+  const answers = useExamAnswers(path, mock);
+  const [index, select] = useState(0);
+  const [reviewing, review] = useState(false);
   const [ratings, setRatings] = useState<Record<string, number>>({});
   const left = useSeconds(mock);
   const expired = left === 0;
   const tried = useRef(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const item = mock.items[index],
+    key = item.id;
+  const work = answers.all[key];
+  const dirty = Object.values(answers.all).some((x) => x.ink);
+  const unanswered = mock.items.flatMap((entry, i) => (answers.answered(entry.id) ? [] : [i + 1]));
   const send = useMutation({
     mutationFn: async (automatic: boolean) => {
-      const tasks = mock.items.map((item) => saving[item.id]);
-      const settled = await Promise.allSettled(tasks);
-      report(
-        settled.flatMap((result, i) =>
-          result.status === "rejected" || ink[mock.items[i].id] ? [i + 1] : [],
-        ),
-      );
+      const missing = await answers.settle();
       if (automatic) {
         const current = await apiRequest<Mock>(path, "HTTP");
         if (current.submitted_at || !deadlineReached(current)) return current;
+      } else {
+        const warning = missing.length
+          ? c("Unsaved questions: ", "Ungespeicherte Aufgaben: ") +
+            missing.join(", ") +
+            ". " +
+            c("Submit the last saved work instead?", "Zuletzt gespeicherten Stand abgeben?")
+          : c(
+              "Submit exam? You cannot edit answers afterwards.",
+              "Klausur abgeben? Danach sind keine Änderungen möglich.",
+            );
+        if (!window.confirm(warning)) return;
       }
+      report(missing);
       return write<Mock>(path + "/submit", { confidence: ratings });
     },
     onError: () => {
       if (expired) waitForSubmission();
-      else lock(false);
+      else void client.invalidateQueries({ queryKey: [path], exact: true });
     },
     onSuccess: (m) => {
+      if (!m) return;
       client.setQueryData([path], m);
       if (!m.submitted_at && deadlineReached(m)) waitForSubmission();
     },
@@ -73,162 +77,157 @@ export function BrowserExam({
       mutate(true);
     }
   }, [expired, isPending, mutate]);
-  return (
-    <section className="study">
-      <ExamTimer left={left} />
-      {mock.items.map((item, i) => (
-        <section className="line" key={item.id}>
-          <h3>
-            {c("Question", "Aufgabe")} {i + 1}
-          </h3>
-          <Stem item={item} />
-          <MockAnswer
-            path={path}
-            answer={mock.answers[item.id]}
-            item={item}
-            locked={expired || isPending || locked}
-            onInk={(value) => setInk((prev) => ({ ...prev, [item.id]: value }))}
-            track={(p) => setSaving((s) => ({ ...s, [item.id]: p }))}
-          />
-        </section>
-      ))}
-      {dirty && (
-        <p role="alert">
-          {c(
-            "Attach or clear your handwriting. Only attached pages are saved.",
-            "Hänge deine Handschrift an oder lösche sie. Nur angehängte Seiten werden gespeichert.",
-          )}
-        </p>
-      )}
-      {locked && !expired ? (
-        <Confidence
-          ids={mock.items.map((item) => item.id)}
-          disabled={isPending}
-          ratings={ratings}
-          setRatings={setRatings}
-          submit={() => mutate(false)}
-        />
-      ) : (
-        <button
-          className="primary-button"
-          disabled={isPending || (!expired && dirty)}
-          onClick={() => {
-            if (
-              expired ||
-              window.confirm(
-                c(
-                  "Submit now? Answers can no longer be changed.",
-                  "Jetzt abgeben? Antworten können danach nicht mehr geändert werden.",
-                ),
-              )
-            ) {
-              if (expired) mutate(true);
-              else lock(true);
-            }
-          }}
-        >
-          {c("Submit exam", "Klausur abgeben")}
-        </button>
-      )}
-      <Problem error={send.error} />
-    </section>
-  );
-}
-
-function MockAnswer({
-  answer,
-  item,
-  path,
-  track,
-  locked,
-  onInk,
-}: {
-  answer?: Answer;
-  item: Item;
-  path: string;
-  track: (p: Promise<void>) => void;
-  locked: boolean;
-  onInk: (value: boolean) => void;
-}) {
-  const c = useCopy();
-  const [draft, setDraft] = useState<Draft>(() => ({ ...emptyDraft(), ...answer, images: [] }));
-  const [keep, setKeep] = useState(answer?.images ?? []);
-  const revision = useRef(0);
-  const uploaded = useRef(new WeakMap<File, string>());
-  const save = useMutation({
-    scope: { id: path + "/" + item.id },
-    mutationFn: async ({
-      next,
-      retain,
-      version,
-    }: {
-      next: Draft;
-      retain: string[];
-      version: number;
-    }) => {
-      if (version !== revision.current) return;
-      if (next.markdown !== undefined || next.numeric !== undefined) {
-        await new Promise((resolve) => setTimeout(resolve, 250));
-        if (version !== revision.current) return;
-      }
-      const refs = [...retain];
-      const images: File[] = [];
-      for (const file of next.images) {
-        const ref = uploaded.current.get(file);
-        if (ref) refs.push(ref);
-        else images.push(file);
-      }
-      const form = multipart({ ...next, images }, crypto.randomUUID());
-      form.set("keep_images", JSON.stringify(refs));
-      const saved = await write<Answer>(answerPath(path, item.id), form, "PUT");
-      if (images.length) {
-        if (saved?.images.length !== refs.length + images.length)
-          throw Error(c("Missing saved photo references.", "Gespeicherte Fotoreferenzen fehlen."));
-        images.forEach((file, i) => uploaded.current.set(file, saved.images[refs.length + i]));
-      }
-    },
-  });
-  function edit(next: Draft, retain = keep) {
-    setDraft(next);
-    const p = save.mutateAsync({ next, retain, version: ++revision.current });
-    void p.catch(() => {});
-    track(p);
+  useEffect(() => {
+    if (!reviewing) heading.current?.focus();
+  }, [index, reviewing]);
+  function move(i: number) {
+    select(i);
+    review(false);
+  }
+  const label = (i: number) => c("Question ", "Aufgabe ") + (i + 1);
+  function state(id: string) {
+    const row = answers.all[id];
+    if (row.ink) return c("Unattached", "Nicht angehängt");
+    if (row.status === "failed") return c("Unsaved", "Ungespeichert");
+    if (row.status === "saving") return c("Saving…", "Speichert…");
+    return answers.answered(id) ? c("Saved", "Gespeichert") : c("Unanswered", "Offen");
   }
   return (
-    <>
-      <fieldset disabled={locked}>
-        {keep.map((url) => (
-          <div key={url} className="row">
-            <img
-              className="answer-photo"
-              src={apiUrl(url)}
-              alt={c("Saved page", "Gespeicherte Seite")}
-            />
-            <button
-              onClick={() => {
-                const refs = keep.filter((x) => x !== url);
-                setKeep(refs);
-                edit(draft, refs);
-              }}
-            >
-              {c("Remove saved photo", "Gespeichertes Foto entfernen")}
-            </button>
+    <div className="study exam-session">
+      <div className="exam-clock row">
+        <strong>
+          {reviewing
+            ? c("Review answers", "Antworten prüfen")
+            : label(index) + c(" of ", " von ") + mock.items.length}
+        </strong>
+        <ExamTimer left={left} />
+      </div>
+      <div className="study-spread">
+        <div className="study">
+          <div hidden={reviewing}>
+            <section key={key} className="exam-answer">
+              <h2 className="visually-hidden" ref={heading} tabIndex={-1}>
+                {label(index)}
+              </h2>
+              <div className="question-info">
+                {item.points != null && (
+                  <span className="question-points">
+                    {item.points} {c("points", "Punkte")}
+                  </span>
+                )}
+                <div role="status">{state(key)}</div>
+              </div>
+              <Stem item={item} />
+              <fieldset disabled={expired || isPending || reviewing}>
+                {work.keep.map((url) => (
+                  <div key={url} className="row">
+                    <img
+                      className="answer-photo"
+                      src={apiUrl(url)}
+                      alt={c("Saved page", "Gespeicherte Seite")}
+                    />
+                    <button
+                      onClick={() =>
+                        answers.edit(
+                          key,
+                          work.draft,
+                          work.keep.filter((x) => x !== url),
+                        )
+                      }
+                    >
+                      {c("Remove saved photo", "Gespeichertes Foto entfernen")}
+                    </button>
+                  </div>
+                ))}
+                <AnswerEditor
+                  item={item}
+                  draftKey={answers.draftKey(key)}
+                  draft={work.draft}
+                  onChange={(draft) => answers.edit(key, draft)}
+                  onInk={(ink) => answers.ink(key, ink)}
+                />
+              </fieldset>
+              <Problem
+                error={work.error}
+                retry={
+                  expired || isPending || reviewing
+                    ? undefined
+                    : () => answers.edit(key, work.draft)
+                }
+              />
+            </section>
           </div>
-        ))}
-        <AnswerEditor
-          draftKey={"study:" + answerPath(path, item.id)}
-          item={item}
-          draft={draft}
-          onChange={edit}
-          onInk={onInk}
-        />
-      </fieldset>
-      {save.isPending ? (
-        <small role="status">{c("Saving…", "Speichert…")}</small>
-      ) : (
-        save.isSuccess && <small>{c("Saved", "Gespeichert")}</small>
-      )}
-      <Problem error={save.error} retry={() => edit(draft)} />
-    </>
+          {dirty && (
+            <p role="alert">
+              {c(
+                "Attach or clear your handwriting. Only attached pages are saved.",
+                "Hänge deine Handschrift an oder lösche sie. Nur angehängte Seiten werden gespeichert.",
+              )}
+            </p>
+          )}
+          {reviewing && !expired ? (
+            <>
+              <button disabled={isPending} onClick={() => review(false)}>
+                {c("Back to answers", "Zurück zu den Antworten")}
+              </button>
+              {unanswered.length > 0 && (
+                <p>
+                  {c("Unanswered questions", "Offene Aufgaben")} · {unanswered.join(", ")}
+                </p>
+              )}
+              <Confidence
+                items={mock.items}
+                disabled={isPending}
+                ratings={ratings}
+                setRatings={setRatings}
+                submit={() => mutate(false)}
+              />
+            </>
+          ) : (
+            <div className="row exam-actions">
+              {index > 0 && (
+                <button onClick={() => move(index - 1)}>{c("Previous", "Zurück")}</button>
+              )}
+              {index < mock.items.length - 1 && (
+                <button className="primary-button" onClick={() => move(index + 1)}>
+                  {c("Next question", "Nächste Aufgabe")}
+                </button>
+              )}
+              <button
+                className={index === mock.items.length - 1 ? "primary-button" : "secondary-button"}
+                disabled={isPending || dirty || expired}
+                onClick={() => review(true)}
+              >
+                {c("Review & finish", "Prüfen und abschließen")}
+              </button>
+            </div>
+          )}
+          <Problem error={send.error} />
+        </div>
+        <aside className="study study-margin">
+          <h2>{c("Practice exam", "Probeklausur")}</h2>
+          <nav className="exam-jump" aria-label={c("Questions", "Aufgaben")}>
+            {mock.items.map((entry, i) => (
+              <button
+                key={entry.id}
+                disabled={isPending}
+                aria-current={index === i && !reviewing ? "step" : undefined}
+                onClick={() => move(i)}
+              >
+                {label(i)} <span>{state(entry.id)}</span>
+              </button>
+            ))}
+          </nav>
+          {mock.timed && (
+            <p>
+              {c(
+                "Time keeps running if you leave. When time runs out, your last saved answers are submitted.",
+                "Die Uhr läuft weiter, wenn du die Prüfung verlässt. Bei Ablauf werden die zuletzt gespeicherten Antworten abgegeben.",
+              )}
+            </p>
+          )}
+        </aside>
+      </div>
+    </div>
   );
 }

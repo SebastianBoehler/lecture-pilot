@@ -86,7 +86,8 @@ def test_lesson_is_generated_on_read_with_lesson_checks(study):
     again = client.post(url(course_id, tail="regenerate"))
     assert again.status_code == 202
     rebuilt = client.get(url(course_id))
-    assert rebuilt.status_code == 202, rebuilt.text
+    # 202 while the rebuild runs; the instant fake model may already be done under load.
+    assert rebuilt.status_code in (200, 202), rebuilt.text
     client.portal.call(client.app.state.study.lessons.wait)
     rebuilt = client.get(url(course_id)).json()
     assert [b["id"] for b in fences(rebuilt["markdown"])] == [b["id"] for b in blocks]

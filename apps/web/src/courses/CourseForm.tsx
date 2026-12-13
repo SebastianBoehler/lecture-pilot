@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent } from "react";
 
+import { useCopy } from "../study/ui";
 import { useI18n } from "../i18n/i18n";
 import { createCourse, deleteCourse, updateCourse, type CourseInput } from "../shared/courseApi";
 import { errorMessage } from "../shared/errorMessage";
@@ -18,6 +19,7 @@ export function CourseForm({
   onCancel: () => void;
 }) {
   const { locale, t } = useI18n();
+  const c = useCopy();
   const id = useId();
   const [title, setTitle] = useState(course?.title ?? "");
   const [language, setLanguage] = useState<CourseLanguage>(course?.language ?? locale);
@@ -65,7 +67,14 @@ export function CourseForm({
       <form className="course-form" onSubmit={(event) => void submit(event)}>
         <header>
           <h1>{t(course ? "courseForm.editTitle" : "courseForm.createTitle")}</h1>
-          <p>{t("courseForm.help")}</p>
+          <p>
+            {course
+              ? t("courseForm.help")
+              : c(
+                  "Next, add your course materials. You can change these details later.",
+                  "Als Nächstes fügst du Materialien hinzu. Du kannst diese Angaben später ändern.",
+                )}
+          </p>
         </header>
         <label htmlFor={`${id}-title`}>{t("courseForm.title")}</label>
         <input
@@ -91,33 +100,38 @@ export function CourseForm({
           value={examDate}
           onChange={(event) => setExamDate(event.target.value)}
         />
-        {!course && (
-          <>
-            <label htmlFor={`${id}-minutes`}>{t("courseForm.dailyMinutes")}</label>
-            <input
-              id={`${id}-minutes`}
-              inputMode="numeric"
-              max={1440}
-              min={1}
-              step={1}
-              type="number"
-              value={dailyMinutes}
-              onChange={(event) => setDailyMinutes(event.target.value)}
+        <details open={!!course}>
+          <summary>{c("Exam details (optional)", "Prüfungsdetails (optional)")}</summary>
+          <div className="exam-options">
+            {!course && (
+              <>
+                <label htmlFor={`${id}-minutes`}>{t("courseForm.dailyMinutes")}</label>
+                <input
+                  id={`${id}-minutes`}
+                  inputMode="numeric"
+                  max={1440}
+                  min={1}
+                  step={1}
+                  type="number"
+                  value={dailyMinutes}
+                  onChange={(event) => setDailyMinutes(event.target.value)}
+                />
+              </>
+            )}
+            <label htmlFor={`${id}-notes`}>{t("courseForm.examNotes")}</label>
+            <textarea
+              aria-describedby={`${id}-notes-help`}
+              id={`${id}-notes`}
+              maxLength={10000}
+              rows={4}
+              value={examNotes}
+              onChange={(event) => setExamNotes(event.target.value)}
             />
-          </>
-        )}
-        <label htmlFor={`${id}-notes`}>{t("courseForm.examNotes")}</label>
-        <textarea
-          aria-describedby={`${id}-notes-help`}
-          id={`${id}-notes`}
-          maxLength={10000}
-          rows={4}
-          value={examNotes}
-          onChange={(event) => setExamNotes(event.target.value)}
-        />
-        <p className="course-form-help" id={`${id}-notes-help`}>
-          {t("courseForm.examNotesHelp")}
-        </p>
+            <p className="course-form-help" id={`${id}-notes-help`}>
+              {t("courseForm.examNotesHelp")}
+            </p>
+          </div>
+        </details>
         {error ? (
           <p className="form-error" role="alert">
             {error}

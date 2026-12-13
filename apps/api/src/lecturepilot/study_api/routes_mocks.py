@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Respon
 from fastapi.concurrency import run_in_threadpool
 
 from lecturepilot.study_api import mocks
+from lecturepilot.study_api.mock_preview import preview, reserved_paper
 from lecturepilot.study_api.answers import build_answer, image_bytes, parse_flag, read_uploads
 from lecturepilot.study_api.attempt_models import AnswerView, AttemptView
 from lecturepilot.study_api.attempt_views import attempt_view, load
@@ -20,6 +21,7 @@ from lecturepilot.study_api.set_models import (
     CreateMock,
     FinishBody,
     MockList,
+    MockPreview,
     SelfGradeBody,
     SetView,
 )
@@ -55,13 +57,19 @@ def create(course_id: str, body: CreateMock, store: Store, response: Response) -
     return mock_view(store, record)
 
 
+@router.post("/preview")
+def preview_mock(course_id: str, body: CreateMock, store: Store) -> MockPreview:
+    return preview(store, course_id, body)
+
+
 @router.get("")
 async def list_mocks(course_id: str, store: Store, study: Services) -> MockList:
     settled = await run_in_threadpool(_all, store, course_id)
     for record in settled:
         await _reconcile(study, store, record)
     settled.sort(key=lambda r: (r.closed, -r.created_at.timestamp()))
-    return MockList(mocks=[mock_summary(r) for r in settled], now=now())
+    reserved = await run_in_threadpool(reserved_paper, store, course_id, settled)
+    return MockList(mocks=[mock_summary(r) for r in settled], now=now(), reserved_paper=reserved)
 
 
 @router.get("/{mock_id}")

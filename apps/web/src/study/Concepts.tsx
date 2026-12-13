@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from "react";
 import { IssueProblem } from "./IssueProblem";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ApiRequestError } from "../shared/apiRequest";
 import { id, knowledge, study, write } from "./api";
 import { useIssue, useRead } from "./query";
 import { useCopy, percent, Loading, Problem } from "./ui";
@@ -14,6 +15,20 @@ export default function Concepts({ cid, go, lessons }: Props & { lessons: boolea
   const [selected, select] = useState("");
   const [graph, showGraph] = useState(false);
   const query = useRead<Graph>(knowledge(cid) + "/concepts");
+  if (query.error instanceof ApiRequestError && query.error.status === 409)
+    return (
+      <div className="study">
+        <p>
+          {c(
+            "Prepare your materials to see the topics in this course.",
+            "Bereite deine Materialien vor, um die Kursthemen zu sehen.",
+          )}
+        </p>
+        <button className="primary-button" onClick={() => go({ view: "materials", courseId: cid })}>
+          {c("Open materials", "Materialien öffnen")}
+        </button>
+      </div>
+    );
   if (!query.data) return <Loading query={query} />;
   const { concepts, edges } = query.data;
   const current = concepts.find((x) => x.id === selected);
@@ -36,6 +51,11 @@ export default function Concepts({ cid, go, lessons }: Props & { lessons: boolea
     );
   return (
     <section className="study">
+      {lessons && (
+        <button onClick={() => go({ view: "course", courseId: cid, tab: "map" })}>
+          {c("All topics", "Alle Themen")}
+        </button>
+      )}
       {!lessons && (
         <div className="row">
           <button aria-pressed={!graph} onClick={() => showGraph(false)}>
@@ -43,6 +63,9 @@ export default function Concepts({ cid, go, lessons }: Props & { lessons: boolea
           </button>
           <button aria-pressed={graph} onClick={() => showGraph(true)}>
             {c("Prerequisite graph", "Voraussetzungsgraph")}
+          </button>
+          <button onClick={() => go({ view: "course", courseId: cid, tab: "lessons" })}>
+            {c("Lessons", "Lektionen")}
           </button>
           <small>
             {c("Weight in exam · observed evidence", "Prüfungsgewicht · beobachtete Leistung")}

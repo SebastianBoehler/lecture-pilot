@@ -92,8 +92,8 @@ it("submits despite a failed autosave and identifies the unsaved question in res
     if (url === "/knowledge/concepts") return { concepts: [], edges: [] };
   });
   await user.type(await screen.findByLabelText("Your answer"), "123");
+  await click("Review & finish");
   await click("Submit exam");
-  await click("Show results");
   expect(await screen.findByText("Exam results")).toBeVisible();
   expect(screen.getByRole("alert")).toHaveTextContent(/Unsaved edits.*1/);
   expect(actions).toEqual(["123", "submit"]);
@@ -120,7 +120,7 @@ it("restores unsent mock ink and keeps the pad open until the learner attaches o
   );
   open(root + "/mocks/m", () => mock);
   expect(await screen.findByText("Write on this device")).toBeDisabled();
-  expect(screen.getByText("Submit exam")).toBeDisabled();
+  expect(screen.getByText("Review & finish")).toBeDisabled();
 });
 it("respects a settled attempt that does not allow corrections despite a partial score", async () => {
   let ready = false;

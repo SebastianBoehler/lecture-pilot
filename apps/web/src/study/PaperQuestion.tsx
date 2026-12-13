@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useState, useEffect, type RefObject } from "react";
 import { useMutation } from "@tanstack/react-query";
 import type { Go } from "../shell/appRoute";
 import { hasApiCode } from "../shared/apiRequest";
@@ -12,6 +12,7 @@ import { Checklist, Reference } from "./Rubric";
 const Images = lazy(() => import("./Images"));
 export function PaperQuestion({
   a,
+  editingRef,
   number,
   path,
   agree,
@@ -19,6 +20,7 @@ export function PaperQuestion({
   refresh,
 }: {
   a: Attempt;
+  editingRef: RefObject<boolean>;
   number: number;
   path: string;
   agree?: boolean | null;
@@ -44,6 +46,12 @@ export function PaperQuestion({
       if (hasApiCode(error, 409, "self_grade_required")) return refresh();
     },
   });
+  useEffect(() => {
+    editingRef.current =
+      (!saved && checked.length > 0) ||
+      ink ||
+      (files.length > 0 && (!a.grade || a.grade.status === "none"));
+  }, [editingRef, saved, checked, ink, files, a.grade]);
   const r = a.reveal;
   const g = a.grade;
   if (!r)
@@ -67,7 +75,7 @@ export function PaperQuestion({
           </strong>
         )}
         {!saved && (
-          <button onClick={() => action.mutate(false)}>
+          <button className="primary-button" onClick={() => action.mutate(false)}>
             {c("Save self-grade", "Selbstbewertung speichern")}
           </button>
         )}
@@ -114,7 +122,7 @@ export function PaperQuestion({
           ) : null}
         </>
       )}
-      {(!saved || (!g?.withheld && (!g || g.status === "none"))) && (
+      {((!saved && files.length > 0) || (saved && !g?.withheld && (!g || g.status === "none"))) && (
         <fieldset disabled={!saved || action.isPending}>
           <Suspense>
             <Images

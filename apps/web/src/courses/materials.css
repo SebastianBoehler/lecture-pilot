@@ -1,14 +1,13 @@
+@import "./material-library.css";
 .material-drop-zone {
   display: grid;
   justify-items: center;
   gap: 8px;
-  border: 1px dashed
-    color-mix(in srgb, var(--color-accent-primary) 42%, var(--color-border-primary));
+  border: 1px dashed var(--color-border-strong);
   border-radius: 10px;
   padding: 24px 18px;
   background: color-mix(in srgb, var(--color-bg-secondary) 76%, transparent);
   color: var(--color-text-secondary);
-  cursor: pointer;
   text-align: center;
 }
 
@@ -25,12 +24,12 @@
 .material-drop-title {
   color: var(--color-text-primary);
   font-size: 17px;
-  font-weight: 800;
+  font-weight: 650;
 }
 
 .material-format-note {
   color: var(--color-text-tertiary);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .material-format-note {
@@ -104,22 +103,22 @@
 .material-path {
   overflow: hidden;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 13px;
+  font-size: 14px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .material-meta {
   color: var(--color-text-tertiary);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .material-status {
-  border-radius: 999px;
+  border-radius: 4px;
   padding: 1px 8px;
   background: var(--color-bg-secondary);
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 650;
 }
 
@@ -134,9 +133,10 @@
 }
 
 .material-error {
+  overflow-wrap: anywhere;
   grid-column: 1 / -1;
   color: var(--color-danger);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .material-empty {

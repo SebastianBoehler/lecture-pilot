@@ -1,16 +1,41 @@
+import { useEffect, type ReactNode } from "react";
 import { useQueryClient, useMutation } from "@tanstack/react-query";
+import { MaterialLibrary, confirmRelease, type Edit } from "../courses/MaterialLibrary";
+import { Preparation } from "./Preparation";
 import { knowledge, write, id } from "./api";
 import { useJob } from "./query";
-import { roles, type Material, type Ingestion } from "./types";
+import type { Material, Ingestion } from "./types";
+import type { CourseMaterialFile } from "../shared/courseApi";
 import { Loading, Problem, useCopy } from "./ui";
 
-type Edit = { path: string; change: Partial<Pick<Material, "role" | "sealed" | "pairs_with">> };
-export function IngestionPanel({ cid, uploading }: { cid: string; uploading: boolean }) {
+type Props = {
+  cid: string;
+  stored: CourseMaterialFile[];
+  uploading: boolean;
+  changedFiles: boolean;
+  prepared: () => void;
+  remove: (path: string) => void;
+  onReady: () => void;
+  children: ReactNode;
+  reload: () => Promise<void>;
+};
+export function IngestionPanel({
+  cid,
+  stored,
+  uploading,
+  changedFiles,
+  prepared,
+  remove,
+  onReady,
+  children,
+  reload,
+}: Props) {
   const c = useCopy();
   const client = useQueryClient();
   const base = knowledge(cid);
   const path = base + "/status";
   const status = useJob<Ingestion>(path, (s) => s.state === "running");
+  const data = status.data;
   const action = useMutation({
     mutationFn: async (edit: Edit | null) => {
       if (!edit) return write<Ingestion>(base + "/ingest");
@@ -22,162 +47,106 @@ export function IngestionPanel({ cid, uploading }: { cid: string; uploading: boo
       return null;
     },
     onSuccess: async (s) => {
-      if (s) client.setQueryData([path], s);
-      else await client.invalidateQueries({ queryKey: [path], exact: true });
+      if (s) {
+        prepared();
+        client.setQueryData([path], s);
+      } else await client.invalidateQueries({ queryKey: [path], exact: true });
     },
   });
-  const data = status.data;
+  const running = data?.state === "running";
+  useEffect(() => {
+    if (!data || running) return;
+    void client.invalidateQueries({
+      predicate: (q) => String(q.queryKey[0]).startsWith("/study/today?"),
+    });
+  }, [data, running, client]);
+  useEffect(() => {
+    if (data?.state === "done" || data?.state === "partial") void reload();
+  }, [data?.state, reload]);
   if (!data) return <Loading query={status} />;
-  const busy = uploading || action.isPending || data.state === "running";
-  const labels = {
-    slides: c("Slides", "Folien"),
-    notes: c("Notes", "Notizen"),
-    script: c("Script", "Skript"),
-    exercise_sheet: c("Exercise sheet", "Übungsblatt"),
-    solution: c("Solution", "Lösung"),
-    past_exam: c("Past exam", "Altklausur"),
-    past_exam_solution: c("Past exam solution", "Klausurlösung"),
-    formula_sheet: c("Formula sheet", "Formelsammlung"),
-    other: c("Other", "Sonstiges"),
-  };
-  const states = {
-    interrupted: c("Build was interrupted", "Verarbeitung wurde unterbrochen"),
-    idle: c("Not started", "Nicht gestartet"),
-    running: c("Processing", "In Bearbeitung"),
-    partial: c("Incomplete", "Unvollständig"),
-    failed: c("Failed", "Fehlgeschlagen"),
-    done: c("Complete", "Abgeschlossen"),
-    pending: c("Waiting", "Wartet"),
-    extracting: c("Extracting", "Wird ausgelesen"),
-    ready: c("Ready", "Bereit"),
-  };
-  const counts = data.counts;
+  const busy = uploading || action.isPending || running;
+  const waiting = data.files.filter((f) => f.seal_decision_pending);
+  const failed = stored.filter((f) => f.status === "failed");
+  const hasFiles = stored.length > 0;
+  // Uploads and removals can leave an older successful knowledge snapshot in place.
+  const paths = new Set(stored.map((f) => f.path));
+  const stale =
+    changedFiles ||
+    data.stale ||
+    paths.size !== data.files.length ||
+    data.files.some((f) => !paths.has(f.path));
   return (
-    <section className="study">
-      <div className="row">
-        <button
-          className="primary-button"
-          disabled={busy || data.files.some((f) => f.seal_decision_pending)}
-          onClick={() => action.mutate(null)}
-        >
-          {data.state === "interrupted"
-            ? c("Retry", "Erneut versuchen")
-            : c("Process materials", "Materialien verarbeiten")}
-        </button>
-        <span role="status">{states[data.state]}</span>
-        {data.cost_usd_estimate != null && (
-          <small>
-            {c("Estimated cost", "Geschätzte Kosten")} · {data.cost_usd_estimate.toFixed(3)} USD
-          </small>
-        )}
-      </div>
+    <>
+      {!running &&
+        (!hasFiles || uploading ? (
+          children
+        ) : (
+          <details className="add-materials">
+            <summary>{c("Add more files", "Weitere Dateien hinzufügen")}</summary>
+            {children}
+          </details>
+        ))}
       <Problem error={status.error} retry={status.refetch} />
       <Problem error={action.error} />
-      {data.steps.map((s) => (
-        <div className="row" key={s.name}>
-          {s.name} · {states[s.state as keyof typeof states] ?? s.state}{" "}
-          <progress
-            aria-label={s.name}
-            value={s.total == null ? undefined : s.done}
-            max={s.total || undefined}
-          />
-          {s.total == null ? s.done : s.done + "/" + s.total}
-          {s.error && <span role="alert">{s.error}</span>}
-        </div>
-      ))}
-      {data.warnings.map((w, i) => (
-        <p key={i} role="alert">
-          {w}
-        </p>
-      ))}
-      {data.state !== "idle" && (
-        <p>
-          {counts.concepts} {c("concepts", "Konzepte")} · {counts.items_authentic}{" "}
-          {c("authentic items", "Originalaufgaben")} · {counts.items_generated}{" "}
-          {c("generated", "generiert")} · {counts.items_hidden} {c("hidden", "ausgeblendet")}
+      {!running &&
+        waiting.map((f) => (
+          <section className="study" key={f.path}>
+            <h2>{c("Reserve your only past exam?", "Einzige Altklausur reservieren?")}</h2>
+            <p>
+              {c(
+                "We recommend saving it for one practice exam. The questions and solutions will stay out of lessons and everyday practice.",
+                "Wir empfehlen, sie für eine Probeklausur aufzuheben. Aufgaben und Lösungen bleiben aus Lektionen und täglichen Übungen ausgeschlossen.",
+              )}
+            </p>
+            <fieldset className="row" disabled={busy}>
+              <button
+                className="primary-button"
+                onClick={() => action.mutate({ path: f.path, change: { sealed: true } })}
+              >
+                {c("Reserve exam", "Klausur reservieren")}
+              </button>
+              <button
+                onClick={() => {
+                  if (confirmRelease(c)) action.mutate({ path: f.path, change: { sealed: false } });
+                }}
+              >
+                {c("Use for practice", "Zum Üben verwenden")}
+              </button>
+            </fieldset>
+          </section>
+        ))}
+      {!!failed.length && !running && (
+        <p role="alert">
+          {failed.length}{" "}
+          {failed.length === 1
+            ? c(
+                "file needs attention. Check the original file and upload it again.",
+                "Datei erfordert deine Aufmerksamkeit. Prüfe die Originaldatei und lade sie erneut hoch.",
+              )
+            : c(
+                "files need attention. Check the original files and upload them again.",
+                "Dateien erfordern deine Aufmerksamkeit. Prüfe die Originaldateien und lade sie erneut hoch.",
+              )}
         </p>
       )}
-      {data.files.map((f) => {
-        const change = (patch: Edit["change"]) => action.mutate({ path: f.path, change: patch });
-        return (
-          <fieldset className="line" key={f.path} disabled={busy}>
-            <legend>{f.path}</legend>
-            <div className="row">
-              <select
-                aria-label={c("Role", "Rolle") + " · " + f.path}
-                value={f.role ?? ""}
-                disabled={f.status !== "ready" || f.role == null}
-                onChange={(e) => change({ role: e.target.value as Material["role"] })}
-              >
-                {f.role == null && (
-                  <option value="" disabled>
-                    {c("Unclassified", "Noch nicht zugeordnet")}
-                  </option>
-                )}
-                {roles.map((r) => (
-                  <option key={r} value={r}>
-                    {labels[r]}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label={c("Pair with", "Verknüpfen mit") + " · " + f.path}
-                value={f.pairs_with ?? ""}
-                onChange={(e) => change({ pairs_with: e.target.value || null })}
-              >
-                <option value="">{c("Unpaired", "Ohne Zuordnung")}</option>
-                {data.files
-                  .filter((g) => g.path !== f.path)
-                  .map((g) => (
-                    <option key={g.path}>{g.path}</option>
-                  ))}
-              </select>
-              <small>
-                {states[f.status]} · {f.pages_extracted}/{f.page_count} {c("pages", "Seiten")}
-              </small>
-              {f.seal_decision_pending ? (
-                <>
-                  <p>
-                    {c(
-                      "Reserve your only past exam for a timed test? Sealing excludes it and its solution from practice.",
-                      "Die einzige Altklausur für eine Prüfung reservieren? Die Klausur und ihre Lösung bleiben dann vom Üben ausgeschlossen.",
-                    )}
-                  </p>
-                  <button onClick={() => change({ sealed: true })}>
-                    {c("Seal paper", "Klausur versiegeln")}
-                  </button>
-                  <button onClick={() => change({ sealed: false })}>
-                    {c("Use for practice", "Zum Üben verwenden")}
-                  </button>
-                </>
-              ) : (
-                (f.role === "past_exam" || f.role === "past_exam_solution" || f.sealed) && (
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={f.sealed}
-                      onChange={(e) => {
-                        if (
-                          e.target.checked ||
-                          window.confirm(
-                            c(
-                              "Unseal this exam? Processing can expose the paper and its solutions to practice, lessons and models. This cannot be undone.",
-                              "Klausur entsiegeln? Die Verarbeitung kann Aufgaben und Lösungen in Übungen, Lektionen und Modellanfragen offenlegen. Das ist unumkehrbar.",
-                            ),
-                          )
-                        )
-                          change({ sealed: e.target.checked });
-                      }}
-                    />
-                    {c("Sealed", "Versiegelt")}
-                  </label>
-                )
-              )}
-            </div>
-            {f.error && <p role="alert">{f.error}</p>}
-          </fieldset>
-        );
-      })}
-    </section>
+      {!uploading && (!failed.length || running) && (
+        <Preparation
+          data={{ ...data, stale }}
+          prepare={() => action.mutate(null)}
+          onReady={onReady}
+          disabled={busy || !!status.error}
+          hasFiles={hasFiles}
+        />
+      )}
+      {!running && !uploading && (
+        <MaterialLibrary
+          files={data.files}
+          stored={stored}
+          disabled={busy}
+          edit={(edit) => action.mutate(edit)}
+          remove={remove}
+        />
+      )}
+    </>
   );
 }
