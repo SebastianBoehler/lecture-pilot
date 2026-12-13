@@ -23,11 +23,12 @@ def course_of(today: dict, course_id: str) -> dict:
 
 def test_today_lists_entries_with_ids_and_public_text(study):
     client, course_id = study
-    response = client.get("/study/today", params={"timezone": "Europe/Berlin"})
+    client.put("/study/settings", json={"daily_minutes": 60, "timezone": "Europe/Berlin"})
+    response = client.get("/study/today", params={"timezone": "Australia/Sydney"})
     assert response.status_code == 200, response.text
     assert "SECRET" not in response.text
     today = response.json()
-    assert today["timezone"] == "Europe/Berlin"
+    assert today["timezone"] == "Europe/Berlin"  # the settings zone is authoritative
     course = course_of(today, course_id)
     assert course["ready"] and course["entries"]
     for entry in course["entries"]:

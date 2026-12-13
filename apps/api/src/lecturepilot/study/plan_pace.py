@@ -110,14 +110,18 @@ def delayed_checks(data: CoursePlanInput, tz: ZoneInfo) -> list[tuple[datetime, 
     records = {a.attempt_id: a for a in data.state.attempts}
     out = []
     for concept_id, track in data.state.concepts.items():
-        last_pass: datetime | None = None
+        last_pass = None
         for obs in track.history:
-            if not obs.assisted and last_pass and after_sleep(last_pass, obs.ts, tz):
+            if (
+                not obs.assisted
+                and last_pass
+                and after_sleep(last_pass.ts, obs.ts, tz, last_pass.day, obs.day)
+            ):
                 record = records.get(obs.attempt_id)
                 item = data.knowledge.item_revision(obs.item_id, obs.item_revision)
                 out.append((obs.ts, concept_id, _score(record, item, obs.passed)))
             if obs.passed:
-                last_pass = obs.ts
+                last_pass = obs
     return out
 
 

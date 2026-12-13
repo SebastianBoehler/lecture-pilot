@@ -164,6 +164,7 @@ def _record(draft: AttemptDraft, item: Item | None, verdict: Verdict, fresh: boo
         issued_at=draft.issued_at,
         committed_at=commit.ts if commit else None,
         commit_seq=draft.commit_seq,
+        committed_day=commit.study_day if commit else None,
         could_not_start=bool(commit and commit.could_not_start),
         answer_sha256=commit.answer_sha256 if commit else None,
         elapsed_s=commit.elapsed_s if commit else None,
@@ -196,6 +197,7 @@ def _observe(record: AttemptRecord, passed: bool, applied: bool) -> EvidenceObse
     return EvidenceObservation(
         attempt_id=record.attempt_id,
         ts=record.committed_at,
+        day=record.committed_day,
         seq=record.commit_seq or 0,
         item_id=record.item_id,
         item_revision=record.item_revision,
