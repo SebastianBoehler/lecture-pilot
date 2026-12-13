@@ -80,3 +80,57 @@ def test_shadow_models_never_feed_planning() -> None:
         assert "shadow" not in path.read_text(encoding="utf-8").replace(
             "shadow models never enter here", ""
         ), path
+
+
+def _late_grade_stream() -> Stream:
+    """A committed ungraded on day 1, sibling B passed on day 2, A graded correct on day 3."""
+    from lecturepilot.study.events import ItemIssued
+
+    s = Stream()
+    s.attempt("tA", "p1", T0, met=None)
+    s.attempt("tB", "p2", T0 + DAY)
+    s.grade("tA", "p1", T0 + 2 * DAY, ("k1",))
+    s.add(ItemIssued, T0 + 3 * DAY, "p3", 1, attempt_id="tC", mode="review")
+    s.attempt("tD", "q1", T0 + 4 * DAY)
+    return s
+
+
+def test_predictions_never_use_verdicts_that_arrived_after_the_commit() -> None:
+    report = shadow_models(replay(_late_grade_stream().events, _kb(), NOW), NOW)
+    b_elo = next(p for p in report.predictions if p.model == "elo" and p.attempt_id == "tB")
+    assert b_elo.p == pytest.approx(0.5)  # A's verdict was unknown when B was committed
+    assert not [p for p in report.predictions if p.model == "fsrs" and p.attempt_id == "tB"]
+    assert report.elo_theta["a"] != 0  # A's late verdict still updates later predictions
+
+
+@pytest.mark.parametrize("cut_days", [1.5, 2.5, 3.5, 9])
+def test_prediction_probabilities_are_prefix_invariant(cut_days: float) -> None:
+    from lecturepilot.study.events import GradeDisputed
+
+    stream = _late_grade_stream()
+    stream.add(GradeDisputed, T0 + 5 * DAY, "p1", 1, attempt_id="tA")
+    full = shadow_models(replay(stream.events, _kb(), NOW), NOW)
+    cut = T0 + timedelta(days=cut_days)
+    prefix = shadow_models(replay(stream.events, _kb(), cut), cut)
+    probabilities = {(p.model, p.attempt_id): p.p for p in full.predictions}
+    for prediction in prefix.predictions:
+        key = (prediction.model, prediction.attempt_id)
+        if key in probabilities:
+            assert probabilities[key] == pytest.approx(prediction.p)
+
+
+def test_later_dispute_reverses_an_elo_update_prospectively() -> None:
+    from lecturepilot.study.events import GradeDisputed
+
+    stream = _late_grade_stream()
+    before = shadow_models(replay(stream.events, _kb(), NOW), NOW).elo_theta["a"]
+    stream.add(GradeDisputed, T0 + 5 * DAY, "p1", 1, attempt_id="tA")
+    after = shadow_models(replay(stream.events, _kb(), NOW), NOW)
+    assert after.elo_theta["a"] != pytest.approx(before)
+    assert "tA" not in {p.attempt_id for p in after.predictions}
+
+
+def test_assisted_predictions_are_flagged() -> None:
+    report = shadow_models(replay(_stream().events, _kb(), NOW), NOW)
+    assisted = {p.attempt_id for p in report.predictions if p.assisted}
+    assert assisted == {"t3"}
