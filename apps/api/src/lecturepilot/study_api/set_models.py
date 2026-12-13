@@ -85,6 +85,10 @@ class SetSummary(Wire):
     max_score: float
     verified_score: float
     self_graded_score: float  # unverified self-grades only
+    # Answers with no settled score yet (grade pending, uncertain or disputed, and no
+    # self-grade): the total is incomplete until they are reviewed.
+    unresolved_items: int = 0
+    unresolved_item_ids: list[str] = []
     by_concept: list[ConceptResult]
     agreement: list[AgreementRow]
 

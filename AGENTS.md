@@ -7,7 +7,7 @@ explicit user instructions in chat override it.
 ## Product
 
 LecturePilot is a self-hosted, open-source exam tutor for **one learner**. The learner
-creates a course with an exam date and a daily study budget, uploads everything they have
+creates a course with an exam date (time per course is learned from their sessions), uploads everything they have
 (slides, scripts, notes, exercise sheets, solutions, past exams, formula sheets, photos),
 and studies until the exam. There is no professor, no login, no database and no
 university integration. Do not reintroduce them.
@@ -17,8 +17,9 @@ Target loop (see [study core design](docs/study-core.md)):
 ```txt
 course + exam date -> upload all material -> full extraction -> material roles + sealed
 past exam -> concept graph with exam weights -> item bank (authentic items first)
--> placement -> daily plan across all courses -> attempt-first item cards
--> grading with named errors -> correction -> spaced, interleaved review -> mock exams
+-> bounded placement -> system-owned daily plan per course -> attempt-first item cards
+-> criterion grading with named errors -> correction -> one-sleep mastery checks and
+spaced, interleaved review -> mock exams
 ```
 
 The design optimises **unaided, delayed, exam-shaped performance and exam coverage**, not
@@ -70,8 +71,11 @@ learner/   learning profile and memory
 exams/     practice-exam LaTeX/PDF helpers
 ```
 
-The study wire contract is [docs/study-api.md](docs/study-api.md); keep it current with
-`study_api/` route and model changes. The learner screens live under `apps/web/src/study/`. Use the shared TanStack Query
+The study wire contract is [docs/study-api.md](docs/study-api.md), with the plan surface in
+[docs/study-today.md](docs/study-today.md) and plan text codes in
+[docs/study-plan-codes.md](docs/study-plan-codes.md); keep them current with `study_api/`
+route and model changes. The server owns scheduling: never add a learner decision about when
+to review, and render plan text from `{code, params}`, never from English strings. The learner screens live under `apps/web/src/study/`. Use the shared TanStack Query
 client and `useJob` for cancellable polling. See [study UI integration](docs/study-ui.md)
 for wire formats, attempt boundaries and fake-API tests.
 

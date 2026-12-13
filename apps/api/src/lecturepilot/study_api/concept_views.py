@@ -11,7 +11,8 @@ from __future__ import annotations
 from collections import Counter
 from datetime import date
 
-from lecturepilot.study.items import Item
+from lecturepilot.study.credit import UNKNOWN
+from lecturepilot.study.items import FACETS, Item
 from lecturepilot.study.knowledge import Concept, KnowledgeSnapshot
 from lecturepilot.study.learner_state import AttemptRecord, LearnerState
 from lecturepilot.study.plan_models import CoursePlan
@@ -22,6 +23,7 @@ from lecturepilot.study_api.knowledge_models import (
     ConceptsView,
     ConceptView,
     EdgeView,
+    FacetEvidence,
     OwnerFlags,
 )
 from lecturepilot.study.ingest.records import MaterialsFile
@@ -59,6 +61,20 @@ def next_due(course_plan: CoursePlan | None) -> dict[str, date]:
     return due
 
 
+def facet_profile(state: LearnerState, concept_id: str) -> list[FacetEvidence]:
+    tracks = state.facets.get(concept_id, {})
+    return [
+        FacetEvidence(
+            facet=facet,
+            state=track.state,
+            delayed_passes=track.delayed_passes,
+            observations=len(track.history),
+        )
+        for facet in (*FACETS, UNKNOWN)
+        if (track := tracks.get(facet)) is not None
+    ]
+
+
 def concept_view(
     concept: Concept,
     snapshot: KnowledgeSnapshot,
@@ -80,6 +96,8 @@ def concept_view(
         raw_exam_weight=concept.exam_weight,
         weight_basis=concept.weight_basis,
         evidence_state=track.state if track else "untested",
+        delayed_passes=track.delayed_passes if track else 0,
+        facets=facet_profile(state, concept.id),
         counts=ConceptCounts(
             attempts=len(records),
             unaided_passes=sum(1 for a in records if a.full_credit and not a.assisted),

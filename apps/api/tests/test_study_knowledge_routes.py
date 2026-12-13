@@ -87,6 +87,7 @@ def test_concepts_edit_and_merge(built):
     concepts = {c["title"]: c for c in view["concepts"]}
     assert abs(sum(c["exam_weight"] for c in view["concepts"]) - 1) < 1e-6
     assert all(c["evidence_state"] == "untested" for c in view["concepts"])
+    assert all(c["facets"] == [] and c["delayed_passes"] == 0 for c in view["concepts"])
     ft, conv = concepts["Fourier transform"], concepts["Convolution theorem"]
     renamed = client.patch(k(course_id, f"concepts/{ft['id']}"), json={"title": "FT"}).json()
     assert renamed["title"] == "FT" and renamed["id"] == ft["id"]

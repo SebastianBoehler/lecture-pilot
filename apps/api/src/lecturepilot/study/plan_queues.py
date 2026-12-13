@@ -4,13 +4,17 @@ from __future__ import annotations
 
 from collections import deque
 
-from lecturepilot.study.plan_context import CourseContext, attempt_minutes, correction_minutes
+from lecturepilot.study.items import Item
+from lecturepilot.study.plan_context import CourseContext
+from lecturepilot.study.plan_pace import correction_minutes
 from lecturepilot.study.plan_due import RULE_PRIORITY
 from lecturepilot.study.plan_models import (
     DisplacedEntry,
     FamilySchedule,
     NeedsProblem,
     PlanEntry,
+    PlanNote,
+    note,
 )
 from lecturepilot.study.plan_probes import ProbePlan
 from lecturepilot.study.plan_reserve import choose_review
@@ -42,7 +46,7 @@ def unfinished_entries(ctx: CourseContext) -> list[PlanEntry]:
                 attempt_ids=[attempt.attempt_id],
                 concept_ids=list(item.concept_ids),
                 family_id=item.family_id,
-                est_minutes=correction_minutes(item.est_minutes) if stage == "correct" else 2,
+                est_minutes=correction_minutes(ctx.est(item)) if stage == "correct" else 2,
                 hide_method_title=attempt.mode in ("review", "mixed"),
                 variant=attempt.variant,
                 stage=stage,
@@ -52,7 +56,7 @@ def unfinished_entries(ctx: CourseContext) -> list[PlanEntry]:
     return entries
 
 
-def resume_entries(ctx: CourseContext, messages: list[str]) -> list[PlanEntry]:
+def resume_entries(ctx: CourseContext, messages: list[PlanNote]) -> list[PlanEntry]:
     entries = unfinished_entries(ctx)
     for attempt in sorted(ctx.state.open_attempts(), key=lambda a: (a.issued_at, a.attempt_id)):
         if attempt.mode in SET_MODES:
@@ -62,9 +66,7 @@ def resume_entries(ctx: CourseContext, messages: list[str]) -> list[PlanEntry]:
         if resumable and item.status != "active":
             resumable = item.status == "sealed" and attempt.mode == "sealed_mock"
         if not resumable or ctx.state.is_flagged(attempt.item_id, attempt.item_revision):
-            messages.append(
-                "An open attempt cannot be resumed: its problem was revised or withdrawn."
-            )
+            messages.append(note("open_attempt_unresumable"))
             continue
         started = ctx.cal.local_date(attempt.issued_at).isoformat()
         entries.append(
@@ -76,7 +78,7 @@ def resume_entries(ctx: CourseContext, messages: list[str]) -> list[PlanEntry]:
                 attempt_ids=[attempt.attempt_id],
                 concept_ids=list(item.concept_ids),
                 family_id=item.family_id,
-                est_minutes=attempt_minutes(item),
+                est_minutes=ctx.attempt_minutes(item),
                 hide_method_title=attempt.mode
                 in ("review", "mixed", "worksheet", "mock", "sealed_mock"),
                 variant=attempt.variant,
@@ -90,7 +92,7 @@ def due_entries(
     ctx: CourseContext,
     schedules: list[FamilySchedule],
     probes: ProbePlan,
-    messages: list[str],
+    messages: list[PlanNote],
     needs: list[NeedsProblem],
     exclude: set[str],
 ) -> list[PlanEntry]:
@@ -108,64 +110,80 @@ def due_entries(
     )
     probed = {c: e for e in probes.entries for c in e.concept_ids}
     entries = []
+    checked = ctx.touched_today()  # one check per concept per day
     for schedule in due:
+        rehearsal = schedule.actual_gap_days == 0  # exam tomorrow: no delay is possible
+        if not rehearsal and schedule.concept_ids and set(schedule.concept_ids) <= checked:
+            continue
         held = [c for c in schedule.concept_ids if c in probes.holds]
         if held:
             messages.append(probes.holds[held[0]])
+            continue
+        if schedule.earliest_at is not None and schedule.earliest_at > ctx.cal.now:
+            titles = [ctx.concepts[c].title for c in schedule.concept_ids if c in ctx.concepts]
+            at = schedule.earliest_at.astimezone(ctx.cal.tz).isoformat()
+            messages.append(note("check_waits_for_sleep", titles=titles, at=at))
             continue
         same_day = schedule.actual_gap_days == 0
         choice = choose_review(ctx, schedule, exclude, require_fresh=same_day)
         if choice is None:
             covering = [probed[c] for c in schedule.concept_ids if c in probed]
             if same_day and covering:
-                messages.append("Today's prerequisite check also serves as a same-day rehearsal.")
+                messages.append(note("probe_is_rehearsal"))
                 continue
             needs.append(
                 NeedsProblem(
                     concept_id=schedule.concept_ids[0] if schedule.concept_ids else "",
                     family_id=schedule.family_id,
-                    reason="No fresh problem left for a same-day rehearsal: needs another problem"
-                    if same_day
-                    else "No usable problem left for this review: needs another problem",
+                    reason=note("no_fresh_rehearsal" if same_day else "no_usable_review"),
                 )
             )
             continue
         item, fresh = choice
         exclude.add(item.id)
-        note = (
-            "fresh sibling problem"
-            if item.family_id == schedule.family_id
-            else (f"fresh problem from family {item.family_id}")
-        )
         if not fresh:
-            note = "repeat of a seen problem (no independent credit)"
             needs.append(
                 NeedsProblem(
                     concept_id=schedule.concept_ids[0] if schedule.concept_ids else "",
                     family_id=schedule.family_id,
-                    reason="No fresh problem left in this family: needs another problem",
+                    reason=note("no_fresh_in_family"),
                 )
             )
-        variant = schedule.variant if item.form == "mcq" else "standard"
-        overdue = (today - schedule.due_on).days
-        late = f"; {overdue} day(s) overdue" if overdue > 0 else ""
-        entries.append(
-            PlanEntry(
-                course_id=ctx.course_id,
-                kind="review",
-                mode="review",
-                item_ids=[item.id],
-                concept_ids=list(item.concept_ids),
-                family_id=schedule.family_id,
-                est_minutes=attempt_minutes(item),
-                hide_method_title=True,
-                variant=variant,
-                due_on=schedule.due_on,
-                overdue_days=overdue,
-                reason=f"{schedule.reason}{late} - {note}",
-            )
-        )
+        entries.append(review_entry(ctx, schedule, item, fresh))
+        checked.update(schedule.concept_ids)
     return entries
+
+
+def review_entry(
+    ctx: CourseContext, schedule: FamilySchedule, item: Item, fresh: bool, pulled: bool = False
+) -> PlanEntry:
+    source = (
+        "fresh sibling problem"
+        if item.family_id == schedule.family_id
+        else f"fresh problem from family {item.family_id}"
+    )
+    if not fresh:
+        source = "repeat of a seen problem (no independent credit)"
+    overdue = max(0, (ctx.cal.today - schedule.due_on).days) if schedule.due_on else 0
+    late = f"; {overdue} day(s) overdue" if overdue > 0 else ""
+    early = "; offered early, the minimum delay has passed" if pulled else ""
+    return PlanEntry(
+        course_id=ctx.course_id,
+        kind="review",
+        mode="review",
+        item_ids=[item.id],
+        concept_ids=list(item.concept_ids),
+        family_id=schedule.family_id,
+        est_minutes=ctx.attempt_minutes(item),
+        hide_method_title=True,
+        variant=schedule.variant if item.form == "mcq" else "standard",
+        due_on=schedule.due_on,
+        overdue_days=overdue,
+        check_phase=schedule.phase,
+        mastery_step=schedule.mastery_step,
+        pulled_forward=pulled,
+        reason=f"{schedule.reason}{late}{early} - {source}",
+    )
 
 
 def fill(
@@ -198,9 +216,7 @@ def fill(
         entry = pending[name].popleft()
         if set(entry.item_ids) & taken:
             if name in REPORT_DISPLACED:
-                displaced.append(
-                    DisplacedEntry(entry=entry, reason="Its problem is already planned today")
-                )
+                displaced.append(DisplacedEntry(entry=entry, reason=note("already_planned")))
             continue
         cap = (caps or {}).get(name)
         fits = entry.est_minutes <= available - sum(spent.values())
@@ -209,9 +225,7 @@ def fill(
             spent[name] += entry.est_minutes
             taken.update(entry.item_ids)
         elif name in REPORT_DISPLACED:
-            reason = "Does not fit today's remaining minutes"
-            if fits:
-                reason = f"Last study day: new material is capped at {cap} min"
+            reason = note("new_capped", minutes=cap) if fits else note("over_budget")
             displaced.append(DisplacedEntry(entry=entry, reason=reason))
     return selected, displaced
 

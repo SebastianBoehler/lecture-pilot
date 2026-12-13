@@ -62,6 +62,7 @@ def summary(data: CourseData, item_ids: list[str], attempts: dict[str, str]) -> 
     concepts: dict[str, ConceptResult] = {}
     rows: list[AgreementRow] = []
     totals = {"score": 0.0, "max": 0.0, "verified": 0.0, "self": 0.0, "graded": 0}
+    unresolved: list[str] = []
     for item_id in item_ids:
         record = data.record(attempts[item_id])
         item = data.item_of(record)
@@ -79,6 +80,8 @@ def summary(data: CourseData, item_ids: list[str], attempts: dict[str, str]) -> 
             totals["self"] += score
         graded = record.verified or mine is not None or record.could_not_start
         totals["graded"] += int(graded)
+        if not graded:
+            unresolved.append(item_id)
         totals["score"] += score
         totals["max"] += top
         for concept_id in item.concept_ids:
@@ -115,6 +118,8 @@ def summary(data: CourseData, item_ids: list[str], attempts: dict[str, str]) -> 
         max_score=totals["max"],
         verified_score=totals["verified"],
         self_graded_score=totals["self"],
+        unresolved_items=len(unresolved),
+        unresolved_item_ids=unresolved,
         by_concept=sorted(concepts.values(), key=lambda c: (-c.max_score, c.title)),
         agreement=rows,
     )

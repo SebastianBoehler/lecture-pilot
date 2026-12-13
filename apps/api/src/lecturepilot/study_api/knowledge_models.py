@@ -87,6 +87,16 @@ class ConceptCounts(Wire):
     self_graded_passes: int  # unverified self-marked successes, shown apart
 
 
+class FacetEvidence(Wire):
+    """Evidence for one kind of thinking on a concept, from criteria mapped to that facet.
+    `unknown` collects legacy attempts graded before criteria carried facets."""
+
+    facet: Literal["recall", "explain", "apply", "transfer", "discriminate", "unknown"]
+    state: str
+    delayed_passes: int  # one-sleep mastery steps done in the current epoch (2 = demonstrated)
+    observations: int
+
+
 class OwnerFlags(Wire):
     not_examined: bool = False
 
@@ -100,6 +110,8 @@ class ConceptView(Wire):
     raw_exam_weight: float
     weight_basis: str
     evidence_state: str
+    delayed_passes: int  # one-sleep mastery steps done in the current epoch (2 = demonstrated)
+    facets: list[FacetEvidence]  # facets with evidence, in a fixed facet order
     counts: ConceptCounts
     last_attempt_at: str | None = None
     next_due_at: date | None = None

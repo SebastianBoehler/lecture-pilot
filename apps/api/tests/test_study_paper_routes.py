@@ -64,6 +64,10 @@ def test_timed_paper_mock_starts_explicitly_and_is_graded_by_hand(study, fake_te
     summary = client.get(mocks(course_id, mid)).json()["summary"]
     assert summary["graded_items"] == 1 and summary["self_graded_score"] == 1
     assert summary["by_concept"] and summary["agreement"][0]["model_criteria"] is None
+    # answers without a settled score make the total incomplete, never a false 0
+    assert summary["unresolved_items"] == summary["items"] - 1
+    assert item_id not in summary["unresolved_item_ids"]
+    assert len(summary["unresolved_item_ids"]) == summary["unresolved_items"]
 
 
 def test_paper_photo_gets_a_model_second_opinion(study):

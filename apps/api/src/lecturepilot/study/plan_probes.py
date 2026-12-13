@@ -13,8 +13,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from lecturepilot.study.items import Item
-from lecturepilot.study.plan_context import SECURE_STATES, CourseContext, attempt_minutes
-from lecturepilot.study.plan_models import NeedsProblem, PlanEntry
+from lecturepilot.study.plan_context import SECURE_STATES, CourseContext
+from lecturepilot.study.plan_models import NeedsProblem, PlanEntry, PlanNote, note
 
 PROBE_AFTER_FAILURES = 2
 
@@ -22,9 +22,9 @@ PROBE_AFTER_FAILURES = 2
 @dataclass
 class ProbePlan:
     entries: list[PlanEntry] = field(default_factory=list)
-    holds: dict[str, str] = field(default_factory=dict)  # concept id -> why its review waits
+    holds: dict[str, PlanNote] = field(default_factory=dict)  # concept -> why its review waits
     served: dict[str, list[str]] = field(default_factory=dict)  # probe concept -> held ones
-    messages: list[str] = field(default_factory=list)
+    messages: list[PlanNote] = field(default_factory=list)
 
 
 def _covered(ctx: CourseContext, concept_id: str) -> bool:
@@ -59,9 +59,7 @@ def probe_plan(ctx: CourseContext, exclude: set[str], needs: list[NeedsProblem])
             continue
         title = ctx.concepts[concept_id].title
         if any(set(prerequisites) & set(a.concept_ids) for a in open_probes):
-            out.holds[concept_id] = (
-                f"Review of '{title}' waits for the open prerequisite check: finish it first"
-            )
+            out.holds[concept_id] = note("review_waits_open_probe", title=title)
             continue
         weak.sort(key=lambda p: (ctx.evidence(p), -ctx.weight(p), p))
         found = next(
@@ -73,14 +71,14 @@ def probe_plan(ctx: CourseContext, exclude: set[str], needs: list[NeedsProblem])
                     NeedsProblem(
                         concept_id=p,
                         family_id=None,
-                        reason=f"No problem to check prerequisite '{ctx.concepts[p].title}' "
-                        f"after failures on '{title}': needs another problem",
+                        reason=note(
+                            "no_prerequisite_problem",
+                            prerequisite=ctx.concepts[p].title,
+                            title=title,
+                        ),  # fmt: skip
                     )
                 )
-            out.messages.append(
-                f"No problem is available to check the prerequisites of '{title}'; "
-                "its review goes ahead"
-            )
+            out.messages.append(note("probe_unavailable", title=title))
             continue
         candidates.append((concept_id, *found))
     if not candidates:
@@ -91,14 +89,12 @@ def probe_plan(ctx: CourseContext, exclude: set[str], needs: list[NeedsProblem])
         title = ctx.concepts[concept_id].title
         if prerequisite == chosen_p:
             out.served.setdefault(chosen_p, []).append(concept_id)
-            out.holds[concept_id] = (
-                f"Review of '{title}' waits for the prerequisite check on '{chosen_title}' "
-                "planned today"
+            out.holds[concept_id] = note(
+                "review_waits_probe_today", title=title, prerequisite=chosen_title
             )
         else:
-            out.holds[concept_id] = (
-                f"Review of '{title}' waits for a prerequisite check on "
-                f"'{ctx.concepts[prerequisite].title}' (one check at a time)"
+            out.holds[concept_id] = note(
+                "review_waits_probe", title=title, prerequisite=ctx.concepts[prerequisite].title
             )
     failed = [ctx.concepts[c].title for c in out.served[chosen_p]]
     out.entries.append(
@@ -109,7 +105,7 @@ def probe_plan(ctx: CourseContext, exclude: set[str], needs: list[NeedsProblem])
             item_ids=[chosen_item.id],
             concept_ids=[chosen_p],
             family_id=chosen_item.family_id,
-            est_minutes=attempt_minutes(chosen_item),
+            est_minutes=ctx.attempt_minutes(chosen_item),
             reason=f"Repeated failures on {', '.join(repr(t) for t in failed)}: check "
             f"prerequisite '{chosen_title}' before more teaching",
         )

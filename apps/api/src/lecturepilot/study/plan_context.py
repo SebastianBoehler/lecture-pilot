@@ -11,9 +11,11 @@ from lecturepilot.study.items import Item
 from lecturepilot.study.learner_state import EVIDENCE_VALUE, AttemptRecord, EvidenceTrack
 from lecturepilot.study.plan_calendar import CourseCalendar
 from lecturepilot.study.plan_models import CoursePlanInput
+from lecturepilot.study.plan_pace import Pace, correction_minutes, finish_pace, work_minutes
 from lecturepilot.study.workflow import workflow_stage
 
 LESSON_MINUTES = 8
+RETENTION_HORIZON_DAYS = 30  # keep mastered material at least this long (no exam date)
 HISTORY_DAYS = 7  # recent committed work that breaks daily queue ties
 QUEUE_OF_MODE = {
     "review": "due",
@@ -26,21 +28,16 @@ READY_STATES = frozenset({"supported", "independent_once", "demonstrated_after_d
 SECURE_STATES = frozenset({"independent_once", "demonstrated_after_delay"})
 
 
-def correction_minutes(est: int) -> int:
-    """Time to compare with the reference and repair the first faulty step."""
-    return max(2, math.ceil(0.5 * est))
-
-
-def attempt_minutes(item: Item) -> int:
-    return item.est_minutes + correction_minutes(item.est_minutes)
-
-
-def example_minutes(example: Item | None) -> int:
-    return max(3, math.ceil(0.5 * example.est_minutes)) if example else LESSON_MINUTES
-
-
 class CourseContext:
-    def __init__(self, data: CoursePlanInput, cal: CourseCalendar) -> None:
+    def __init__(
+        self,
+        data: CoursePlanInput,
+        cal: CourseCalendar,
+        pace: Pace | None = None,
+    ) -> None:
+        self.data = data
+        self.pace = pace or Pace()
+        self.daily_minutes = 0  # the course's time available, set by `allocate`
         self.course = data.course
         self.knowledge = data.knowledge
         self.state = data.state
@@ -63,6 +60,46 @@ class CourseContext:
         # for freshness, so a concept with only withdrawn history counts as unseen.
         self.evidence_attempts = [a for a in committed if a.unverified_reason != "item flagged"]
         self._weights = self._effective_weights()
+
+    # -- time ------------------------------------------------------------------------------
+    def est(self, item: Item) -> int:
+        """The item's answer estimate scaled by the learner's measured time factor."""
+        return max(1, math.ceil(item.est_minutes * self.pace.time_factor))
+
+    def attempt_minutes(self, item: Item) -> int:
+        return self.est(item) + correction_minutes(self.est(item))
+
+    def example_minutes(self, example: Item | None) -> int:
+        return max(3, math.ceil(0.5 * self.est(example))) if example else LESSON_MINUTES
+
+    def multiplier(self, concept_ids: list[str]) -> float:
+        """The most cautious gap multiplier of the concepts a check covers."""
+        return min((self.pace.multiplier(self.course_id, c) for c in concept_ids), default=1.0)
+
+    def finish_days(self) -> int:
+        """Study days to first secure every remaining concept at the observed pace (else at
+        today's budget with the planner's own estimates)."""
+        left = [c for c in self.concepts if self.active(c) and self.concept_state(c) not in
+                SECURE_STATES]  # fmt: skip
+        if not left:
+            return 0
+        rate = finish_pace(self.state, self.cal.tz)
+        if rate:
+            return math.ceil(len(left) / rate)
+        need = sum(self.learn_cost(c) for c in left)
+        return math.ceil(need / self.daily_minutes) if self.daily_minutes else len(left)
+
+    def horizon_days(self) -> int:
+        """Days the maintenance spacing aims at: to the exam, else finishing plus retention."""
+        if self.cal.days_remaining is not None:
+            return self.cal.days_remaining
+        return self.finish_days() + RETENTION_HORIZON_DAYS
+
+    def learn_cost(self, concept_id: str) -> int:
+        """Lesson or worked example, a first attempt and two delayed checks."""
+        items = self.concept_items(concept_id)
+        one = min((self.attempt_minutes(i) for i in items), default=0)
+        return LESSON_MINUTES + 3 * one
 
     # -- items -----------------------------------------------------------------------------
     def usable(self, item: Item) -> bool:
@@ -95,8 +132,9 @@ class CourseContext:
         return sorted((i for i in self.items.values() if i.status == "sealed"), key=lambda i: i.id)
 
     def committed_minutes(self, record: AttemptRecord) -> int:
-        item = self.knowledge.item_revision(record.item_id, record.item_revision)
-        return attempt_minutes(item) if item else 0
+        return work_minutes(
+            record, self.knowledge.item_revision(record.item_id, record.item_revision)
+        )
 
     def spent_today(self) -> int:
         today = self.cal.today
@@ -105,6 +143,17 @@ class CourseContext:
             for a in self.state.committed()
             if self.cal.local_date(a.committed_at) == today
         )
+
+    def touched_today(self) -> set[str]:
+        """Concepts with work committed today: no more same-day drilling of them (a same-day
+        pass never counts toward mastery; the next check waits one sleep)."""
+        today = self.cal.today
+        return {
+            c
+            for a in self.evidence_attempts
+            if self.cal.local_date(a.committed_at) == today
+            for c in a.concept_ids
+        }
 
     def recent_minutes(self) -> dict[str, int]:
         """Committed minutes per queue over the last week (today included)."""
@@ -139,6 +188,10 @@ class CourseContext:
 
     def weight(self, concept_id: str) -> float:
         return self._weights.get(concept_id, 0.0)
+
+    def active(self, concept_id: str) -> bool:
+        """Not set aside by the owner (deprioritised concepts get no new work)."""
+        return concept_id not in self.state.deprioritised
 
     def prerequisites_ready(self, concept_id: str) -> bool:
         concept = self.concepts[concept_id]

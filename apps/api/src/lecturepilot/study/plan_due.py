@@ -5,7 +5,7 @@
 - an unverified, disputed or assisted result -> next day; only a self-mark that is the sole
   verdict, unaided and ticks exactly the rubric gets the success gap
 - assisted low-confidence MCQ -> next day, without choices
-- success -> max(1 day, round(0.2 x study days remaining)), near-uniform, no expansion
+- success -> by phase (`plan_gaps`): mastery checks after one sleep, then maintenance spacing
 - every concept with any pass gets one retrieval in [exam - 3 d, exam - 1 d]
 - never past the exam: clip to the last study day and record the actual gap
 """
@@ -16,11 +16,11 @@ from datetime import date, timedelta
 
 from lecturepilot.study.items import Item
 from lecturepilot.study.learner_state import AttemptRecord
-from lecturepilot.study.plan_calendar import FINAL_WINDOW, round_half_up
+from lecturepilot.study.plan_calendar import FINAL_WINDOW
 from lecturepilot.study.plan_context import CourseContext
+from lecturepilot.study.plan_gaps import Success, success
 from lecturepilot.study.plan_models import FamilySchedule
 
-SUCCESS_RATIO = 0.2
 RULE_PRIORITY = {
     "failure": 0,
     "high_confidence_error": 0,
@@ -48,8 +48,8 @@ def _schedule(ctx: CourseContext, family_id: str, last: AttemptRecord) -> Family
     cal = ctx.cal
     day = cal.local_date(last.committed_at)
     item = ctx.knowledge.item_revision(last.item_id, last.item_revision)
-    rule, gap, variant, why = _rule(ctx, last, item, day)
-    due = day + timedelta(days=gap)
+    rule, gap, variant, why, won = _rule(ctx, last, item, day)
+    due = won.due_on if won is not None else day + timedelta(days=gap)
     clipped = False
     last_day = cal.last_study_day
     if last_day is not None and due > last_day:
@@ -78,13 +78,17 @@ def _schedule(ctx: CourseContext, family_id: str, last: AttemptRecord) -> Family
         actual_gap_days=actual,
         clipped=clipped,
         variant=variant,
+        phase=won.phase if won else None,
+        mastery_step=won.step if won else None,
+        earliest_at=won.earliest_at if won else None,
+        multiplier=won.multiplier if won else 1.0,
         reason=why,
     )
 
 
 def _rule(
     ctx: CourseContext, last: AttemptRecord, item: Item | None, day: date
-) -> tuple[str, int, str, str]:
+) -> tuple[str, int, str, str, Success | None]:
     on = f"on {day.isoformat()}"
     if last.outcome in ("failed", "partial"):
         what = "could not start" if last.could_not_start else last.outcome
@@ -94,12 +98,14 @@ def _rule(
                 1,
                 "standard",
                 (f"High-confidence error {on} ({what}): next-day check (heuristic)"),
+                None,
             )
         return (
             "failure",
             1,
             "standard",
             f"Not yet correct {on} ({what}): next-day retry (heuristic)",
+            None,
         )
     if last.outcome == "unverified":
         rubric = item.private.criterion_ids() if item else frozenset()
@@ -110,18 +116,20 @@ def _rule(
             and last.self_marked is not None
             and set(last.self_marked) == rubric
         ):
-            gap, text = _success_gap(ctx, day)
+            won = success(ctx, list(last.concept_ids), day)
             return (
                 "self_marked_success",
-                gap,
+                won.gap,
                 "standard",
-                f"Self-marked correct {on} (no grade yet); {text}",
+                f"Self-marked correct {on} (no grade yet); {won.text}",
+                won,
             )
         return (
             "unverified",
             1,
             "standard",
             (f"Grade unverified {on} ({last.unverified_reason}): next-day check (heuristic)"),
+            None,
         )
     low_confidence_mcq = item is not None and item.form == "mcq" and (last.confidence or 4) <= 2
     if last.assisted:
@@ -130,6 +138,7 @@ def _rule(
             1,
             "without_choices" if low_confidence_mcq else "standard",
             (f"Correct with help {on}: next-day unaided attempt (heuristic)"),
+            None,
         )
     if low_confidence_mcq:
         return (
@@ -137,19 +146,10 @@ def _rule(
             1,
             "without_choices",
             (f"Low-confidence correct choice {on}: revisit without choices next day (heuristic)"),
+            None,
         )
-    gap, text = _success_gap(ctx, day)
-    return "success", gap, "standard", f"Correct {on}; {text}"
-
-
-def _success_gap(ctx: CourseContext, day: date) -> tuple[int, str]:
-    remaining = ctx.cal.days_remaining_on(day)
-    gap = max(1, round_half_up(SUCCESS_RATIO * remaining))
-    basis = "study days left" if ctx.cal.exam_date else "day horizon (no exam date)"
-    return gap, (
-        f"next check after max(1, round(0.2 x {remaining} {basis})) = {gap} day(s) "
-        "(near-uniform spacing heuristic)"
-    )
+    won = success(ctx, list(last.concept_ids), day)
+    return "success", won.gap, "standard", f"Correct {on}; {won.text}", won
 
 
 def _final_window(ctx: CourseContext, schedules: list[FamilySchedule]) -> list[FamilySchedule]:

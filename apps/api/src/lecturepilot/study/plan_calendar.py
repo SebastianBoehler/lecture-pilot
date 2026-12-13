@@ -2,7 +2,7 @@
 
 "Days remaining" counts study days from today up to but excluding the exam day, in the course
 timezone (else the global one). Day arithmetic uses local dates, so DST changes never shift a
-due date; elapsed-time rules (>=24 h) use absolute time in replay.
+due date; the one-sleep rule (later local day and >= 12 h) uses absolute time as well.
 """
 
 from __future__ import annotations
@@ -15,7 +15,6 @@ from zoneinfo import ZoneInfo
 from lecturepilot.study.knowledge import Course
 from lecturepilot.study.learner_state import LearnerState
 
-NO_EXAM_HORIZON_DAYS = 30  # heuristic horizon for the success gap when no exam date is set
 ENDGAME_FRACTION = 0.2
 FINAL_WINDOW = (3, 1)  # [exam - 3 d, exam - 1 d]
 SEALED_WINDOW = (5, 3)  # sealed paper 3-5 days before the exam
@@ -24,6 +23,7 @@ SEALED_WINDOW = (5, 3)  # sealed paper 3-5 days before the exam
 @dataclass(frozen=True)
 class CourseCalendar:
     tz: ZoneInfo
+    now: datetime
     today: date
     exam_date: date | None
     status: str  # active | no_exam | exam_today | exam_passed
@@ -80,9 +80,9 @@ class CourseCalendar:
     def local_date(self, ts: datetime) -> date:
         return ts.astimezone(self.tz).date()
 
-    def days_remaining_on(self, day: date) -> int:
+    def days_remaining_on(self, day: date) -> int | None:
         if self.exam_date is None:
-            return NO_EXAM_HORIZON_DAYS
+            return None
         return max(0, (self.exam_date - day).days)
 
     def window(self, bounds: tuple[int, int]) -> tuple[date, date] | None:
@@ -107,14 +107,14 @@ def course_calendar(
     today = now.astimezone(tz).date()
     exam = course.exam_date
     if exam is None:
-        return CourseCalendar(tz, today, None, "no_exam", None, None)
+        return CourseCalendar(tz, now, today, None, "no_exam", None, None)
     if exam < today:
-        return CourseCalendar(tz, today, exam, "exam_passed", 0, None)
+        return CourseCalendar(tz, now, today, exam, "exam_passed", 0, None)
     if exam == today:
-        return CourseCalendar(tz, today, exam, "exam_today", 0, None)
+        return CourseCalendar(tz, now, today, exam, "exam_today", 0, None)
     start = state.first_activity.astimezone(tz).date() if state.first_activity else today
     runway = max(1, (exam - min(start, today)).days)
-    return CourseCalendar(tz, today, exam, "active", (exam - today).days, runway)
+    return CourseCalendar(tz, now, today, exam, "active", (exam - today).days, runway)
 
 
 def round_half_up(value: float) -> int:

@@ -22,6 +22,8 @@ dependencies = [
   "python-multipart==0.0.32",
   "regex==2026.6.28",
   "uvicorn[standard]==0.38.0",
+  "sympy==1.14.0",
+  "pint==0.26.2",
 ]
 
 [build-system]

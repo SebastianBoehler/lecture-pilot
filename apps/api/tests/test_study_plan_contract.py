@@ -56,16 +56,18 @@ def test_worked_example_accepts_the_request_timezone(study):
         assert planned.json()["worked_solution_markdown"].strip()
 
 
-def test_today_weights_are_fractions_and_unbuilt_courses_are_localised(study):
+def test_today_weights_are_fractions_and_unbuilt_courses_point_to_setup(study):
     client, course_id = study
     client.post("/courses", json={"title": "Empty", "language": "de"})
-    today = client.get("/study/today", params={"locale": "de"}).json()
+    today = client.get("/study/today").json()
     course = next(c for c in today["courses"] if c["course_id"] == course_id)
     assert all(0 <= t["exam_weight"] <= 1 for t in course["uncovered"])
     empty = next(c for c in today["courses"] if not c["ready"])
-    assert empty["messages"] == [
-        "Lade Material hoch und baue die Wissensbasis auf, um einen Plan zu erhalten."
-    ]
+    assert empty["next_action"] == {
+        "kind": "setup",
+        "setup": "build_knowledge",
+        "beyond_today": False,
+    }
     assert "phase" in empty and empty["phase"] is None
     assert "days_remaining" in empty and empty["days_remaining"] is None
 

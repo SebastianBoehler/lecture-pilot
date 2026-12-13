@@ -1,6 +1,8 @@
-"""Today's plan over HTTP: entry ids, public text, method hiding, settings and overrides."""
+"""Today's plan over HTTP: entry ids, text codes, method hiding, settings and overrides."""
 
+import re
 from datetime import date, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -21,7 +23,7 @@ def course_of(today: dict, course_id: str) -> dict:
 
 def test_today_lists_entries_with_ids_and_public_text(study):
     client, course_id = study
-    response = client.get("/study/today", params={"timezone": "Europe/Berlin", "locale": "de"})
+    response = client.get("/study/today", params={"timezone": "Europe/Berlin"})
     assert response.status_code == 200, response.text
     assert "SECRET" not in response.text
     today = response.json()
@@ -29,13 +31,16 @@ def test_today_lists_entries_with_ids_and_public_text(study):
     course = course_of(today, course_id)
     assert course["ready"] and course["entries"]
     for entry in course["entries"]:
-        assert entry["entry_id"].startswith("p") and entry["label"] and entry["public_reason"]
+        assert entry["entry_id"].startswith("p") and entry["text"]["code"]
         if entry["hide_method_title"]:
             assert "reason" not in entry
     again = course_of(
         client.get("/study/today", params={"timezone": "Europe/Berlin"}).json(), course_id
     )
     assert [e["entry_id"] for e in again["entries"]] == [e["entry_id"] for e in course["entries"]]
+    action = course["next_action"]
+    assert action["kind"] == "entry" and action["entry_id"] == course["entries"][0]["entry_id"]
+    assert "waiting" not in course
 
 
 def test_starting_an_entry_issues_its_next_item(study):
@@ -59,6 +64,11 @@ def test_unbuilt_courses_are_listed_as_not_ready(client):
     course_id = client.post("/courses", json={"title": "Empty", "language": "en"}).json()["id"]
     course = course_of(client.get("/study/today").json(), course_id)
     assert course["ready"] is False and course["entries"] == []
+    assert course["next_action"] == {
+        "kind": "setup",
+        "setup": "build_knowledge",
+        "beyond_today": False,
+    }
 
 
 def test_bad_timezone_is_rejected(study):
@@ -71,7 +81,8 @@ def test_settings_round_trip_and_validate(study):
     assert client.get("/study/settings").json()["daily_minutes"] == 60
     saved = client.put("/study/settings", json={"daily_minutes": 90, "timezone": "Europe/Berlin"})
     assert saved.json() == {"daily_minutes": 90, "timezone": "Europe/Berlin"}
-    assert client.get("/study/today").json()["daily_minutes"] == 90
+    course = client.get("/study/today").json()["courses"][0]
+    assert (course["time_available"], course["time_basis"]) == (90, "default")
     bad = client.put("/study/settings", json={"daily_minutes": 90, "timezone": "Nowhere"})
     assert bad.status_code == 422
     assert client.put("/study/settings", json={"daily_minutes": -1}).status_code == 422
@@ -82,7 +93,19 @@ def test_overrides_are_logged(study):
     url = f"/courses/{course_id}/study/overrides"
     assert client.post(url, json={"kind": "set_course_minutes"}).status_code == 422
     assert client.post(url, json={"kind": "set_course_minutes", "value": 20}).status_code == 204
-    assert client.post(url, json={"kind": "skip_placement"}).status_code == 204
+    assert client.post(url, json={"kind": "skip_placement"}).status_code == 422  # system-owned
+    concepts = client.get(f"/courses/{course_id}/knowledge/concepts").json()["concepts"]
+    first = concepts[0]["id"]
+    unknown = {"kind": "deprioritise", "concept_ids": ["nope"]}
+    assert client.post(url, json=unknown).status_code == 422
+    aside = {"kind": "deprioritise", "concept_ids": [first]}
+    assert client.post(url, json=aside).status_code == 204
+    course = course_of(client.get("/study/today").json(), course_id)
+    assert (course["time_available"], course["time_basis"]) == (20, "pinned")
+    learning = [e for e in course["entries"] if e["kind"] in ("learn", "lesson", "placement")]
+    assert all(first not in e["concept_ids"] for e in learning)
+    back = {"kind": "reprioritise", "concept_ids": [first]}
+    assert client.post(url, json=back).status_code == 204
 
 
 def test_entry_start_uses_the_requested_timezone(study):
@@ -96,21 +119,43 @@ def test_entry_start_uses_the_requested_timezone(study):
     assert client.post(f"/courses/{course_id}/study/attempts", json=bad).status_code == 422
 
 
-@pytest.mark.parametrize(
-    "message",
-    [
-        "An open attempt needs 12 min beyond today's budget: finish it when you have time.",
-        "About 20 min already done today; 40 of 60 min left.",
-        "Placement is optional: skip it to start with worked examples instead. 2 more check(s) "
-        "did not fit today.",
-        "Review of 'Fourier' waits for the prerequisite check on 'Integrals' planned today",
-        "Sealed paper (90 min) is reserved for 2027-01-10 to 2027-01-12.",
-        "At 30 min/day, 2 topic(s) (exam weight 3.5) will not be reached before the exam: A, B",
-    ],
-)
-def test_planner_messages_are_localised(message):
-    from lecturepilot.study_api.plan_messages import localise
+def test_keep_going_offers_entries_beyond_todays_minutes(study):
+    client, course_id = study
+    url = f"/courses/{course_id}/study/overrides"
+    assert client.post(url, json={"kind": "set_course_minutes", "value": 1}).status_code == 204
+    course = course_of(client.get("/study/today").json(), course_id)
+    assert course["more_available"] > 0
+    assert course["next_action"]["beyond_today"] is True
+    more = client.post("/study/today/more", json={"course_id": course_id, "minutes": 1})
+    assert more.status_code == 200, more.text
+    body = more.json()
+    assert len(body["entries"]) == 1  # always at least one while any is offered
+    assert body["available"] == course["more_available"] - 1
+    entry = body["entries"][0]
+    assert entry["entry_id"] == course["next_action"]["entry_id"]
+    started = client.post(
+        f"/courses/{course_id}/study/attempts", json={"entry_id": entry["entry_id"]}
+    )
+    assert started.status_code == 201, started.text
+    missing = client.post("/study/today/more", json={"course_id": "nope"})
+    assert missing.status_code == 404
 
-    assert localise(message, "en") == message
-    german = localise(message, "de")
-    assert german != message and "{" not in german
+
+def _codes_in(path: Path) -> set[str]:
+    text = path.read_text(encoding="utf-8")
+    return set(re.findall(r'note\(\s*"([a-z_]+)"', text)) | set(
+        re.findall(r'code="([a-z_]+)"', text)
+    )
+
+
+def test_every_plan_text_code_is_documented():
+    root = Path(__file__).resolve().parents[3]
+    src = root / "apps/api/src/lecturepilot"
+    used = set().union(*(_codes_in(p) for p in [*src.glob("study/plan_*.py"),
+                                                 src / "study_api/plan_text.py"]))  # fmt: skip
+    used |= {"exam_today", "exam_passed", "resume_mock", "resume_sealed", "resume_worksheet"}
+    used |= {"review", "learn", "lesson", "probe", "placement", "mixed", "error_review"}
+    documented = set(
+        re.findall(r"^\| `([a-z_]+)`", (root / "docs/study-plan-codes.md").read_text(), re.M)
+    )
+    assert used and used <= documented, sorted(used - documented)

@@ -47,6 +47,8 @@ class AttemptDraft:
     paper: bool = False
     issued_at: datetime | None = None
     issue_seq: int | None = None
+    criteria_digest: str | None = None  # rubric meaning bound at issue (None: legacy issue)
+    grader_policy: str | None = None
     commit: AnswerCommitted | None = None
     commit_seq: int | None = None
     binding_error: str | None = None
@@ -75,6 +77,7 @@ class Fold:
     flagged: dict[tuple[str, int], int] = field(default_factory=dict)
     placement_skipped: bool = False
     course_minutes: int | None = None
+    deprioritised: set[str] = field(default_factory=set)
     warnings: list[str] = field(default_factory=list)
 
     def expose(self, item_id: str | None, seq: int, ts: datetime) -> None:
@@ -131,6 +134,8 @@ def _apply(fold: Fold, seq: int, event: StudyEvent) -> None:
             paper=event.paper,
             issued_at=event.ts,
             issue_seq=seq,
+            criteria_digest=event.criteria_digest,
+            grader_policy=event.grader_policy,
         )
     elif isinstance(event, HelpOpened):
         _apply_help(fold, seq, event)
@@ -173,6 +178,10 @@ def _apply(fold: Fold, seq: int, event: StudyEvent) -> None:
             fold.placement_skipped = True
         elif event.action == "set_course_minutes":
             fold.course_minutes = event.minutes
+        elif event.action == "deprioritise":
+            fold.deprioritised |= set(event.concept_ids or [])
+        elif event.action == "reprioritise":
+            fold.deprioritised -= set(event.concept_ids or [])
 
 
 def _apply_help(fold: Fold, seq: int, event: HelpOpened) -> None:
