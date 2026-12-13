@@ -150,7 +150,8 @@ criteria_met[]}` → `GradeView`. An overturn (the learner's own verdict) that c
 - `POST /attempts/{aid}/correction` JSON `{markdown, choice?}` → `{success,
 feedback_markdown}`. One correction when the grade shows an error; a wrong MCQ choice needs
   the right `choice` plus a one-line `markdown` why, repeatable until right. The check sees
-  the original answer (all fields and photos) and the missed criteria.
+  the original answer (all fields and photos) and the missed criteria. If the model check
+  fails, the correction is saved with `success: null` (unchecked) and the attempt is done.
 - `GET /attempts/{aid}/images/{name}` → `image/png|jpeg` (answer images and paper photos).
 
 ## Mocks, worksheets and PDFs

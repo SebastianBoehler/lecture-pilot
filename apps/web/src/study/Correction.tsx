@@ -50,7 +50,7 @@ export function Revise({
                 : c("Still incorrect", "Noch fehlerhaft")}
             </p>
           )}
-          {a.correction.success === false && helpAllowed && (
+          {a.correction.success !== true && helpAllowed && (
             <fieldset className="row" disabled={help.isPending}>
               <button onClick={() => help.mutate("worked_step")}>
                 {c("Show worked step", "Lösungsschritt zeigen")}

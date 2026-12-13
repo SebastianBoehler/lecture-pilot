@@ -72,3 +72,22 @@ def test_paper_work_never_uploaded_limits_the_check_to_the_revision(study, monke
     call = correction_call(fake)
     assert "no photo was uploaded" in call.prompt
     assert "not available: judge only the revised step" in call.prompt and not call.images
+
+
+def test_a_correction_that_cannot_be_checked_is_recorded_and_the_day_goes_on(study):
+    from lecturepilot.llm.model_client import ModelExecutionError
+
+    client, course_id, fake = study
+
+    def no_credits(call):
+        raise ModelExecutionError("OpenAI API credits are exhausted.")
+
+    fake.handlers["study.correction"] = no_credits
+    url = finished(client, course_id, "num-one", numeric="7.5")
+    response = client.post(f"{url}/correction", json={"markdown": "Divide by 3 first."})
+    assert response.status_code == 200, response.text
+    assert response.json()["success"] is None
+    assert "could not be checked" in response.json()["feedback_markdown"]
+    view = client.get(url).json()
+    assert view["correction"]["success"] is None and view["correction_allowed"] is False
+    assert view["stage"] == "done"

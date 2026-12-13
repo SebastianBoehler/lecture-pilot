@@ -56,7 +56,7 @@ export type Help = {
   before_commit: boolean;
   at?: string | null;
 };
-export type Correction = { success: boolean; feedback_markdown: string };
+export type Correction = { success: boolean | null; feedback_markdown: string };
 export type Attempt = {
   attempt_id: string;
   stage: "issued" | "committed" | "rated" | "revealed" | "graded" | "correcting" | "done";

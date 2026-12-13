@@ -82,12 +82,12 @@ class GradeView(Wire):
 class CorrectionView(Wire):
     markdown: str
     choice: str | None = None
-    success: bool
+    success: bool | None
     feedback_markdown: str
 
 
 class CorrectionResult(Wire):
-    success: bool
+    success: bool | None  # None: could not be checked (no model); the plan moves on
     feedback_markdown: str
 
 

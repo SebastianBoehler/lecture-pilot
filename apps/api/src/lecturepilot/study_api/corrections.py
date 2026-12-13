@@ -2,7 +2,7 @@
 
 A wrong MCQ choice is corrected by choosing the right option plus a one-line why (checked
 deterministically; repeatable until right). Other items get one correction, checked by one
-structured call that looks only at the first faulty step. After the cache boundary that call
+structured call (if that call fails, the correction is recorded as unchecked so the day goes on) that looks only at the first faulty step. After the cache boundary that call
 sees the learner's whole original answer (structured fields and photos), the missed criteria
 and the feedback given; paper work that was never uploaded limits it to checking the revised
 step against the rubric.
@@ -12,9 +12,11 @@ from __future__ import annotations
 
 from fastapi import HTTPException
 from fastapi.concurrency import run_in_threadpool
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
 
+from lecturepilot.llm.model_client import ModelExecutionError
 from lecturepilot.llm.provider_json_schema import provider_json_schema
+from lecturepilot.llm.providers import ProviderConfigurationError
 from lecturepilot.study.events import CorrectionSubmitted
 from lecturepilot.study_api.answer_text import UNSEEN, describe_answer
 from lecturepilot.study_api.answers import image_bytes, load_answer
@@ -22,7 +24,7 @@ from lecturepilot.study_api.attempt_meta import CorrectionRecord, read_meta, upd
 from lecturepilot.study_api.attempt_models import CorrectionResult
 from lecturepilot.study_api.attempt_views import attempt_view, load
 from lecturepilot.study_api.grader import grade_context
-from lecturepilot.study_api.model_seam import StudyCall, StudyModels
+from lecturepilot.study_api.model_seam import StudyCall, StudyModels, public_error
 from lecturepilot.study_api.store import StudyStore, now
 
 
@@ -121,9 +123,13 @@ async def correct(
             images=tuple(images),
             max_tokens=1_500,
         )
-        output = (await models.structured.complete(call)).output
-        parsed = CorrectionOut.model_validate(output)
-        success, feedback = parsed.success, parsed.feedback_markdown
+        try:
+            output = (await models.structured.complete(call)).output
+            parsed = CorrectionOut.model_validate(output)
+            success, feedback = parsed.success, parsed.feedback_markdown
+        except (ModelExecutionError, ProviderConfigurationError, ValidationError) as exc:
+            # Unchecked, not failed: the correction is recorded so the plan moves on.
+            success, feedback = None, f"This correction could not be checked. {public_error(exc)}"
     return await run_in_threadpool(
         _record, store, course_id, attempt_id, markdown, choice, success, feedback
     )

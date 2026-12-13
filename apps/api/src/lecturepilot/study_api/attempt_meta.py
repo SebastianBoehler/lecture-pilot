@@ -38,7 +38,7 @@ class GradeJob(Meta):
 class CorrectionRecord(Meta):
     markdown: str
     choice: str | None = None
-    success: bool
+    success: bool | None  # None: the check itself failed
     feedback_markdown: str
     at: str
 
