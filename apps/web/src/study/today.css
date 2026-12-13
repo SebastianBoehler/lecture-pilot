@@ -1,6 +1,6 @@
 .study.plan-day,
 .study.plan-content {
-  gap: clamp(18px, 2vw, 28px);
+  gap: clamp(18px, 2vw, 20px);
   align-items: start;
 }
 .plan-hero[data-neutral] {
@@ -70,6 +70,8 @@
   margin: 0.9em 0;
 }
 .plan-hero figure {
+  width: min(100%, 420px);
+  justify-self: center;
   color: inherit;
   min-width: 0;
 }
@@ -106,7 +108,7 @@
   align-items: center;
   gap: 14px;
   grid-template-columns: auto 1fr auto;
-  padding: 10px 0;
+  padding: 8px 0;
 }
 .plan-below li + li {
   border-top: 1px solid var(--color-border-primary);
