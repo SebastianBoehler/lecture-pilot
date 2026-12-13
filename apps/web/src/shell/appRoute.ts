@@ -1,6 +1,7 @@
 export type CourseTab = "today" | "map" | "lessons" | "exam" | "progress";
 
 export type AppRoute =
+  | { view: "missing" }
   | { view: "courses" }
   | { view: "course-new" }
   | { view: "course"; courseId: string; tab: CourseTab }
@@ -30,7 +31,8 @@ export function readAppRoute(location: Pick<Location, "pathname">): AppRoute {
     return { view: "worksheet", worksheetId: courseId };
   if (root === "profile" && segments.length === 1) return { view: "profile" };
   if (root === "privacy" && segments.length === 1) return { view: "privacy" };
-  if (root !== "courses" || !courseId) return { view: "courses" };
+  if (!root || (root === "courses" && !courseId)) return { view: "courses" };
+  if (root !== "courses") return { view: "missing" };
   if (courseId === "new" && segments.length === 2) return { view: "course-new" };
   if (segments.length === 4 && conceptId) {
     if (section === "attempts") return { view: "attempt", courseId, attemptId: conceptId };
@@ -53,11 +55,13 @@ export function readAppRoute(location: Pick<Location, "pathname">): AppRoute {
   if (segments.length === 2 || (segments.length === 3 && tab)) {
     return { view: "course", courseId, tab: tab ?? "today" };
   }
-  return { view: "courses" };
+  return { view: "missing" };
 }
 
 export function routePath(route: AppRoute): string {
   switch (route.view) {
+    case "missing":
+      return "/404";
     case "courses":
       return "/";
     case "course-new":

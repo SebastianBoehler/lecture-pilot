@@ -1,4 +1,5 @@
 import { lazy, Suspense } from "react";
+import { useCopy } from "./study/ui";
 import { Today } from "./study/Today";
 import { CourseForm } from "./courses/CourseForm";
 import { CourseList } from "./courses/CourseList";
@@ -25,7 +26,31 @@ type AppRoutesProps = {
 export function AppRoutes({ courses, learnerProfile, route, go }: AppRoutesProps) {
   const { t } = useI18n();
 
+  const c = useCopy();
+  const missing = (title: string, error?: string | null) => (
+    <main className="course-screen compact-screen">
+      <h1>{title}</h1>
+      {error ? (
+        <div className="study" role="alert">
+          <p>{error}</p>
+          <button onClick={() => void courses.refresh()}>{t("courses.retry")}</button>
+        </div>
+      ) : (
+        <p>
+          {c(
+            "Check the address or choose a course to continue.",
+            "Prüfe die Adresse oder wähle einen Kurs, um fortzufahren.",
+          )}
+        </p>
+      )}
+      <button className="primary-button" onClick={() => go({ view: "courses" }, true)}>
+        {t("courses.title")}
+      </button>
+    </main>
+  );
   switch (route.view) {
+    case "missing":
+      return missing(c("Page not found", "Seite nicht gefunden"));
     case "courses":
       return (
         <CourseList
@@ -65,12 +90,11 @@ export function AppRoutes({ courses, learnerProfile, route, go }: AppRoutesProps
   const course = courses.courses?.find((item) => item.id === courseId);
   if (!course) {
     if (!courses.courses && !courses.error) return <ViewLoadingState />;
-    return (
-      <main className="course-screen">
-        <p className="form-error" role="alert">
-          {courses.error ?? t("course.notFound")}
-        </p>
-      </main>
+    return missing(
+      courses.error
+        ? c("Couldn’t load the course", "Kurs konnte nicht geladen werden")
+        : t("course.notFound"),
+      courses.error,
     );
   }
   const openCourse = () => go({ view: "course", courseId, tab: "today" });
@@ -134,8 +158,8 @@ export function AppRoutes({ courses, learnerProfile, route, go }: AppRoutesProps
 function ViewLoadingState() {
   const { t } = useI18n();
   return (
-    <main className="route-loading" aria-busy="true">
+    <div className="route-loading" aria-busy="true">
       <p role="status">{t("app.loadingView")}</p>
-    </main>
+    </div>
   );
 }
