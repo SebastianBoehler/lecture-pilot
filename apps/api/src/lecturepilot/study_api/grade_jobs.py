@@ -130,12 +130,19 @@ def record_result(
             return  # superseded: this job's result no longer describes the attempt
         if machine_grade(data, attempt_id) is not None:
             return
+        error = why.get("error")
         if output is not None:
-            fields = graded_fields(output, why.get("model", ""), pending.settled)
-            append_grade(store, course_id, pending.item, attempt_id, fields)
-            update_meta(data.paths, attempt_id, lambda m: setattr(m, "grade_job", None))
-            return
-        failed = job.model_copy(update={"status": "failed", "error": why["error"][:300]})
+            try:
+                fields = graded_fields(output, why.get("model", ""), pending.settled)
+                append_grade(store, course_id, pending.item, attempt_id, fields)
+            except ValueError as invalid:  # pydantic ValidationError included
+                # Recorded as a failed job (regrade retries); never re-called on every poll.
+                log.warning("grade of %s could not be recorded", attempt_id)
+                error = f"grade could not be recorded: {type(invalid).__name__}"
+            else:
+                update_meta(data.paths, attempt_id, lambda m: setattr(m, "grade_job", None))
+                return
+        failed = job.model_copy(update={"status": "failed", "error": (error or "failed")[:300]})
         update_meta(data.paths, attempt_id, lambda m: setattr(m, "grade_job", failed))
 
 

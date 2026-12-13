@@ -150,6 +150,8 @@ def _located(verdict: dict, typed: str, image_count: int) -> dict:
         quote = None
     if region is not None and not _valid_region(region, image_count):
         region = None
+    if region is not None and region["box"] is not None:
+        region = {**region, "box": tuple(region["box"])}  # the event's strict 4-tuple
     outcome = verdict["outcome"]
     basis = "quote" if quote else ("region" if region else "judgement")
     if outcome == "met" and basis == "judgement":
