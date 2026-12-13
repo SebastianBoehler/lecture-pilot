@@ -18,7 +18,7 @@ import type { CanvasCommand, VoiceEvent } from "./voiceTypes";
 export type VoiceRequest = VoiceScope & { history_id?: string; assisted?: boolean };
 type Options = {
   onCommand: (command: CanvasCommand, ack: Ack) => void;
-  onConnected?: (call: { historyId: string; mode: string }) => void;
+  onConnected?: (call: { historyId: string }) => void;
 };
 
 export function useVoiceCall({ onCommand, onConnected }: Options) {
@@ -95,7 +95,6 @@ export function useVoiceCall({ onCommand, onConnected }: Options) {
             type: "connected",
             voiceId: open.voiceId,
             historyId: open.historyId,
-            mode: open.mode,
           });
           handlers.current.onConnected?.(open);
         },
@@ -113,9 +112,11 @@ export function useVoiceCall({ onCommand, onConnected }: Options) {
     (action: "down" | "up" | "cancel" | "stop") => {
       const open = connection.current;
       if (!open) return;
-      turn(course.current, open.voiceId, action).catch(() => {
+      turn(course.current, open.voiceId, action).catch((error) => {
         teardown();
-        dispatch({ type: "fail", problem: "lost" });
+        const problem = error instanceof VoiceFailure ? error.problem : "lost";
+        if (problem === "lost") dispatch({ type: "fail", problem });
+        else dispatch({ type: "end", reason: problem });
       });
     },
     [teardown],

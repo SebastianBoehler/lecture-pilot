@@ -11,7 +11,7 @@ import { ViewChip } from "./view/ViewChips";
 export type Entry =
   | { kind: "text"; question: string; reply: Reply; at: number }
   | ({ kind: "voice"; call: string; at: number } & Caption);
-export type Thread = { entries: Entry[]; historyId?: string };
+export type Thread = { entries: Entry[]; historyId?: string; draft?: string };
 type Row =
   Entry | ({ kind: "live"; at: number } & Caption) | { kind: "view"; at: number; index: number };
 

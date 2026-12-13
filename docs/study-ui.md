@@ -92,17 +92,22 @@ next_due_at, item_count, has_lesson, owner_flags.not_examined, delayed_passes, f
 - `canvasTargets.ts` registers only mounted lesson, block, item and source elements.
   Focusing a missing target fails without opening or generating material.
 - One dock serves text and voice with one transcript (`Transcript.tsx`): text turns, voice
-  captions and view chips in arrival order. Voice is push-to-talk only (hold the button
-  or Space, or Enter to latch); a press during a reply barges in. `voice/` holds the call
-  state machine, the WebRTC transport and the controls; [voice tutor](voice.md) has the
-  wire contract. During an unaided attempt a call is listen-only until the learner opts
-  into assisted practice, which starts a fresh call.
+  captions and view chips in arrival order. Voice is push-to-talk only (hold the button,
+  or Enter to latch; Space only on the talk button or plain reading text of the study
+  view); a press during a reply barges in. Collapsed during a call, the dock keeps status,
+  meter, the last two captions, talk and End. The composer draft lives in the session
+  thread, so a call never loses it; Use text ends the call and keeps its captions. `voice/`
+  holds the call state machine, the WebRTC transport (audio only, no data channel) and the
+  controls; [voice tutor](voice.md) has the wire contract. During an unaided attempt voice
+  starts only after the assisted consent, like text.
 - Canvas commands (`focus`, `highlight`, `open_page`, `show_plot`, `open_lesson`) from
   either stream go through `view/useCanvasCommands.ts`: serial, once per id, at most one
-  annotation and one viewer, never taking focus. Wheel, touch, scroll keys or a selection
-  pause following; paused voice commands are acknowledged `deferred`. A voice command is
-  acknowledged `shown` only after the target is painted and visible above the dock;
-  text-chat commands are never acknowledged.
+  annotation and one viewer, never taking focus; a reset drops queued ones. Wheel, touch,
+  scroll keys or a selection pause following, also while a target loads. A voice command
+  gets exactly one ack: `deferred` while paused (resume shows it without another ack),
+  `shown` only once its own target (the lesson heading, the exact quote, the viewer) is
+  painted and visible above the dock, else `failed`. A quote that cannot be marked exactly
+  is not shown at all. Text-chat commands are never acknowledged.
 
 ## Attempts, lessons and tutor
 

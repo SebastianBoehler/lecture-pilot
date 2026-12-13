@@ -1,72 +1,20 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { beforeEach, expect, it } from "vitest";
 import { renderWithI18n } from "../../test/renderWithI18n";
 import { useVoiceCall } from "./useVoiceCall";
 import { VoiceControls } from "./VoiceControls";
 import type { CanvasCommand } from "./voiceTypes";
+import { FakeSource, clock, emit, installVoiceFakes, peers, posted, api, track } from "./fakeVoice";
 
-const track = { enabled: true, stop: vi.fn() };
-class FakeSource {
-  static last: FakeSource;
-  static CLOSED = 2;
-  readyState = 1;
-  onmessage: ((m: { data: string }) => void) | null = null;
-  onerror: (() => void) | null = null;
-  constructor(readonly url: string) {
-    FakeSource.last = this;
-  }
-  close = vi.fn();
-}
-class FakePeer {
-  localDescription = { sdp: "v=0 offer" };
-  connectionState = "new";
-  ontrack = null;
-  onconnectionstatechange = null;
-  addTrack = vi.fn();
-  createOffer = async () => ({ type: "offer", sdp: "v=0 offer" });
-  setLocalDescription = async () => undefined;
-  setRemoteDescription = vi.fn(async () => undefined);
-  close = vi.fn();
-}
-type Call = { url: string; method: string; body: unknown };
-let calls: Call[];
 let status = 201;
-const posted = (suffix: string) =>
-  calls.filter((c) => c.url.endsWith(suffix)).map((c) => c.body as Record<string, unknown>);
-
 beforeEach(() => {
-  calls = [];
   status = 201;
-  track.enabled = true;
-  vi.stubGlobal("navigator", {
-    ...navigator,
-    mediaDevices: {
-      getUserMedia: async () => ({ getTracks: () => [track], getAudioTracks: () => [track] }),
-    },
+  installVoiceFakes((url) => {
+    if (!url.endsWith("/voice/calls")) return undefined;
+    if (status === 503) return Response.json({ detail: "no key" }, { status: 503 });
+    if (status === 409)
+      return Response.json({ detail: "Asking now counts as help.", attempt_id: "a1" }, { status: 409 }); // prettier-ignore
   });
-  vi.stubGlobal("RTCPeerConnection", FakePeer);
-  vi.stubGlobal("EventSource", FakeSource);
-  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (url: string, init?: RequestInit) => {
-      const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
-      calls.push({ url: String(url), method: init?.method ?? "GET", body });
-      if (String(url).endsWith("/voice/calls")) {
-        if (status === 503) return Response.json({ detail: "no key" }, { status: 503 });
-        if (status === 409)
-          return Response.json(
-            { detail: "Asking now counts as help.", attempt_id: "a1" },
-            { status: 409 },
-          );
-        return Response.json(
-          { sdp: "v=0 answer", voice_id: "v1", history_id: "h1", mode: "tutor" },
-          { status: 201 },
-        );
-      }
-      return Response.json({ ok: true });
-    }),
-  );
 });
 
 const received: CanvasCommand[] = [];
@@ -79,14 +27,15 @@ function Harness() {
   });
   return (
     <>
+      <main className="course-screen">
+        <p>Reading text</p>
+        <input aria-label="Answer" />
+      </main>
       <button onClick={() => voice.start("course", { concept_id: "c1" })}>Go</button>
       <VoiceControls voice={voice} onRetry={() => undefined} onUseText={() => undefined} />
     </>
   );
 }
-const emit = (event: Record<string, unknown>) =>
-  act(() => FakeSource.last.onmessage?.({ data: JSON.stringify({ n: 1, ...event }) }));
-const clock = { elapsed_seconds: 0, silent_seconds: 0, max_seconds: 1800, silence_seconds: 180 };
 
 it("connects through the server, talks with push-to-talk and barges in", async () => {
   renderWithI18n(<Harness />);
@@ -95,8 +44,13 @@ it("connects through the server, talks with push-to-talk and barges in", async (
   expect(posted("/voice/calls")[0]).toEqual({ sdp: "v=0 offer", concept_id: "c1" });
   expect(track.enabled).toBe(false); // the mic stays closed until a press
   expect(FakeSource.last.url).toContain("/voice/v1/events");
-  emit({ type: "ready", voice_id: "v1", history_id: "h1", mode: "tutor", ...clock } as never);
+  expect(peers[0].createDataChannel).not.toHaveBeenCalled(); // session control stays server-side
+  emit({ type: "ready", voice_id: "v1", history_id: "h1", ...clock } as never);
 
+  fireEvent.keyDown(document.body, { key: " " }); // no reading surface clicked yet
+  fireEvent.keyDown(screen.getByLabelText("Answer"), { key: " " }); // typing keeps its Space
+  expect(screen.getByRole("status")).toHaveTextContent("Ready · Mic off");
+  fireEvent.pointerDown(screen.getByText("Reading text"));
   fireEvent.keyDown(document.body, { key: " " });
   expect(screen.getByRole("status")).toHaveTextContent("Mic on");
   expect(track.enabled).toBe(true);
@@ -136,7 +90,7 @@ it("connects through the server, talks with push-to-talk and barges in", async (
   fireEvent.click(screen.getByRole("button", { name: "End" }));
   expect(screen.getByRole("status")).toHaveTextContent("Call ended");
   await waitFor(() =>
-    expect(calls.some((c) => c.method === "DELETE" && c.url.endsWith("/voice/v1"))).toBe(true),
+    expect(api.calls.some((c) => c.method === "DELETE" && c.url.endsWith("/voice/v1"))).toBe(true),
   );
   expect(FakeSource.last.close).toHaveBeenCalled();
 });
@@ -164,4 +118,17 @@ it("asks for assisted consent when the topic has an unanswered problem", async (
   fireEvent.click(screen.getByText("Go"));
   expect(await screen.findByText("Asking now counts as help.")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Retry" })).toBeNull(); // retrying would fail again
+});
+
+it("says why when the server ended the call at a push-to-talk press", async () => {
+  renderWithI18n(<Harness />);
+  fireEvent.click(screen.getByText("Go"));
+  await screen.findByText("Ready · Mic off");
+  api.reply = (url) =>
+    url.endsWith("/ptt")
+      ? Response.json({ detail: "ended", reason: "exam_conditions" }, { status: 409 })
+      : undefined;
+  fireEvent.keyDown(screen.getByRole("button", { name: "Hold to talk" }), { key: " " });
+  expect(await screen.findByText("Voice is off during exams and open mocks.")).toBeVisible();
+  expect(track.stop).toHaveBeenCalled();
 });

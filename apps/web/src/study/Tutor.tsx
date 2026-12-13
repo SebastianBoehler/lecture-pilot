@@ -108,6 +108,8 @@ export function Tutor({
   const [live, setLive] = useState("");
   const [sending, setSending] = useState(false);
   const [dictating, setDictating] = useState(false);
+  const [wantVoice, setWantVoice] = useState(false); // Voice waits for the assisted consent
+  const [textMode, setTextMode] = useState(false); // "Use text" after a call: composer back
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
   const call = voice.call;
@@ -116,11 +118,11 @@ export function Tutor({
   const helpGranted = assisted ? accepted : needsConsent && accepted;
   const requested = useRef(false);
   useEffect(() => {
-    if (voice.live && isLive(phase) && call.state.mode === "tutor" && requested.current) {
+    if (voice.live && isLive(phase) && requested.current) {
       requested.current = false;
       onAssisted?.(); // the server recorded the help: refetch before showing it
     }
-  }, [voice.live, phase, call.state.mode, onAssisted]);
+  }, [voice.live, phase, onAssisted]);
 
   async function send(message: string) {
     const abort = new AbortController();
@@ -157,12 +159,20 @@ export function Tutor({
   }
   const startVoice = (help = helpGranted) => {
     setOpen(true);
+    setTextMode(false);
     requested.current = help;
     voice.start(help || undefined);
   };
+  const beginVoice = (help = helpGranted) => (consented() ? startVoice(help) : voice.open());
+  const accept = () => {
+    setAccepted(true);
+    if (wantVoice) beginVoice(true);
+    setWantVoice(false);
+  };
+  // End (not cancel) keeps the call's captions, so the session saves them to this thread.
   const useText = () => {
-    if (calling) call.end();
-    call.cancel();
+    if (calling || phase === "consent") call.end();
+    setTextMode(true);
     setOpen(true);
     requestAnimationFrame(() => document.getElementById("tutor-message")?.focus());
   };
@@ -173,6 +183,12 @@ export function Tutor({
       : null;
   const voiceBlocked = voice.live && phase === "blocked";
   const liveCaptions = voice.live && calling ? call.state.captions : [];
+  const controls = voice.live && !textMode && phase !== "idle" && phase !== "consent";
+  const draft = {
+    initialDraft: thread.draft,
+    onDraftChange: (text: string) =>
+      update((old) => (old.draft === text ? old : { ...old, draft: text })),
+  };
   return (
     <>
       <div className="scope">{title}</div>
@@ -194,8 +210,9 @@ export function Tutor({
           aria-describedby={voiceReason ? region + "-voice" : undefined}
           onClick={() => {
             setOpen(true);
-            if (consented()) startVoice();
-            else voice.open();
+            if (assisted && !accepted)
+              setWantVoice(true); // consent first, then the call
+            else beginVoice();
           }}
         >
           {c("Voice", "Sprachmodus")}
@@ -203,29 +220,21 @@ export function Tutor({
         {!canvas.following && <FollowControl canvas={canvas} />}
         {voiceReason && <small id={region + "-voice"}>{voiceReason}</small>}
       </div>
+      {controls && !open && (
+        <VoiceControls compact voice={call} onRetry={() => startVoice()} onUseText={useText} />
+      )}
       <div id={region} hidden={!open || !!blocked} className="dock-body">
-        {assisted && !accepted && !calling ? (
-          <Consent tutor accept={() => setAccepted(true)} />
-        ) : null}
-        {voice.live && calling && call.state.mode === "tutor" && helpGranted && assisted && (
+        {assisted && !accepted && !calling ? <Consent tutor accept={accept} /> : null}
+        {voice.live && calling && helpGranted && assisted && (
           <small>{c("Assisted practice", "Unterstützte Übung")}</small>
         )}
-        {voice.live && phase === "error" && call.state.problem === "consent" && (
+        {controls && phase === "error" && call.state.problem === "consent" && (
           <Consent
             tutor
             accept={() => {
               setNeedsConsent(true);
               setAccepted(true);
               startVoice(true);
-            }}
-          />
-        )}
-        {voice.live && calling && call.state.mode === "listen" && !accepted && (
-          <Consent
-            tutor
-            accept={() => {
-              setAccepted(true);
-              startVoice(true); // a fresh call, bound to the same history, with help on record
             }}
           />
         )}
@@ -245,7 +254,7 @@ export function Tutor({
             <Text text={live} />
           </div>
         )}
-        {needsConsent && !accepted && <Consent tutor accept={() => setAccepted(true)} />}
+        {needsConsent && !accepted && <Consent tutor accept={accept} />}
         {voice.live && phase === "consent" ? (
           <VoiceConsent
             accept={() => {
@@ -258,14 +267,15 @@ export function Tutor({
             }}
             cancel={call.cancel}
           />
-        ) : voice.live && phase !== "idle" ? (
-          <VoiceControls voice={call} onRetry={() => startVoice()} onUseText={useText} />
+        ) : controls ? (
+          open && <VoiceControls voice={call} onRetry={() => startVoice()} onUseText={useText} />
         ) : (
           (!assisted || accepted) && (
             <TutorComposer
               pending={disabled || (needsConsent && !accepted)}
               onSendMessage={send}
               onDictation={setDictating}
+              {...draft}
             />
           )
         )}

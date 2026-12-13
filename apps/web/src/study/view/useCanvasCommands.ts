@@ -1,6 +1,8 @@
 // One processor for canvas commands from text chat and voice (VOICE-UI-SPEC "Canvas").
 // Commands run in arrival order, once per id. One annotation and one viewer at most. A
-// voice command is acknowledged only after the target is painted and visible.
+// voice command is acknowledged exactly once: "shown" only after its own target (a lesson's
+// heading, the exact quote, the viewer) is painted and visible, "deferred" while the learner
+// has paused following (a later resume shows it without a second ack), else "failed".
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Go } from "../../shell/appRoute";
 import type { CanvasCommand } from "../voice/voiceTypes";
@@ -36,9 +38,10 @@ export function useCanvasCommands(cid: string | undefined, go: Go | undefined) {
   const seen = useRef(new Set<string>());
   const annotation = useRef<(() => void) | null>(null);
   const shown = useRef<Viewer["command"][]>([]);
-  const deferred = useRef<{ command: CanvasCommand; ack?: Ack } | null>(null);
+  const deferred = useRef<CanvasCommand | null>(null);
   const origin = useRef<number | null>(null);
   const queue = useRef(Promise.resolve());
+  const generation = useRef(0); // reset() drops queued work
   const target = useRef({ cid, go });
   useLayoutEffect(() => {
     target.current = { cid, go };
@@ -108,11 +111,15 @@ export function useCanvasCommands(cid: string | undefined, go: Go | undefined) {
       }
       const root = await until(() => lessonRoot(concept_id, revision));
       if (!root) return "unavailable";
+      if (!followingRef.current) return "paused"; // the learner moved while it loaded
+      const heading = root.querySelector<HTMLElement>("h1, h2") ?? root;
+      reveal(heading.getBoundingClientRect());
       await painted();
-      return isVisible(root.getBoundingClientRect()) ? "shown" : "failed";
+      return isVisible(heading.getBoundingClientRect()) ? "shown" : "failed";
     }
     const root = await until(() => lessonRoot(concept_id, revision), 1_500);
     if (!root) return "unavailable";
+    if (!followingRef.current) return "paused";
     const block = command.type === "focus" ? command.payload.target : command.payload.block_id;
     const element = resolveTarget(root, block);
     if (!element) return "unavailable";
@@ -129,14 +136,7 @@ export function useCanvasCommands(cid: string | undefined, go: Go | undefined) {
     const range = findQuote(root, block, quote, occurrence);
     if (!range) return "unavailable";
     const marked = mark(range);
-    if (!marked) {
-      // The quote crosses element boundaries and the highlight API is missing: ring the block.
-      reveal(element.getBoundingClientRect());
-      ring(element, reducedMotion());
-      annotation.current = () => element.classList.remove("canvas-ring", "canvas-ring-static");
-      await painted();
-      return isVisible(element.getBoundingClientRect()) ? "shown" : "failed";
-    }
+    if (!marked) return "unavailable"; // never a block ring in place of the exact quote
     annotation.current = marked.clear;
     reveal(marked.rect());
     await painted();
@@ -145,14 +145,15 @@ export function useCanvasCommands(cid: string | undefined, go: Go | undefined) {
 
   const run = useCallback(
     async (command: CanvasCommand, ack?: Ack) => {
-      if (!followingRef.current) {
-        deferred.current = { command, ack };
-        status(command.id, "paused");
-        await ack?.("deferred").catch(() => undefined);
+      const result = followingRef.current
+        ? await present(command).catch((): ViewStatus => "failed")
+        : "paused";
+      status(command.id, result);
+      if (result === "paused") {
+        deferred.current = command; // resume shows it; the deferral was its one ack
+        await ack?.("deferred").catch(() => status(command.id, "ack_failed"));
         return;
       }
-      const result = await present(command).catch((): ViewStatus => "failed");
-      status(command.id, result);
       if (!ack) return;
       const reply = result === "shown" ? ack("shown") : ack("failed");
       await reply.catch(() => status(command.id, "ack_failed"));
@@ -166,7 +167,10 @@ export function useCanvasCommands(cid: string | undefined, go: Go | undefined) {
       if (seen.current.has(command.id)) return;
       seen.current.add(command.id);
       setViews((all) => [...all, { command, status: "pending", at: Date.now() }]);
-      queue.current = queue.current.then(() => run(command, ack));
+      const mine = generation.current;
+      queue.current = queue.current.then(() =>
+        mine === generation.current ? run(command, ack) : ack?.("failed").catch(() => undefined),
+      );
     },
     [run],
   );
@@ -186,7 +190,7 @@ export function useCanvasCommands(cid: string | undefined, go: Go | undefined) {
     setFollowing(true);
     const latest = deferred.current;
     deferred.current = null;
-    if (latest) queue.current = queue.current.then(() => run(latest.command, latest.ack));
+    if (latest) queue.current = queue.current.then(() => run(latest)); // no second ack
   }, [run, setFollowing]);
 
   const close = useCallback(() => {
@@ -210,6 +214,7 @@ export function useCanvasCommands(cid: string | undefined, go: Go | undefined) {
   }, [setFollowing]);
 
   const reset = useCallback(() => {
+    generation.current += 1;
     clearAnnotation();
     setViewer(null);
     setViews([]);

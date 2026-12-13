@@ -1,6 +1,6 @@
 // Pure voice call state machine (VOICE-UI-SPEC "Call states"). Transport lives in
 // voiceTransport.ts; the hook (useVoiceCall.ts) feeds actions in.
-import type { Clock, EndReason, VoiceEvent, VoiceMode } from "./voiceTypes";
+import type { Clock, EndReason, VoiceEvent } from "./voiceTypes";
 
 export type Phase =
   | "idle"
@@ -41,7 +41,6 @@ export type VoiceState = {
   detail?: string;
   voiceId?: string;
   historyId?: string;
-  mode?: VoiceMode;
   captions: Caption[];
   cost: number | null;
   clock: { elapsed: number; silent: number; max: number; silence: number; at: number } | null;
@@ -51,7 +50,7 @@ export type Action =
   | { type: "open" }
   | { type: "cancel" }
   | { type: "connecting" }
-  | { type: "connected"; voiceId: string; historyId: string; mode: VoiceMode }
+  | { type: "connected"; voiceId: string; historyId: string }
   | { type: "event"; event: VoiceEvent; at: number; wall: number }
   | { type: "press"; latched?: boolean; at: number }
   | { type: "release" }

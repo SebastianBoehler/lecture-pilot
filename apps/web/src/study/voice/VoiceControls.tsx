@@ -1,149 +1,34 @@
+// The call's controls in the dock. Expanded: status, meter, talk, Stop reply, End, Use text.
+// Compact (dock collapsed during a call): status, meter, the last two captions, talk, End.
+// Only one instance is mounted at a time, so Space has exactly one owner.
 import { useEffect, useLayoutEffect, useRef, type PointerEvent } from "react";
-import { useI18n } from "../../i18n/i18n";
 import { useCopy } from "../ui";
-import { elapsed, isLive, warning, type VoiceState } from "./voiceReducer";
+import { isLive } from "./voiceReducer";
 import type { VoiceCall } from "./useVoiceCall";
-
-type Copy = ReturnType<typeof useCopy>;
-const BLOCKED_TARGET =
-  "input, textarea, select, button, a, summary, label, dialog, [contenteditable], [role=slider], " +
-  "[role=dialog], [role=textbox], .canvas-viewer, figure, canvas, svg";
-
-export function statusText(state: VoiceState, c: Copy): string {
-  const p = state.problem;
-  switch (state.phase) {
-    case "idle":
-      return c("Tutor", "Tutor");
-    case "consent":
-      return c("Start voice?", "Sprachmodus starten?");
-    case "connecting":
-      return c("Connecting…", "Verbindung wird hergestellt…");
-    case "ready":
-      return c("Ready · Mic off", "Bereit · Mikro aus");
-    case "talking":
-      return c("Mic on", "Mikro an");
-    case "thinking":
-      return c("Thinking…", "Tutor denkt nach…");
-    case "speaking":
-      return c("Tutor speaking", "Tutor spricht");
-    case "interrupted":
-      return c("Interrupted", "Unterbrochen");
-    case "blocked":
-      return p === "exam"
-        ? c("Voice is off during exams and open mocks.", "Bei Prüfungen und laufenden Probeprüfungen ist der Sprachmodus gesperrt.") // prettier-ignore
-        : c("Voice unavailable for this activity.", "Sprachmodus bei dieser Aktivität nicht verfügbar.") // prettier-ignore
-    case "ended":
-      if (p === "time_limit") return c("30-minute limit reached.", "30-Minuten-Limit erreicht.");
-      if (p === "silence")
-        return c("Call ended after 3 minutes of silence.", "Gespräch nach 3 Minuten Stille beendet.") // prettier-ignore
-      return c("Call ended", "Gespräch beendet");
-    case "error":
-      if (p === "key")
-        return c("OpenAI key missing. Add it on the server.", "OpenAI-Schlüssel fehlt. Hinterlege ihn auf dem Server.") // prettier-ignore
-      if (p === "mic_denied")
-        return c("Allow microphone access in your browser.", "Erlaube im Browser den Mikrofonzugriff.") // prettier-ignore
-      if (p === "no_mic") return c("No microphone found.", "Kein Mikrofon gefunden.");
-      if (p === "hangup_unconfirmed")
-        return c("Could not confirm hang-up.", "Gesprächsende konnte nicht bestätigt werden.");
-      if (p === "lost")
-        return c("Connection lost. Voice stopped.", "Verbindung verloren. Sprachmodus beendet.");
-      return state.detail ?? c("Connection lost. Voice stopped.", "Verbindung verloren. Sprachmodus beendet."); // prettier-ignore
-  }
-}
-
-function talkLabel(state: VoiceState, c: Copy) {
-  if (state.phase === "talking")
-    return state.latched
-      ? c("Send turn", "Beitrag senden")
-      : c("Release to send", "Zum Senden loslassen");
-  if (state.phase === "thinking" || state.phase === "speaking")
-    return c("Hold to interrupt", "Zum Unterbrechen halten");
-  return c("Hold to talk", "Zum Sprechen halten");
-}
-
-const clock = (seconds: number) =>
-  `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
-
-function Meter({ voice }: { voice: VoiceCall }) {
-  const c = useCopy();
-  const { locale } = useI18n();
-  const { state, now } = voice;
-  const live = isLive(state.phase);
-  const seconds = live ? elapsed(state, now) : (state.clock?.elapsed ?? 0);
-  const money = new Intl.NumberFormat(locale, { style: "currency", currency: "USD" });
-  const note = live ? warning(state, now) : null;
-  return (
-    <>
-      <div className="voice-meter">
-        <span>{c("Practice only", "Nur zum Üben")}</span>
-        <span aria-label={c("Elapsed time", "Gesprächsdauer")}>{clock(seconds)} / 30:00</span>
-        <span>
-          {state.cost === null
-            ? c("Cost unknown", "Kosten unbekannt")
-            : c(`Est. ${money.format(state.cost)}`, `Geschätzt ${money.format(state.cost)}`)}
-        </span>
-      </div>
-      {note && (
-        <small role="status">
-          {note === "minute"
-            ? c("1 minute left", "Noch 1 Minute")
-            : c(
-                "Speak within 30 seconds to stay connected.",
-                "Sprich innerhalb von 30 Sekunden, damit die Verbindung bestehen bleibt.",
-              )}
-        </small>
-      )}
-    </>
-  );
-}
+import { usePushToTalkKeys, type Owner } from "./usePushToTalkKeys";
+import { Meter, statusText, talkLabel } from "./VoiceStatus";
 
 export function VoiceControls({
   voice,
   onRetry,
   onUseText,
+  compact = false,
 }: {
   voice: VoiceCall;
   onRetry: () => void;
   onUseText: () => void;
+  compact?: boolean;
 }) {
   const c = useCopy();
   const { state, press, release, discard, stop, end } = voice;
-  const owner = useRef<"pointer" | "space" | "latch" | null>(null);
+  const owner = useRef<Owner>(null);
   const live = isLive(state.phase);
-  const calls = useRef({ press, release, discard });
+  const calls = useRef({ press: () => press(), release, discard });
   useLayoutEffect(() => {
-    calls.current = { press, release, discard };
+    calls.current = { press: () => press(), release, discard };
     if (state.phase !== "talking") owner.current = null;
   });
-
-  useEffect(() => {
-    if (!live) return;
-    const down = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && owner.current) return calls.current.discard();
-      if (event.key !== " " || event.repeat || event.isComposing) return;
-      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || owner.current) return;
-      const target = event.target as HTMLElement | null;
-      const talk = target?.classList.contains("voice-talk");
-      if (!talk && target?.closest(BLOCKED_TARGET)) return;
-      if (!talk && !target?.closest("main, .study, body")) return;
-      const selection = document.getSelection();
-      if (selection && !selection.isCollapsed) return;
-      event.preventDefault();
-      owner.current = "space";
-      calls.current.press();
-    };
-    const up = (event: KeyboardEvent) => {
-      if (event.key !== " " || owner.current !== "space") return;
-      event.preventDefault();
-      calls.current.release();
-    };
-    window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
-    return () => {
-      window.removeEventListener("keydown", down);
-      window.removeEventListener("keyup", up);
-    };
-  }, [live]);
+  usePushToTalkKeys(state.phase, owner, calls);
 
   const pointerDown = (event: PointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0 || !event.isPrimary || owner.current) return;
@@ -153,24 +38,21 @@ export function VoiceControls({
   };
   const pointerUp = () => owner.current === "pointer" && release();
   const pointerLost = () => owner.current === "pointer" && discard();
+  const lastTwo = compact ? state.captions.filter((cap) => cap.text).slice(-2) : [];
 
   return (
-    <div className="voice-controls">
+    <div className={"voice-controls" + (compact ? " compact" : "")}>
       <p role="status" className="voice-status">
         {statusText(state, c)}
       </p>
       {(live || state.phase === "ended") && <Meter voice={voice} />}
+      {lastTwo.map((cap) => (
+        <p key={cap.itemId} className="caption">
+          <strong>{cap.role === "user" ? c("You", "Du") : c("Tutor", "Tutor")}:</strong> {cap.text}
+        </p>
+      ))}
       {live && (
         <>
-          {state.mode === "listen" && (
-            <p className="voice-listen">
-              <strong>{c("Listen only", "Nur zuhören")}</strong>{" "}
-              {c(
-                "The tutor can listen and ask questions.",
-                "Der Tutor kann zuhören und Fragen stellen.",
-              )}
-            </p>
-          )}
           <div className="row">
             <button
               className="primary-button voice-talk"
@@ -190,23 +72,25 @@ export function VoiceControls({
             >
               {talkLabel(state, c)}
             </button>
-            {state.phase === "speaking" && (
+            {!compact && state.phase === "speaking" && (
               <button onClick={stop}>{c("Stop reply", "Antwort stoppen")}</button>
             )}
             <button className="secondary-button" onClick={() => end()}>
               {c("End", "Beenden")}
             </button>
-            <button className="secondary-button" onClick={onUseText}>
-              {c("Use text", "Zum Textchat")}
-            </button>
+            {!compact && (
+              <button className="secondary-button" onClick={onUseText}>
+                {c("Use text", "Zum Textchat")}
+              </button>
+            )}
           </div>
-          <small>{c("Hold Space to talk", "Leertaste zum Sprechen halten")}</small>
+          {!compact && <small>{c("Hold Space to talk", "Leertaste zum Sprechen halten")}</small>}
         </>
       )}
       {state.phase === "connecting" && (
         <button onClick={voice.cancel}>{c("Cancel", "Abbrechen")}</button>
       )}
-      {(state.phase === "error" || state.phase === "ended") && (
+      {!compact && (state.phase === "error" || state.phase === "ended") && (
         <div className="row">
           <button onClick={onRetry} hidden={state.problem === "consent"}>
             {state.phase === "ended"

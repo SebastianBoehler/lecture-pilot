@@ -55,10 +55,9 @@ export type EndReason =
   | "exam_conditions"
   | "answer_committed"
   | "attempt_started";
-export type VoiceMode = "tutor" | "listen";
 
 export type VoiceEvent = { n: number } & (
-  | ({ type: "ready"; voice_id: string; history_id: string; mode: VoiceMode } & Clock)
+  | ({ type: "ready"; voice_id: string; history_id: string } & Clock)
   | {
       type: "caption";
       item_id: string;
@@ -72,7 +71,7 @@ export type VoiceEvent = { n: number } & (
   | { type: "state"; state: "thinking" | "speaking" | "ready" | "interrupted" }
   | { type: "canvas"; command: CanvasCommand }
   | { type: "activity"; tool: string; ok: boolean }
-  | { type: "usage"; cost_usd: number }
+  | { type: "usage"; cost_usd: number | null }
   | ({ type: "clock" } & Clock)
   | { type: "notice"; code: string }
   | ({ type: "ended"; reason: EndReason } & Clock)

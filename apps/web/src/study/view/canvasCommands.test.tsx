@@ -21,7 +21,9 @@ function Harness() {
       <article ref={registerTarget("lesson", "c1")} data-revision={REVISION}>
         <div className="reading">
           <h2>Idea</h2>
-          <p>Alpha beta gamma.</p>
+          <p>
+            Alpha <strong>beta</strong> gamma.
+          </p>
           <h2>Rule</h2>
           <p>The “chain rule” multiplies the derivatives. The chain rule again.</p>
         </div>
@@ -108,7 +110,41 @@ it("defers commands while the learner scrolls and runs the latest on resume", as
   await waitFor(() => expect(ack).toHaveBeenCalledWith("deferred"));
   expect(document.querySelector(".canvas-ring")).toBeNull();
   act(() => canvas.resume());
-  await waitFor(() => expect(ack).toHaveBeenCalledWith("shown"));
+  await waitFor(() => expect(document.querySelector(".canvas-ring")).not.toBeNull());
+  expect(ack).toHaveBeenCalledTimes(1); // one ack per command: the deferral was final
+});
+
+it("never rings the block in place of a quote it cannot mark", async () => {
+  renderWithI18n(<Harness />);
+  const across = { ...lesson, block_id: "section-1", quote: "Alpha beta", occurrence: 1 };
+  const ack = send(command("highlight", across)); // spans <strong>: no exact mark possible
+  await waitFor(() => expect(ack).toHaveBeenCalledWith("failed"));
+  expect(ack).toHaveBeenCalledTimes(1);
+  expect(document.querySelector(".canvas-ring, mark")).toBeNull();
+});
+
+it("drops queued commands on reset", async () => {
+  renderWithI18n(<Harness />);
+  const ack = vi.fn(() => Promise.resolve());
+  act(() => {
+    canvas.receive(command("focus", { ...lesson, target: "section-1" }), ack);
+    canvas.reset();
+  });
+  await waitFor(() => expect(ack).toHaveBeenCalledWith("failed"));
+  expect(document.querySelector(".canvas-ring")).toBeNull();
+});
+
+it("acknowledges a lesson only when its heading is visible", async () => {
+  renderWithI18n(<Harness />);
+  const shown = send(command("open_lesson", lesson));
+  await waitFor(() => expect(shown).toHaveBeenCalledWith("shown"));
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.tagName === "H2" ? ({ ...visible, top: 2000, bottom: 2040 } as DOMRect) : visible;
+  });
+  const below = send(command("open_lesson", lesson)); // the article shows, its heading does not
+  await waitFor(() => expect(below).toHaveBeenCalledWith("failed"));
 });
 
 it("opens a course page in the viewer and acknowledges after its text renders", async () => {

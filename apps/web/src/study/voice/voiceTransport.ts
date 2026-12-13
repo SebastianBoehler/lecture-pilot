@@ -5,7 +5,7 @@ import { apiUrl, jsonPost } from "../../shared/api";
 import { readApiError } from "../../shared/apiError";
 import { id, study } from "../api";
 import type { Problem } from "./voiceReducer";
-import type { VoiceEvent, VoiceMode } from "./voiceTypes";
+import type { VoiceEvent } from "./voiceTypes";
 
 export type VoiceScope = { attempt_id: string } | { concept_id: string };
 export class VoiceFailure extends Error {
@@ -19,7 +19,6 @@ export class VoiceFailure extends Error {
 export type Connection = {
   voiceId: string;
   historyId: string;
-  mode: VoiceMode;
   setMic: (on: boolean) => void;
   setPlayback: (on: boolean) => void;
   close: () => void;
@@ -47,13 +46,13 @@ async function exchange(cid: string, body: VoiceScope & { assisted?: boolean; sd
   if (response.status === 503) throw new VoiceFailure("key", readApiError(payload, "503"));
   if (response.status === 409) {
     const p = (payload && typeof payload === "object" ? payload : {}) as Record<string, unknown>;
-    // An unanswered attempt on this topic: help is possible, but only as assisted practice.
-    const consent = p.attempt_id && !p.code && !p.worksheet_id && "concept_id" in body && !body.assisted; // prettier-ignore
+    // An unanswered attempt in scope: help is possible, but only as assisted practice.
+    const consent = p.attempt_id && !p.code && !p.worksheet_id && !body.assisted;
     const problem = "mock_id" in p ? "exam" : consent ? "consent" : "activity";
     throw new VoiceFailure(problem, readApiError(payload, "409"));
   }
   if (!response.ok) throw new VoiceFailure("failed", readApiError(payload, "HTTP"));
-  return payload as { sdp: string; voice_id: string; history_id: string; mode: VoiceMode };
+  return payload as { sdp: string; voice_id: string; history_id: string };
 }
 
 /** Opens a call. Every await checks `signal`; a late result is torn down, never used. */
@@ -123,7 +122,6 @@ export async function connect(
     return {
       voiceId: call.voice_id,
       historyId: call.history_id,
-      mode: call.mode,
       setMic: (on) => {
         track.enabled = on;
       },
@@ -144,7 +142,11 @@ export async function turn(
   action: "down" | "up" | "cancel" | "stop",
 ) {
   const response = await fetch(apiUrl(base(cid, voiceId) + "/ptt"), jsonPost({ action }));
-  if (!response.ok) throw new VoiceFailure("lost");
+  if (response.ok) return;
+  // 409 {reason}: the server ended the call (e.g. a mock opened); say why, not "lost".
+  const payload = await response.json().catch(() => null);
+  const reason = payload && typeof payload.reason === "string" ? payload.reason : "";
+  throw new VoiceFailure(response.status === 409 && reason ? (reason as Problem) : "lost");
 }
 
 export async function acknowledge(

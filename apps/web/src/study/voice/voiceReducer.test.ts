@@ -7,8 +7,8 @@ const run = (...actions: Action[]) => actions.reduce(voiceReducer, initialVoice)
 const event = (e: VoiceEvent, at = 0, wall = 1): Action => ({ type: "event", event: e, at, wall });
 const live: Action[] = [
   { type: "connecting" },
-  { type: "connected", voiceId: "v", historyId: "h", mode: "tutor" },
-  event({ n: 1, type: "ready", voice_id: "v", history_id: "h", mode: "tutor", ...clock }),
+  { type: "connected", voiceId: "v", historyId: "h" },
+  event({ n: 1, type: "ready", voice_id: "v", history_id: "h", ...clock }),
 ];
 const caption = (item: string, text: string, final = false, extra = {}): VoiceEvent => ({
   n: 2, type: "caption", item_id: item, role: "assistant", order: 1, text, final, ...extra,
