@@ -11,18 +11,26 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 _LOCAL_HOSTS = {"localhost", "127.0.0.1"}
 
 
+def allowed_hosts() -> set[str]:
+    hosts = os.getenv("LECTUREPILOT_ALLOWED_HOSTS", "localhost,127.0.0.1")
+    allowed = {host.strip() for host in hosts.split(",")}
+    if not allowed <= _LOCAL_HOSTS:
+        raise RuntimeError("Only localhost and 127.0.0.1 are allowed hosts.")
+    return allowed
+
+
 class LocalGuard:
-    def __init__(self, app: ASGIApp) -> None:
+    def __init__(self, app: ASGIApp, allowed: set[str]) -> None:
         self.app = app
-        hosts = os.getenv("LECTUREPILOT_ALLOWED_HOSTS", "localhost,127.0.0.1")
-        self.allowed = {host.strip() for host in hosts.split(",")}
-        if not self.allowed <= _LOCAL_HOSTS:
-            raise RuntimeError("Only localhost and 127.0.0.1 are allowed hosts.")
+        self.allowed = allowed
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http":
+        if scope["type"] in {"http", "websocket"}:
             error = self.reject(scope)
             if error:
+                if scope["type"] == "websocket":
+                    await send({"type": "websocket.close", "code": 1008})
+                    return
                 code, detail = error
                 await JSONResponse({"detail": detail}, status_code=code)(scope, receive, send)
                 return
@@ -46,11 +54,12 @@ class LocalGuard:
             sep and not (re.fullmatch("[0-9]{1,5}", port) and 0 < int(port) <= 65535)
         ):
             return 400, "Invalid local Host."
-        if scope["method"] not in {"GET", "HEAD", "OPTIONS"}:
-            origin = f"{scope['scheme']}://{host}"
-            if headers.getlist("origin") != [origin] or headers.getlist("sec-fetch-site") not in (
-                [],
-                ["same-origin"],
-            ):
-                return 403, "Writes require the exact local Origin."
+        read = scope["type"] == "http" and scope["method"] in {"GET", "HEAD", "OPTIONS"}
+        sites = headers.getlist("sec-fetch-site")
+        if sites and sites != ["same-origin"] and not (read and sites == ["none"]):
+            return 403, "Cross-origin requests are not allowed."
+        if not read:
+            scheme = {"ws": "http", "wss": "https"}.get(scope["scheme"], scope["scheme"])
+            if headers.getlist("origin") != [f"{scheme}://{host}"]:
+                return 403, "Writes and WebSockets require the exact local Origin."
         return None

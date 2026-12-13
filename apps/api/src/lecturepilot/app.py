@@ -5,7 +5,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from lecturepilot.courses.course_routes import register_course_routes
 from lecturepilot.core.body_limits import RequestBodyLimitMiddleware
-from lecturepilot.core.local_guard import LocalGuard
+from lecturepilot.core.local_guard import LocalGuard, allowed_hosts
 from lecturepilot.core.local_workspace import initialize_workspace, readiness, workspace_root
 from lecturepilot.core.security_headers import SecurityHeadersMiddleware
 from lecturepilot.core.speech import register_speech_routes
@@ -36,7 +36,7 @@ def create_app() -> FastAPI:
     app.state.model_usage = ModelUsageRecorder(root)
     app.state.user_memory_store = UserMemoryStore(app.state.layout)
     app.add_middleware(RequestBodyLimitMiddleware)
-    app.add_middleware(LocalGuard)
+    app.add_middleware(LocalGuard, allowed=allowed_hosts())
     app.add_middleware(SecurityHeadersMiddleware)
 
     @app.get("/health")

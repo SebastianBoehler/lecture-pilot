@@ -79,3 +79,55 @@ def test_chunked_body_over_limit_gets_413(tmp_path, monkeypatch):
             headers={"Origin": "http://localhost", "Content-Type": "application/json"},
         )
         assert response.status_code == 413
+
+
+def test_allowed_hosts_are_checked_during_app_creation(monkeypatch):
+    monkeypatch.setenv("LECTUREPILOT_ALLOWED_HOSTS", "localhost,example.org")
+    with pytest.raises(RuntimeError, match="allowed hosts"):
+        create_app()
+
+
+@pytest.mark.parametrize("method", ["GET", "HEAD", "OPTIONS", "POST", "PUT", "DELETE", "PATCH"])
+@pytest.mark.parametrize("site", ["same-site", "cross-site"])
+def test_fetch_metadata_blocks_all_methods(client, method, site):
+    assert client.request(method, "/health", headers={"Sec-Fetch-Site": site}).status_code == 403
+
+
+def test_read_navigation_and_ambiguous_fetch_metadata(client):
+    assert client.get("/health", headers={"Sec-Fetch-Site": "none"}).is_success
+    headers = [("Sec-Fetch-Site", "same-origin"), ("Sec-Fetch-Site", "cross-site")]
+    assert client.get("/health", headers=headers).status_code == 403
+
+
+def test_websocket_requires_local_peer_host_and_exact_http_origin(client):
+    from fastapi import WebSocket, WebSocketDisconnect
+
+    @client.app.websocket("/ws")
+    async def ws(socket: WebSocket):
+        await socket.accept()
+        await socket.close()
+
+    url = "ws://127.0.0.1:5173/ws"
+    with client.websocket_connect(url, headers={"Sec-Fetch-Site": "same-origin"}):
+        pass
+    for headers in [
+        {"Host": "other"},
+        {"Origin": "http://127.0.0.1:5174"},
+        {"Sec-Fetch-Site": "cross-site"},
+        {"Sec-Fetch-Site": "same-site"},
+    ]:
+        with (
+            pytest.raises(WebSocketDisconnect) as error,
+            client.websocket_connect(url, headers=headers),
+        ):
+            pytest.fail("Unsafe WebSocket accepted")
+        assert error.value.code == 1008
+    client.headers.pop("Origin")
+    with pytest.raises(WebSocketDisconnect), client.websocket_connect(url):
+        pytest.fail("Missing Origin accepted")
+    remote = TestClient(client.app, client=("10.0.0.2", 123))
+    with (
+        pytest.raises(WebSocketDisconnect),
+        remote.websocket_connect(url, headers={"Origin": "http://127.0.0.1:5173"}),
+    ):
+        pytest.fail("Remote WebSocket accepted")
