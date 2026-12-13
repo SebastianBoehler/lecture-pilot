@@ -201,46 +201,78 @@ returns it. The print view shows math as its LaTeX source.
 ## Lessons
 
 - `GET /courses/{cid}/lessons/{concept_id}` → 200 `{concept_id, markdown, generated_at,
-  sources:[Anchor], example_item_id?}` or 202 `{status: "generating"}` (GET starts
-  generation). A failed generation → 502 `{detail}`; `regenerate` retries. 409 during a
-  timed or sealed mock in the course.
-- `POST /courses/{cid}/lessons/{concept_id}/regenerate` → 202.
-- Lesson Markdown uses version-1 `:::component` fences (`mcq_check`, `numeric_answer`,
-  `formula_answer`, `ordering`, `faded_worked_example` take `{item_id}`; `predict_reveal`
-  `{reveal}`; `function_plot` `{function, a, b, c}`; `step_trace` `{steps}`). Inline checks
-  must be issued with `mode: "lesson"`. No keys, references or sealed text in the payload.
+  sources:[Anchor], item_ids[]}` or 202 `{status: "generating"}`. GET starts generation;
+  poll while the body has `status`. A failed generation → 502 `{detail}` until
+  `regenerate`. A lesson whose checks were withdrawn or flagged regenerates on the next GET.
+  409 `{mock_id}` while a mock gates; 409 when no open course page covers the concept.
+- `POST /courses/{cid}/lessons/{concept_id}/regenerate` → 202; the next GET answers 202.
+- One structured call without tools sees the concept, up to six open pages anchoring it
+  (never sealed, solution or past-exam pages) and the public fields of up to six candidate
+  checks: active, non-past-exam items of the concept, generated first, never a family's
+  last unseen item. The backend rejects components with the wrong item form, a check used
+  twice, sources that were not supplied, fences, HTML or external links in prose, and any
+  copied reference line (or, for embedded checks, the numeric answer or MCQ key text).
+- Markdown: `# title`, `## sections`, and after them version-1 fences
+  `:::component\n{"version":1,"id","type","title"?,"prompt"?,"data"}\n:::`.
+  `mcq_check`, `numeric_answer`, `ordering` and `formula_answer` (free response,
+  derivation, explain, recall) take `{item_id}`; `faded_worked_example` `{item_id,
+  steps?:[{title, text}]}` (a `prompt` when there are no steps); `predict_reveal`
+  `{reveal}`; `function_plot` `{function: linear|quadratic|sine|exponential, a, b, c}`
+  (y = a·f(b·x) + c); `step_trace` `{steps}`. Ids hash the type and item (or title), so
+  they stay stable across regeneration. Issue inline checks with `mode: "lesson"`: their
+  evidence caps at `supported`.
 
 ## Tutor
 
 `POST /courses/{cid}/study/tutor/stream` `{message, attempt_id?, concept_id?, history_id?,
 assisted?}` → `application/x-ndjson`, one JSON object per line:
 
-- `{type: "activity", tool, detail}` — a real tool call (page read or search).
+- `{type: "activity", tool}` — a real tool call (`read_page` or `search`).
 - `{type: "delta", text}` — append to the reply.
-- `{type: "result", result: {message, citations:[{material_digest, page, page_end?, path,
-  excerpt?}], history_id}}` — final.
-- `{type: "error", message}`.
+- `{type: "result", result: {message, citations:[{material_digest, page, path, excerpt}],
+  history_id}}` — final; citations are the open pages the tutor actually read.
+- `{type: "error", message}` — the model failed after the stream started.
 
-Gating (409 `{detail, attempt_id?|mock_id?}` before streaming): an `issued` attempt needs
-`assisted: true` (recorded as `help_opened(tutor)`); a `committed`/`rated` attempt is
-refused; a concept request while an issued attempt on that concept is open needs
-`assisted: true` (recorded on those attempts); any request during an open timed or sealed
-mock is refused. `history_id` is bound to its attempt or concept. Sealed and solution
-files are never readable by tutor tools; the current item's reference is used only after
-commit.
+Gating (409 `{detail, attempt_id?|mock_id?|worksheet_id?}` before streaming): any request
+while a mock gates; an attempt of an open mock or worksheet; an `issued` attempt without
+`assisted: true` (with it: recorded as `help_opened(tutor)` and once in the attempt's
+`help` list, so the attempt becomes assisted); a `committed`/`rated` attempt until the
+reveal; a concept request while an issued practice attempt on that concept is open, without
+`assisted: true` (with it: recorded on each such attempt). Requests with neither attempt
+nor concept are not gated by open attempts. `history_id` is bound to its attempt and
+concept (409 otherwise); the last 20 turns are replayed. Before the reveal the tutor sees
+only the public stem; after it, the learner's answer, reference, criteria and named error.
+Sealed and solution files are never readable by its tools.
 
-## Progress and diagnostics
+## Worked examples
 
-- `GET /courses/{cid}/study/progress` → `{coverage:{total_weight, weight_with_any_pass,
-  weight_with_independent_pass, weight_demonstrated, weight_untested, by_weight,
-  demonstrated_weight, touched_weight, concepts[], untested_concepts[],
-  unknown_weight_concepts[]}, calibration:[{confidence, rated, verified, full_credit,
-  unverified, summary}], offloading:{attempts_committed, unaided_attempts,
-  assisted_attempts, solution_or_worked_step_before_attempt, before_commit_by_level,
-  after_commit_by_level}, error_log:[{attempt_id, item_id, item_revision, concept_ids,
-  ts, named_error, error_severity, correction_hint, verified, corrected}],
-  self_graded:{passes, unverified_passes, verified_passes, by_concept}, concepts:[ConceptView]}`.
-- `GET /courses/{cid}/study/diagnostics` → `{experimental: true, as_of, log_loss:{fsrs, elo},
-  predictions:[{model, attempt_id, key, ts, p, outcome, assisted}], fsrs_retrievability,
-  elo_theta, elo_b}`.
-- `GET /usage` → spend estimate (unchanged).
+`GET /courses/{cid}/study/worked-examples/{item_id}` → `{item: ItemView,
+worked_solution_markdown, reference_markdown, criteria[]}` for a worked example in today's
+plan or an item whose solution the learner has already seen. Opening it is logged as
+studied (`help_opened(solution)` after commit): the item is no longer fresh. 409 while a
+mock gates, when it is not planned or seen, or while the item has an open attempt;
+sealed items → 404.
+
+## Progress, diagnostics and usage
+
+- `GET /courses/{cid}/study/progress` → `{coverage:{detail:{total_weight,
+  weight_with_any_pass, weight_with_independent_pass, weight_demonstrated,
+  weight_untested, concepts:[{concept_id, title, exam_weight, weight_share, weight_basis,
+  state, item_count, attempts}], untested_concepts[], unknown_weight_concepts[]},
+  by_weight, independent_weight, demonstrated_weight, touched_weight},
+  calibration:[{confidence, rated, verified, full_credit, unverified, summary}],
+  offloading:{attempts_committed, unaided_attempts, assisted_attempts,
+  solution_or_worked_step_before_attempt, before_commit_by_level, after_commit_by_level},
+  error_log:[{attempt_id, item_id, item_revision, concept_ids, ts, named_error,
+  error_severity, correction_hint, verified, corrected}], self_graded:{passes,
+  verified_passes, by_concept}, concepts:[ConceptView]}`. Coverage fractions are shares of
+  exam weight (0..1). `self_graded.passes` counts full self-marks no grade verified: they
+  schedule reviews but earn no mastery credit, so they are shown apart.
+- `GET /courses/{cid}/study/diagnostics` → `{experimental: true, as_of, log_loss:{fsrs,
+  elo}, predictions:[{model, attempt_id, ts, key, p, outcome, assisted}],
+  fsrs_retrievability, elo_theta, elo_b}`. Shadow models only: they never drive the plan.
+- `GET /usage` → `{local_date, today, total, by_course, by_stage, unreadable_rows}`; each
+  is `{calls, input_tokens, output_tokens, total_tokens, cached_input_tokens,
+  cache_write_input_tokens, estimated_cost_usd, unpriced_calls, unknown_token_calls}`.
+  Stages include `study.grade`, `study.hint`, `study.correction`, `study.lesson`, `study.tutor`
+  and `ingest.*`.
