@@ -9,8 +9,16 @@ export class ApiRequestError extends Error {
   readonly mode?: string;
 
   constructor(payload: unknown, status: number, fallback: string) {
-    const fields = payload as Record<string, unknown> | null;
-    const failure = fields?.code === "lesson_failed" ? fields.error : undefined;
+    // FastAPI nests a structured HTTPException under `detail`; Conflict handlers send it flat.
+    const raw = payload as Record<string, unknown> | null;
+    const nested = raw?.detail;
+    const fields = (
+      nested && typeof nested === "object" && !Array.isArray(nested) ? nested : raw
+    ) as Record<string, unknown> | null;
+    const failure =
+      typeof fields?.code === "string" && fields.code.endsWith("_failed")
+        ? fields.error
+        : undefined;
     super(
       typeof failure === "string" && failure.trim() ? failure : readApiError(payload, fallback),
     );

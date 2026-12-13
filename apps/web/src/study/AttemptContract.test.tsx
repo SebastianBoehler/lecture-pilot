@@ -36,7 +36,10 @@ it.each([false, true])(
       }
       if (polling && calls.length === 1) return generating();
       if (!started)
-        return Response.json({ code: "lesson_failed", error: "Provider offline" }, { status: 502 });
+        return Response.json(
+          { detail: { code: "lesson_failed", error: "Provider offline" } },
+          { status: 502 },
+        ); // FastAPI envelope
       if (!loaded) {
         loaded = true;
         return generating();
