@@ -54,7 +54,7 @@ export function CoursePage({
       >
         <Suspense fallback={<p role="status">{t("app.loadingView")}</p>}>
           {tab === "today" ? (
-            <Today cid={course.id} go={go} />
+            <Today cid={course.id} go={go} lang={course.language} />
           ) : tab === "exam" ? (
             <Exam cid={course.id} go={go} />
           ) : tab === "progress" ? (

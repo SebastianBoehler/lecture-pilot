@@ -13,7 +13,7 @@ import type { Allocation, Entry } from "./types";
 import { Loading, Problem, useCopy } from "./ui";
 
 const WorkedExample = lazy(() => import("./WorkedExample"));
-export function Today({ cid, go }: { cid?: string; go: Go }) {
+export function Today({ cid, go, lang }: { cid?: string; go: Go; lang?: string }) {
   const c = useCopy();
   const plan = usePlan();
   if (!plan.data || plan.error) return <Loading query={plan} />;
@@ -31,6 +31,7 @@ export function Today({ cid, go }: { cid?: string; go: Go }) {
             refresh={plan.refetch}
             date={plan.data.date}
             fresh={!plan.isFetching}
+            lang={lang}
           />
         </section>
       ))}
@@ -53,6 +54,7 @@ function Next({
   refresh,
   date,
   fresh,
+  lang,
 }: {
   day: Allocation;
   global: boolean;
@@ -60,6 +62,7 @@ function Next({
   refresh: () => unknown;
   date: string;
   fresh: boolean;
+  lang?: string;
 }) {
   const c = useCopy(),
     text = usePlanText();
@@ -239,7 +242,7 @@ function Next({
     <>
       <div className="study plan-content">
         {global && <h3>{day.title}</h3>}
-        <PlanHero day={day} global={global} entry={entry} title={heading ?? label}>
+        <PlanHero day={day} global={global} entry={entry} title={heading ?? label} lang={lang}>
           {day.reentry && entry?.kind === "reentry" ? (
             <p>
               {c(

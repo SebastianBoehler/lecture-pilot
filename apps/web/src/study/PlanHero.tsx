@@ -13,12 +13,14 @@ export function PlanHero({
   title,
   children,
   global,
+  lang,
 }: {
   day: Allocation;
   entry?: Entry;
   title: string;
   children: ReactNode;
   global: boolean;
+  lang?: string; // the course language: a topic title hyphenates by its own language's rules
 }) {
   const { t } = useI18n();
   const cid = day.course_id;
@@ -44,7 +46,7 @@ export function PlanHero({
       data-teach={teach || undefined}
     >
       <div>
-        <h2>{heading}</h2>
+        <h2 lang={heading !== title ? lang : undefined}>{heading}</h2>
         {children}
         {!!entry?.est_minutes && <strong>{t("study.minutes", { n: entry.est_minutes })}</strong>}
       </div>
