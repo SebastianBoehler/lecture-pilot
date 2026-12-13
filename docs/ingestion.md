@@ -67,8 +67,10 @@ courses/<id>/knowledge/
 courses/<id>/source/normalized/ingest/   # compiled TeX PDFs
 ```
 
-`revision.json` is written last, so readers never see half a snapshot. Unchanged items keep
-their revision; changed or removed ones move to `items/history/` so earlier evidence resolves.
+`revision.json` is written last, so readers never see half a snapshot. An item's revision
+changes only when what a learner attempts changes (stem, choices, points, reference or
+criteria); tags, family, anchors and status update in place. Superseded and removed revisions
+move to `items/history/` and follow concept merges, so earlier evidence stays resolvable.
 
 ## Service API
 

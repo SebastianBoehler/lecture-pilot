@@ -36,6 +36,7 @@ def concept_sources(materials: list[Material]) -> list[Material]:
 
 async def build_concepts(job: Job, materials: list[Material]) -> tuple[list[dict], dict, dict]:
     candidates: dict[str, dict] = {}
+    incomplete: list[str] = []
 
     async def one(material: Material) -> None:
         manifest = job.manifests[material.path]
@@ -46,6 +47,7 @@ async def build_concepts(job: Job, materials: list[Material]) -> tuple[list[dict
             lambda: extract_candidates(job.runner, job.paths, manifest),
         )
         if windows is None:
+            incomplete.append(material.path)
             return
         pages = []
         for record in windows:
@@ -67,7 +69,10 @@ async def build_concepts(job: Job, materials: list[Material]) -> tuple[list[dict
 
     await bounded([one(m) for m in concept_sources(materials)])
     state = await unit(
-        job, "merge", None, lambda: merge_candidates(job.runner, job.paths, candidates)
+        job,
+        "merge",
+        None,
+        lambda: merge_candidates(job.runner, job.paths, candidates, prune=not incomplete),
     )
     if state is None:
         return [], candidates, {}

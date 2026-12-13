@@ -72,11 +72,13 @@ def save_state(paths: KnowledgePaths, concepts: list[dict]) -> None:
 
 
 async def merge_candidates(
-    runner: StepRunner, paths: KnowledgePaths, candidates: dict[str, dict]
+    runner: StepRunner, paths: KnowledgePaths, candidates: dict[str, dict], *, prune: bool = True
 ) -> list[dict]:
+    """With `prune=False` (some source windows failed this run) vanished candidates are kept,
+    so a transient failure never drops or renumbers concepts."""
     concepts = []
     for concept in await asyncio.to_thread(load_state, paths):
-        kept = [cid for cid in concept["candidate_ids"] if cid in candidates]
+        kept = [cid for cid in concept["candidate_ids"] if cid in candidates or not prune]
         if kept:
             concepts.append({**concept, "candidate_ids": kept})
     assigned = {cid for c in concepts for cid in c["candidate_ids"]}

@@ -124,7 +124,14 @@ def _revisions(
         if retired is not None:
             history.append(retired)
     history += old.values()  # removed items stay resolvable for past evidence
-    kept = [h for h in history if set(h.concept_ids) <= known]
+    current = {i.id: i for i in result}
+    kept = []
+    for entry in history:  # follow concept merges; drop only revisions with no concept left
+        concept_ids = [c for c in entry.concept_ids if c in known]
+        if not concept_ids and entry.id in current:
+            concept_ids = list(current[entry.id].concept_ids)
+        if concept_ids:
+            kept.append(entry.model_copy(update={"concept_ids": concept_ids}))
     unique = {f"{h.id}@{h.revision}": h for h in kept}
     live = {f"{i.id}@{i.revision}" for i in result}
     return result, sorted(

@@ -107,17 +107,22 @@ def is_applied(item: Item) -> bool:
     return item.form in APPLIED or item.origin == "past_exam"
 
 
+ATTEMPTED = {"form", "stem", "subparts", "choices", "points", "private"}
+
+
 def with_revision(item: Item, previous: Item | None) -> tuple[Item, Item | None]:
-    """Keep the revision when content is unchanged; otherwise bump it and retire the old one."""
+    """Bump the revision only when what a learner attempts changed (stem, choices, points or
+    private reference/criteria). Tags, family, anchors and status are metadata: they update in
+    place so existing evidence stays bound to its revision."""
     if previous is None:
         return item, None
-    if _content(item) == _content(previous):
+    if _attempted(item) == _attempted(previous):
         return item.model_copy(update={"revision": previous.revision}), None
     return item.model_copy(update={"revision": previous.revision + 1}), previous
 
 
-def _content(item: Item) -> dict:
-    return item.model_dump(mode="json", exclude={"revision"})
+def _attempted(item: Item) -> dict:
+    return item.model_dump(mode="json", include=ATTEMPTED)
 
 
 def _criteria(raw: list[dict]) -> list[RubricCriterion]:

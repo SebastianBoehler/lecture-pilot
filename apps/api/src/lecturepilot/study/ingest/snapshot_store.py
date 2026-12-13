@@ -39,9 +39,7 @@ def write_snapshot(
     for item in snapshot.items:
         atomic_write_json(paths.item(item.id), item.model_dump(mode="json"))
     for item in snapshot.item_history:
-        path = paths.item_history(item.id, item.revision)
-        if not path.exists():
-            atomic_write_json(path, item.model_dump(mode="json"))
+        atomic_write_json(paths.item_history(item.id, item.revision), item.model_dump(mode="json"))
     atomic_write_json(
         paths.concepts,
         {

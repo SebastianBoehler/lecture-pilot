@@ -102,3 +102,26 @@ async def test_failed_role_classification_blocks_every_later_call(course):
     _, status = await ingest(layout, course_id, model)
     assert status.state == "failed" and "sealing cannot be decided" in status.error
     assert set(model.steps()) == {"role"}
+
+
+async def test_a_failed_candidate_window_keeps_existing_concepts(course):
+    layout, course_id = course
+    service, _ = await ingest(layout, course_id, fake_model())
+    before = {c.id for c in (await service.knowledge_snapshot(course_id)).concepts}
+    from lecturepilot.study.ingest import candidates
+
+    original = candidates.CANDIDATE_PROMPT
+    candidates.CANDIDATE_PROMPT = "candidates-v2"  # forces new candidate calls
+    try:
+        model = fake_model()
+
+        def broken(request):
+            raise ValueError("provider hiccup")
+
+        model.handlers["candidates"] = broken
+        _, status = await ingest(layout, course_id, model)
+    finally:
+        candidates.CANDIDATE_PROMPT = original
+    assert status.steps["candidates"].errors and "merge" not in model.steps()
+    after = await service.knowledge_snapshot(course_id)
+    assert {c.id for c in after.concepts} == before

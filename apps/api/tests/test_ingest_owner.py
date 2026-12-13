@@ -40,8 +40,7 @@ async def test_flagged_items_stay_out_of_practice(ingested):
     assert status.stale
     snapshot = await service.knowledge_snapshot(course_id)
     flagged = snapshot.item(item.id)
-    assert flagged.status == "flagged" and flagged.revision == item.revision + 1
-    assert snapshot.item_revision(item.id, item.revision) == item  # evidence stays resolvable
+    assert flagged.status == "flagged" and flagged.revision == item.revision  # metadata only
     public = await service.public_knowledge(course_id)
     assert item.id in {i.id for i in public.items}  # visible to the owner for review
 
@@ -92,3 +91,40 @@ async def test_a_run_that_builds_nothing_reports_failure(tmp_path, monkeypatch):
     assert status.state == "failed" and "per-file errors" in status.error
     assert "document-converter" in status.files["slides.docx"].error
     assert await service.knowledge_snapshot(course_id) is None
+
+
+async def test_changed_reference_bumps_revision_and_merges_keep_history(ingested, monkeypatch):
+    service, course_id, model = ingested
+    before = await service.knowledge_snapshot(course_id)
+    sheet_item = next(
+        i for i in before.items if i.private.reference and "sinc" in i.private.reference
+    )
+
+    def new_criteria(request):
+        return {"criteria": [{"text": "Names the sinc spectrum", "points": 4.0}]}
+
+    from lecturepilot.study.ingest import criteria
+
+    monkeypatch.setattr(criteria, "CRITERIA_PROMPT", "criteria-v2")
+    model.handlers["criteria"] = lambda r: (
+        new_criteria(r)
+        if "sinc" in r.prompt
+        else {
+            "criteria": [
+                {"text": "x", "points": float(r.prompt.split("Total points: ")[1].split()[0]) / 2},
+                {"text": "y", "points": float(r.prompt.split("Total points: ")[1].split()[0]) / 2},
+            ]
+        }
+    )
+    await service.start_ingestion(course_id)
+    await service.wait(course_id)
+    after = await service.knowledge_snapshot(course_id)
+    assert after.item(sheet_item.id).revision == sheet_item.revision + 1
+    assert after.item_revision(sheet_item.id, sheet_item.revision) is not None
+
+    ids = {c.title: c.id for c in after.concepts}
+    await service.merge_concepts(course_id, ids["Fourier transform"], ids["Convolution theorem"])
+    merged = await service.knowledge_snapshot(course_id)
+    old = merged.item_revision(sheet_item.id, sheet_item.revision)
+    assert old is not None and old.concept_ids == [ids["Convolution theorem"]]
+    assert merged.item(sheet_item.id).revision == sheet_item.revision + 1

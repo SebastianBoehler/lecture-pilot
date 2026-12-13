@@ -10,6 +10,7 @@ from typing import Any, TypeVar
 from lecturepilot.llm.model_client import ModelExecutionError
 from lecturepilot.study.ingest.assemble import Harvest
 from lecturepilot.study.ingest.calls import MissingArtifact, StepRunner
+from lecturepilot.study.ingest.extract import SourceChanged
 from lecturepilot.study.ingest.paths import KnowledgePaths
 from lecturepilot.study.ingest.records import FileCoverage, IngestStatus, PageManifest
 
@@ -57,7 +58,7 @@ async def unit(job: Job, step: str, path: str | None, work: Callable[[], Awaitab
     except MissingArtifact:
         job.file_step(path, step, "pending")
         return None
-    except (ModelExecutionError, ValueError, OSError) as exc:
+    except (ModelExecutionError, SourceChanged, ValueError, OSError) as exc:
         message = f"{path or step}: {exc}"[:200]
         meter.errors = [*meter.errors[-19:], message]
         job.file_step(path, step, "failed")
