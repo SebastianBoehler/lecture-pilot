@@ -164,7 +164,15 @@ concept_ids?, include_generated?, outside_window_ok?, timezone?}` → 201 `SetVi
   `sealed` = the sealed paper in page order; outside its planned window (computed like
   Today, with `timezone`) it needs `outside_window_ok: true` (else 409 `{reason:
 "outside_window"}`); a written sealed paper → 409.
-- `GET /mocks` → `{mocks:[MockSummary], now}` open first. `MockSummary {mock_id, course_id,
+- `POST /mocks/preview` (same body) → `{question_count, estimated_minutes, minutes,
+needs_confirmation, open_mock_id?}` with no side effects: no record, no attempts, no item
+  data. `minutes` is the time limit `POST /mocks` would set; `estimated_minutes` sums the
+  questions' estimates. `needs_confirmation`: a sealed paper outside its window (create
+  needs `outside_window_ok`). With an open mock it describes that mock and sets
+  `open_mock_id`. 409 as `POST /mocks` (no knowledge, no problems, sealed paper missing or
+  written).
+- `GET /mocks` → `{mocks:[MockSummary], now, reserved_paper: none|available|open|used}` open
+  first. `MockSummary {mock_id, course_id,
 kind, delivery, timed, minutes, created_at, started_at?, ends_at?, now, state:
 ready|open|finished|submitted, gating, exam_conditions_until?, submitted_at?,
 finished_at?, items}`. `gating`: exam conditions hold now (timed or sealed, not closed,

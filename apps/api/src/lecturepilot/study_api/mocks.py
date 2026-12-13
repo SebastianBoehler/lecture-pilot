@@ -35,6 +35,7 @@ RECENT_KEYS = 32
 
 
 def _sealed_items(store: StudyStore, course_id: str, body: CreateMock, mocks: list[MockRecord]):
+    """The next unwritten sealed paper, its path, and whether today is in its window."""
     papers = sealed_papers(store.require_snapshot(course_id))
     if not papers:
         raise HTTPException(409, "This course has no sealed past paper.")
@@ -44,13 +45,23 @@ def _sealed_items(store: StudyStore, course_id: str, body: CreateMock, mocks: li
         raise HTTPException(409, "You already wrote the sealed paper.")
     plan = course_plan(store, course_id, body.timezone)
     in_window = plan is not None and any(e.kind == "sealed_mock" for e in plan.entries)
-    if not in_window and not body.outside_window_ok:
-        raise Conflict(
-            "The sealed paper is reserved for the last days before the exam. Writing it now "
-            "uses it up: confirm with outside_window_ok.",
-            reason="outside_window",
-        )
-    return papers[left[0]], left[0]
+    return papers[left[0]], left[0], in_window
+
+
+def select(store: StudyStore, course_id: str, body: CreateMock, mocks: list[MockRecord], at):
+    """Items, time limit, note, paper path and whether the sealed paper needs confirmation.
+    Pure: shared by `create` and the side-effect-free preview."""
+    if body.kind == "sealed":
+        items, paper, in_window = _sealed_items(store, course_id, body, mocks)
+        minutes = body.minutes or sum(i.est_minutes for i in items)
+        note = f"The sealed paper: {len(items)} problems in page order"
+        return items, minutes, note, paper, not in_window
+    minutes = body.minutes or DEFAULT_MINUTES
+    snapshot = store.require_snapshot(course_id)
+    items, note = select_mock(
+        snapshot, store.state(course_id), minutes, body.concept_ids, body.include_generated, at
+    )
+    return items, minutes, note, None, False
 
 
 def _issue(store: StudyStore, course_id: str, record: MockRecord, items: list[Item]) -> None:
@@ -70,18 +81,13 @@ def create(store: StudyStore, course_id: str, body: CreateMock) -> tuple[MockRec
         if current is not None:
             return recover(store, course_id, current.mock_id), False
         at = now()
-        paper = None
-        if body.kind == "sealed":
-            items, paper = _sealed_items(store, course_id, body, mocks)
-            minutes = body.minutes or sum(i.est_minutes for i in items)
-            note = f"The sealed paper: {len(items)} problems in page order"
-        else:
-            minutes = body.minutes or DEFAULT_MINUTES
-            snapshot = store.require_snapshot(course_id)
-            items, note = select_mock(
-                snapshot, store.state(course_id), minutes, body.concept_ids,
-                body.include_generated, at,
-            )  # fmt: skip
+        items, minutes, note, paper, unconfirmed = select(store, course_id, body, mocks, at)
+        if unconfirmed and not body.outside_window_ok:
+            raise Conflict(
+                "The sealed paper is reserved for the last days before the exam. Writing it now "
+                "uses it up: confirm with outside_window_ok.",
+                reason="outside_window",
+            )
         if not items:
             raise HTTPException(409, "No problems are available for a mock exam yet.")
         started = None if body.delivery == "paper" and body.timed else at
