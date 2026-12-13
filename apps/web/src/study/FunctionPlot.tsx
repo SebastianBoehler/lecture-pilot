@@ -11,6 +11,7 @@ export type PlotSpec = {
 export default function FunctionPlot({ spec, title }: { spec: PlotSpec; title?: string }) {
   const c = useCopy();
   const [params, change] = useState(spec);
+  const [values, setValues] = useState({ a: String(spec.a), b: String(spec.b), c: String(spec.c) });
   const target = useRef<HTMLDivElement>(null);
   const [error, setError] = useState(false);
   useEffect(() => {
@@ -50,7 +51,19 @@ export default function FunctionPlot({ spec, title }: { spec: PlotSpec; title?: 
       <figcaption>
         {title} · f(x) = {names[spec.function]}
       </figcaption>
-      <div ref={target} />
+      <div
+        role="img"
+        aria-label={
+          "f(x) = " +
+          names[spec.function] +
+          ", x ∈ [−5, 5], a = " +
+          params.a +
+          ", b = " +
+          params.b +
+          (spec.function === "linear" ? "" : ", c = " + params.c)
+        }
+        ref={target}
+      />
       {error && <p role="alert">{c("Values out of range", "Werte außerhalb des Bereichs")}</p>}
       <div className="row">
         {(["a", "b", "c"] as const)
@@ -61,8 +74,9 @@ export default function FunctionPlot({ spec, title }: { spec: PlotSpec; title?: 
               <input
                 type="number"
                 step="0.1"
-                value={params[key]}
+                value={values[key]}
                 onChange={(e) => {
+                  setValues({ ...values, [key]: e.target.value });
                   if (Number.isFinite(e.target.valueAsNumber))
                     change({ ...params, [key]: e.target.valueAsNumber });
                 }}

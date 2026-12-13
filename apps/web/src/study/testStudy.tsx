@@ -1,6 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
+import type { Item, Concept } from "./types";
+import type { Attempt, Reveal, Grade, Mock } from "./attemptTypes";
 import App from "../App";
 import { mockLocalApi } from "../shared/testFixtures";
 
@@ -8,6 +10,11 @@ export const cid = "ml-basics";
 export const root = "/courses/" + cid;
 export const item = {
   id: "i",
+  revision: 1,
+  family_id: null,
+  variant: "standard",
+  origin: "past_exam",
+  points: 1,
   stem: "Choose the slope",
   choices: [
     { id: "a", text: "Increasing" },
@@ -18,10 +25,26 @@ export const item = {
   anchors: [],
   concept_ids: ["c"],
   est_minutes: 3,
-};
-export const attempt = { attempt_id: "a", stage: "issued", mode: "new", item, help_used: [] };
+} satisfies Item;
+export const attempt = {
+  course_id: cid,
+  assisted: false,
+  paper: false,
+  attempt_id: "a",
+  stage: "issued",
+  mode: "new",
+  self_mark: "pending",
+  correction_allowed: false,
+  item,
+  help_used: [],
+  help: [],
+  variant: "standard",
+} satisfies Attempt;
 export const grade = {
   status: "done",
+  outcome: "failure",
+  verified: true,
+  withheld: false,
   grader: "model",
   verdicts: [],
   score: 0,
@@ -31,31 +54,90 @@ export const grade = {
   correction_hint: "Check the sign",
   uncertain: false,
   disputed: false,
-};
+} satisfies Grade;
 export const reveal = {
+  criteria_source: "reference",
   criteria: [{ id: "s", text: "Correct sign", points: 1 }],
   reference_markdown: "Secret solution",
   correct_choice: "b",
   option_explanations: { a: "Sign is wrong", b: "Slope is negative" },
-};
+} satisfies Reveal;
 export const concept = {
   id: "c",
   title: "Slopes",
+  kind: "method",
+  weight_basis: "exam",
+  has_lesson: true,
   summary: "Change over time",
   exam_weight: 0.3,
   evidence_state: "untested",
-  counts: { attempts: 0, unaided_passes: 0, failures: 0 },
+  counts: { attempts: 0, unaided_passes: 0, failures: 0, self_graded_passes: 0 },
   item_count: 1,
   owner_flags: {},
-};
+} satisfies Concept;
+export const mock = {
+  course_id: cid,
+  mock_id: "m",
+  kind: "mock",
+  delivery: "browser",
+  timed: true,
+  started_at: "2030-01-01T10:00:00Z",
+  now: "2030-01-01T10:00:00Z",
+  ends_at: "2030-01-01T10:10:00Z",
+  items: [item],
+  answers: {},
+  attempts: { i: "a" },
+  state: "open",
+} satisfies Mock;
+export function submitted(exam: Mock) {
+  return {
+    ...exam,
+    state: "submitted",
+    submitted_at: exam.now,
+    summary: {
+      score: 0,
+      max_score: 1,
+      verified_score: 0,
+      agreement: [],
+      by_concept: [
+        {
+          concept_id: "c",
+          title: "Slopes",
+          items: 1,
+          score: 0,
+          max_score: 1,
+          named_errors: ["Sign inversion"],
+        },
+      ],
+    },
+    results: [
+      {
+        ...attempt,
+        item: exam.items[0],
+        mode: exam.kind === "sealed" ? "sealed_mock" : "mock",
+        mock_id: exam.mock_id,
+        stage: "correcting",
+        self_mark: "skipped",
+        correction_allowed: true,
+        grade,
+        reveal,
+      },
+    ],
+  } satisfies Mock;
+}
 export function open(
   path: string,
   handle: (path: string, method: string, body: unknown) => unknown,
+  mocks: unknown[] = [],
+  worksheets: unknown[] = [],
 ) {
   const base = mockLocalApi();
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     const route = new URL(url, window.location.href).pathname.replace(/^\/api(?=\/)/, "");
     if (["/courses", "/me/learning-profile"].includes(route)) return base(url, init);
+    if (route === root + "/study/mocks" && (!init?.method || init.method === "GET"))
+      return Response.json({ mocks });
+    if (route === "/study/worksheets") return Response.json({ worksheets });
     const data = await handle(
       route.startsWith(root) ? route.slice(root.length) : route,
       init?.method ?? "GET",

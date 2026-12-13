@@ -19,7 +19,7 @@ import {
 export type UploadItem = {
   path: string;
   size: number;
-  status: "ignored" | "queued" | "uploading" | "uploaded" | "rejected";
+  status: "unchanged" | "ignored" | "queued" | "uploading" | "uploaded" | "rejected";
   /** A local preflight reason, translated by the view. */
   reason?: UploadRejectionReason;
   maxBytes?: number;
@@ -88,22 +88,16 @@ export function useCourseMaterials(courseId: string, refresh: () => Promise<void
       update(paths, (item) => ({ ...item, status: "uploading" }));
       try {
         const payload = await uploadMaterials(courseId, batch);
-        const stored = payload.files.filter((f) => f.status !== "rejected");
-        setMaterials({ ...payload, files: stored });
-        const results = new Map(
-          [
-            ...stored,
-            ...(payload.results ?? []),
-            ...payload.files.filter((f) => f.status === "rejected"),
-          ].map((r) => [r.path, r]),
-        );
+        setMaterials(payload);
+        const results = new Map(payload.results.map((result) => [result.path, result]));
         update(paths, (item) => {
           const result = results.get(item.path);
           if (!result) return { ...item, status: "rejected", error: t("materials.noResult") };
-          if (result.status === "ignored") return { ...item, status: "ignored" };
-          return result.status !== "rejected"
-            ? { ...item, status: "uploaded" }
-            : { ...item, status: "rejected", error: result.error ?? undefined };
+          return {
+            ...item,
+            status: result.status === "uploaded" && result.unchanged ? "unchanged" : result.status,
+            error: result.error ?? undefined,
+          };
         });
       } catch (reason) {
         const message = errorMessage(reason, "Upload failed.");

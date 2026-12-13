@@ -3,6 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { ComponentBlock } from "../canvas/CanvasInteractiveComponents";
 import type { CanvasComponentData } from "../canvas/canvasTypes";
 import { course, study, id, write } from "./api";
+import { MockGate, useExams } from "./MockGate";
 import { useJob } from "./query";
 import { Loading, Problem, useCopy } from "./ui";
 import { Text } from "./AnswerEditor";
@@ -22,11 +23,13 @@ type Props = {
 export default function Lesson({ cid, conceptId, go, activity }: Props) {
   const c = useCopy();
   const path = course(cid) + "/lessons/" + id(conceptId);
-  const query = useJob<Content>(path, (v) => "status" in v);
+  const gate = useExams(cid);
+  const query = useJob<Content>(path, (v) => "status" in v, gate.available);
   const regenerate = useMutation({
     mutationFn: () => write(path + "/regenerate"),
     onSuccess: () => query.refetch(),
   });
+  if (!gate.available) return <MockGate cid={cid} go={go} gate={gate} />;
   const value = query.data;
   if (!value || query.error) return <Loading query={query} />;
   if ("status" in value)
@@ -45,7 +48,13 @@ export default function Lesson({ cid, conceptId, go, activity }: Props) {
         <button onClick={() => go({ view: "course", courseId: cid, tab: "lessons" })}>
           {c("All lessons", "Alle Lektionen")}
         </button>
-        <button disabled={regenerate.isPending} onClick={() => regenerate.mutate()}>
+        <button
+          disabled={regenerate.isPending}
+          onClick={() => {
+            if (window.confirm(c("Replace this lesson?", "Diese Lektion ersetzen?")))
+              regenerate.mutate();
+          }}
+        >
           {c("Regenerate lesson", "Lektion neu erstellen")}
         </button>
       </div>
@@ -58,7 +67,7 @@ function DocumentBody({ cid, conceptId, go, markdown, activity }: Props & { mark
 
   const issue = useMutation({
     mutationFn: ({ item_id }: { item_id: string; blockId: string }) =>
-      write<Attempt>(study(cid) + "/attempts", { item_id, mode: "new" }),
+      write<Attempt>(study(cid) + "/attempts", { item_id, mode: "lesson" }),
     onSuccess: (a, { blockId }) =>
       go(
         {
@@ -99,7 +108,13 @@ function DocumentBody({ cid, conceptId, go, markdown, activity }: Props & { mark
                 </ol>
               )}
               {activity?.blockId === block.id ? (
-                <ItemCard cid={cid} aid={activity.attemptId} go={go} key={activity.attemptId} />
+                <ItemCard
+                  lesson={conceptId}
+                  cid={cid}
+                  aid={activity.attemptId}
+                  go={go}
+                  key={activity.attemptId}
+                />
               ) : (
                 <button
                   disabled={issue.isPending}
@@ -198,10 +213,6 @@ function parseBlock(text: string): Block | null {
           ? b
           : null;
       case "step_trace":
-      case "process_explorer":
-      case "interactive_chart":
-      case "visual_artifact":
-      case "mechanism_comparison":
         return !("item_id" in data || "reveal" in data || "function" in data) &&
           validSteps(data.steps)
           ? b

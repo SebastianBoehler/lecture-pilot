@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "../shared/apiRequest";
 import { follow, study, write } from "./api";
-import type { Mode } from "./types";
+import { useI18n } from "../i18n/i18n";
+import type { Mode, Plan } from "./types";
 import type { Attempt } from "./attemptTypes";
 import type { Go } from "../shell/appRoute";
 
@@ -37,8 +38,25 @@ export function useJob<T>(path: string, pending: (value: T) => boolean, enabled 
 }
 export function useIssue(cid: string, go: Go) {
   return useMutation({
-    mutationFn: (input: { item_id: string; mode: Mode; entry_id?: string }) =>
-      write<Attempt>(study(cid) + "/attempts", input),
+    mutationFn: (input: {
+      item_id: string;
+      mode: Exclude<Mode, "mock" | "sealed_mock" | "worksheet">;
+      entry_id?: string;
+    }) =>
+      write<Attempt>(study(cid) + "/attempts", {
+        ...input,
+        timezone: input.entry_id ? zone() : undefined,
+      }),
     onSuccess: (a) => go({ view: "attempt", courseId: cid, attemptId: a.attempt_id }),
   });
+}
+
+export function zone() {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+export function usePlan() {
+  const { locale } = useI18n();
+  const timezone = zone();
+  const path = "/study/today?" + new URLSearchParams({ timezone, locale });
+  return useRead<Plan>(path);
 }

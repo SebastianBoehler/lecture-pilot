@@ -58,10 +58,11 @@ function courseApi() {
         }));
       return json({
         supported_uploads,
-        files: parts.map((part) =>
+        files,
+        results: parts.map((part) =>
           part.name.endsWith("broken.pdf")
             ? { path: part.name, status: "rejected", error: "The PDF could not be read." }
-            : { path: part.name, status: "indexed", kind: "pdf", size_bytes: part.size },
+            : { path: part.name, status: "uploaded", unchanged: false },
         ),
       });
     }
@@ -170,3 +171,43 @@ function folderFile(path: string, content: string) {
 function json(payload: unknown) {
   return { ok: true, status: 200, json: async () => payload };
 }
+it("isolates corrupt course records from usable courses", async () => {
+  const base = mockLocalApi();
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+    url.endsWith("/courses")
+      ? Promise.resolve(json([created, { id: "broken", error: "Corrupt course file" }]))
+      : base(url, init),
+  );
+  render(<App />);
+  expect(await screen.findByText(/Corrupt course file/)).toHaveTextContent("broken");
+  expect(screen.getByText("Statistics II")).toBeVisible();
+});
+it("distinguishes unchanged uploads and ignored files from new files", async () => {
+  const base = mockLocalApi();
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url.endsWith("/courses")) return json([created]);
+    if (url.endsWith("/knowledge/status"))
+      return json({ state: "idle", files: [], steps: [], counts: {}, warnings: [] });
+    if (url.endsWith("/materials"))
+      return json({
+        files: [],
+        supported_uploads,
+        results: [
+          { path: "a.pdf", status: "uploaded", unchanged: true },
+          { path: "b.pdf", status: "ignored" },
+          { path: "c.pdf", status: "uploaded" },
+        ],
+      });
+    return base(url, init);
+  });
+  window.history.pushState({}, "", "/courses/stats/materials");
+  render(<App />);
+  await screen.findByText("Accepted: .pdf, .tex");
+  await userEvent.upload(
+    screen.getByTestId("material-folder-input"),
+    ["a", "b", "c"].map((x) => folderFile(x + ".pdf", "content")),
+  );
+  expect(await screen.findByText("Unchanged")).toBeVisible();
+  expect(screen.getByText("Ignored")).toBeVisible();
+  expect(screen.getByText("Uploaded")).toBeVisible();
+});

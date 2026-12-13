@@ -12,6 +12,7 @@ import { ProfileView } from "./profile/ProfileView";
 import type { LearnerProfileState } from "./profile/useLearnerProfile";
 import type { AppRoute } from "./shell/appRoute";
 
+const Worksheet = lazy(() => import("./study/Worksheet"));
 const ItemCard = lazy(() => import("./study/ItemCard"));
 const Exam = lazy(() => import("./study/Exam"));
 const Lesson = lazy(() => import("./study/Lesson"));
@@ -45,6 +46,14 @@ export function AppRoutes({ courses, learnerProfile, route, go }: AppRoutesProps
             <LearnerOnboarding profile={profile} onComplete={learnerProfile.saveCalibration} />
           ) : null}
         </>
+      );
+    case "worksheet":
+      return (
+        <main className="course-screen">
+          <Suspense fallback={<ViewLoadingState />}>
+            <Worksheet key={route.worksheetId} wid={route.worksheetId} go={go} />
+          </Suspense>
+        </main>
       );
     case "course-new":
       return (

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { id, knowledge, write } from "./api";
+import { id, knowledge, study, write } from "./api";
 import { useIssue, useRead } from "./query";
 import { useCopy, percent, Loading, Problem } from "./ui";
 import { Text } from "./AnswerEditor";
@@ -130,7 +130,14 @@ function ConceptEditor({
         ? write<Concept>(base + "/merge", patch)
         : write<Concept>(base + "/" + id(current.id), patch, "PATCH"),
     onSuccess: async (result) => {
-      await client.invalidateQueries({ queryKey: [base] });
+      await client.invalidateQueries({
+        predicate: ({ queryKey: [path] }) =>
+          typeof path === "string" &&
+          (path === base ||
+            path.startsWith(knowledge(cid) + "/items?") ||
+            path === study(cid) + "/progress" ||
+            path.startsWith("/study/today?")),
+      });
       select(result.id);
     },
   });
@@ -204,21 +211,45 @@ function Items({ cid, conceptId, go }: Props & { conceptId: string }) {
   return (
     <>
       <Problem error={flag.error ?? issue.error} />
-      {query.data.items.map(({ item, status }) => (
+      {query.data.items.map(({ item, status, reserved, evidence_state }) => (
         <div className="line" key={item.id}>
-          <Text text={item.stem} />
+          {!reserved && evidence_state && evidence_state !== "untested" && (
+            <Text text={item.stem} />
+          )}
+          {reserved && (
+            <small>
+              {c(
+                "Reserved for a delayed check. Practising now uses this item.",
+                "Für einen späteren Test reserviert. Beim Üben wird diese Aufgabe verbraucht.",
+              )}
+            </small>
+          )}
           <div className="row">
             <button
               disabled={issue.isPending || status !== "active"}
-              onClick={() => issue.mutate({ item_id: item.id, mode: "new" })}
+              onClick={() => {
+                if (
+                  !reserved ||
+                  window.confirm(
+                    c("Use this reserved item now?", "Reservierte Aufgabe jetzt verbrauchen?"),
+                  )
+                )
+                  issue.mutate({ item_id: item.id, mode: "new" });
+              }}
             >
-              {c("Practice", "Üben")} · {item.est_minutes} min
+              {c("Practice", "Üben")} · {item.est_minutes} min ·{" "}
+              {c("Outside plan", "Außerplanmäßig")}
             </button>
             <button
               disabled={flag.isPending || status !== "active"}
               onClick={() => {
                 const reason = window
-                  .prompt(c("What is wrong with this item?", "Was stimmt mit der Aufgabe nicht?"))
+                  .prompt(
+                    c(
+                      "Flagging removes evidence for this item. What is wrong?",
+                      "Beim Melden entfallen Nachweise für diese Aufgabe. Was stimmt nicht?",
+                    ),
+                  )
                   ?.trim();
                 if (reason) flag.mutate({ item: item.id, reason });
               }}

@@ -143,7 +143,18 @@ export function IngestionPanel({ cid, uploading }: { cid: string; uploading: boo
                     <input
                       type="checkbox"
                       checked={f.sealed}
-                      onChange={(e) => change({ sealed: e.target.checked })}
+                      onChange={(e) => {
+                        if (
+                          e.target.checked ||
+                          window.confirm(
+                            c(
+                              "Unseal this exam? Processing can expose the paper and its solutions to practice, lessons and models. This cannot be undone.",
+                              "Klausur entsiegeln? Die Verarbeitung kann Aufgaben und Lösungen in Übungen, Lektionen und Modellanfragen offenlegen. Das ist unumkehrbar.",
+                            ),
+                          )
+                        )
+                          change({ sealed: e.target.checked });
+                      }}
                     />
                     {c("Sealed", "Versiegelt")}
                   </label>

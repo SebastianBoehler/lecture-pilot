@@ -1,0 +1,124 @@
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useVersionUpdateActivity } from "../shell/VersionUpdateBoundary";
+import { multipart, write } from "./api";
+import { useCopy, Problem } from "./ui";
+import { AnswerEditor, hasAnswer, Text } from "./AnswerEditor";
+import { levels, type Attempt, type Help, type HelpLevel } from "./attemptTypes";
+import { Consent } from "./Tutor";
+import { useDraft } from "./drafts";
+
+export function ResponseForm({
+  attempt: a,
+  path,
+  disabled,
+  helpAllowed,
+  commit,
+}: {
+  attempt: Attempt;
+  path: string;
+  disabled: boolean;
+  helpAllowed: boolean;
+  commit: (data: FormData) => void;
+}) {
+  const c = useCopy();
+  const {
+    current: draft,
+    change,
+    ink,
+    onInk,
+    key,
+    loading,
+    error,
+    restoreError,
+    retry,
+  } = useDraft(path);
+  const [confirm, setConfirm] = useState<"hint" | "skip" | null>(null);
+  const client = useQueryClient();
+  const hint = useMutation({
+    mutationFn: (level: HelpLevel) => write<Help>(path + "/help", { level }),
+    onSuccess: (h) => {
+      client.setQueryData([path], {
+        ...a,
+        assisted: true,
+        help: [...a.help, h],
+        help_used: [...a.help_used, h.level],
+      });
+      setConfirm(null);
+    },
+  });
+  const next = levels.find((l) => !a.help_used.includes(l));
+  const labels = {
+    prompt: c("Get a hint", "Hinweis erhalten"),
+    cue: c("Show cue", "Denkanstoß anzeigen"),
+    sibling_worked_example: c("Related worked example", "Ähnliches Lösungsbeispiel"),
+    worked_step: c("Show worked step", "Lösungsschritt zeigen"),
+  };
+  useVersionUpdateActivity(hasAnswer(draft) || disabled || ink);
+  return (
+    <fieldset disabled={disabled || hint.isPending || loading}>
+      <AnswerEditor
+        item={a.item}
+        variant={a.variant}
+        draft={draft}
+        onChange={change}
+        draftKey={key}
+        onInk={onInk}
+      />
+      <Problem error={restoreError} retry={retry} />
+      {error && <p role="alert">{error}</p>}
+      {ink && (
+        <p role="status">
+          {c(
+            "Attach or clear your handwriting before committing.",
+            "Hänge vor der Abgabe deine Handschrift an oder lösche sie.",
+          )}
+        </p>
+      )}
+      <div className="row">
+        <button
+          className="primary-button"
+          disabled={!hasAnswer(draft) || ink}
+          onClick={() => commit(multipart(draft, a.attempt_id))}
+        >
+          {c("Commit answer", "Antwort abgeben")}
+        </button>
+        {!confirm && (
+          <button disabled={ink} onClick={() => setConfirm("skip")}>
+            {c("I can't start", "Ich finde keinen Ansatz")}
+          </button>
+        )}
+        {helpAllowed && next && !confirm && (
+          <button onClick={() => setConfirm("hint")}>{labels[next]}</button>
+        )}
+      </div>
+      {confirm && (
+        <div className="row">
+          {confirm === "skip" ? (
+            <>
+              {c(
+                "Record that you couldn't start and discard this draft?",
+                "Fehlenden Ansatz erfassen und Entwurf verwerfen?",
+              )}
+              <button
+                disabled={ink}
+                onClick={() =>
+                  commit(multipart({ images: [], could_not_start: true }, a.attempt_id))
+                }
+              >
+                {c("Confirm", "Bestätigen")}
+              </button>
+            </>
+          ) : (
+            helpAllowed && next && <Consent accept={() => hint.mutate(next)} />
+          )}
+          <button onClick={() => setConfirm(null)}>{c("Cancel", "Abbrechen")}</button>
+        </div>
+      )}
+      {a.help.map((h, i) => (
+        <Text key={i} text={h.content_markdown} />
+      ))}
+      <Problem error={hint.error} />
+    </fieldset>
+  );
+}

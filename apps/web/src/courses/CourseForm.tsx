@@ -34,7 +34,7 @@ export function CourseForm({
       title: title.trim(),
       language,
       exam_date: examDate || null,
-      daily_minutes: dailyMinutes ? Number(dailyMinutes) : null,
+      daily_minutes: course ? undefined : dailyMinutes ? Number(dailyMinutes) : null,
       exam_notes: examNotes.trim() || null,
     };
     setPending(true);
@@ -91,17 +91,21 @@ export function CourseForm({
           value={examDate}
           onChange={(event) => setExamDate(event.target.value)}
         />
-        <label htmlFor={`${id}-minutes`}>{t("courseForm.dailyMinutes")}</label>
-        <input
-          id={`${id}-minutes`}
-          inputMode="numeric"
-          max={1440}
-          min={1}
-          step={1}
-          type="number"
-          value={dailyMinutes}
-          onChange={(event) => setDailyMinutes(event.target.value)}
-        />
+        {!course && (
+          <>
+            <label htmlFor={`${id}-minutes`}>{t("courseForm.dailyMinutes")}</label>
+            <input
+              id={`${id}-minutes`}
+              inputMode="numeric"
+              max={1440}
+              min={1}
+              step={1}
+              type="number"
+              value={dailyMinutes}
+              onChange={(event) => setDailyMinutes(event.target.value)}
+            />
+          </>
+        )}
         <label htmlFor={`${id}-notes`}>{t("courseForm.examNotes")}</label>
         <textarea
           aria-describedby={`${id}-notes-help`}

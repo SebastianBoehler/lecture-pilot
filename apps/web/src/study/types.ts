@@ -2,14 +2,16 @@ export type Anchor = {
   material_digest: string;
   page: number;
   page_end?: number | null;
-  path?: string;
+  path?: string | null;
   excerpt?: string;
 };
 export type Choice = { id: string; text: string };
 export type Item = {
   id: string;
   revision: number;
-  family_id: string;
+  family_id: string | null;
+  variant: Entry["variant"];
+  ordering_steps?: Choice[] | null;
   concept_ids: string[];
   form: "free_response" | "derivation" | "numeric" | "mcq" | "ordering" | "recall" | "explain";
   origin: "past_exam" | "exercise_sheet" | "generated";
@@ -35,7 +37,12 @@ export type Concept = {
   exam_weight: number;
   weight_basis: string;
   evidence_state: Evidence;
-  counts: { attempts: number; unaided_passes: number; failures: number };
+  counts: {
+    attempts: number;
+    unaided_passes: number;
+    failures: number;
+    self_graded_passes: number;
+  };
   last_attempt_at?: string | null;
   next_due_at?: string | null;
   item_count: number;
@@ -49,7 +56,8 @@ export type Graph = {
 export type Bank = {
   items: {
     item: Item;
-    status: string;
+    status: "active" | "flagged" | "quarantined";
+    reserved: boolean;
     origin: string;
     form: string;
     est_minutes: number;
@@ -59,29 +67,72 @@ export type Bank = {
 export type Lesson =
   | { concept_id: string; markdown: string; generated_at: string; sources: Anchor[] }
   | { status: "generating" };
-export type Mode = "new" | "placement" | "review" | "probe" | "mixed";
+export type Mode =
+  | "new"
+  | "placement"
+  | "review"
+  | "probe"
+  | "mixed"
+  | "lesson"
+  | "mock"
+  | "sealed_mock"
+  | "worksheet";
 export type Entry = {
   entry_id: string;
-  kind: Mode | "lesson" | "mock" | "sealed_mock" | "resume";
-  item_id?: string;
-  concept_id?: string;
-  attempt_id?: string;
+  item_id?: string | null;
+  kind:
+    | "resume"
+    | "review"
+    | "learn"
+    | "lesson"
+    | "probe"
+    | "mixed"
+    | "placement"
+    | "mock"
+    | "sealed_mock"
+    | "error_review";
+  mode?: Mode | null;
+  mock_id?: string | null;
+  worksheet_id?: string | null;
+  item_ids: string[];
+  concept_ids: string[];
+  attempt_ids: string[];
+  worked_example_item_id?: string | null;
   est_minutes: number;
-  reason: string;
+  hide_method_title: boolean;
+  variant: "standard" | "without_choices";
+  label: string;
+  public_reason: string;
+  due_on?: string | null;
+  overdue_days?: number | null;
 };
 export type Allocation = {
+  open_worksheet_id?: string | null;
   course_id: string;
   title: string;
+  ready: boolean;
+  exam_date?: string | null;
+  planned_minutes: number;
+  spent_today_minutes: number;
   minutes: number;
-  days_remaining?: number | null;
-  exam_date?: string;
-  phase: string;
+  days_remaining: number | null;
+  phase:
+    "placement" | "acquisition" | "consolidation" | "endgame" | "final_day" | "steady" | "none";
   entries: Entry[];
+  pending: Entry[];
   messages: string[];
-  displaced: Pick<Entry, "kind" | "reason" | "item_id" | "concept_id">[];
+  displaced: { entry: Entry; reason: string }[];
   uncovered: { concept_id: string; title: string; exam_weight: number }[];
 };
-export type Plan = { date: string; total_minutes: number; courses: Allocation[] };
+export type Plan = {
+  date: string;
+  total_minutes: number;
+  generated_at: string;
+  timezone: string;
+  daily_minutes: number;
+  allocations: { course_id: string; minutes: number }[];
+  courses: Allocation[];
+};
 export const roles = [
   "slides",
   "script",
@@ -121,19 +172,28 @@ export type Ingestion = {
 };
 export type Progress = {
   coverage: { by_weight: number; demonstrated_weight: number; touched_weight: number };
-  calibration: { confidence: number; attempts: number; full_credit: number }[];
+  calibration: {
+    confidence: number;
+    rated: number;
+    verified: number;
+    unverified: number;
+    full_credit: number;
+  }[];
+  self_graded: { passes: number; verified_passes: number; unverified_passes: number };
   offloading: {
-    help_before_commit: number;
-    solution_opened_before_attempt: number;
-    attempts: number;
+    assisted_attempts: number;
+    solution_or_worked_step_before_attempt: number;
+    attempts_committed: number;
   };
   error_log: {
     attempt_id: string;
     item_id: string;
-    concept_id: string;
+    concept_ids: string[];
+    corrected: boolean | null;
+    verified: boolean;
     named_error: string;
-    severity: string;
-    at: string;
+    error_severity: "minor" | "major" | "conceptual" | null;
+    ts: string;
   }[];
   concepts: Concept[];
 };

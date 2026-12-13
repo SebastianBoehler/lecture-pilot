@@ -1,0 +1,64 @@
+import { useCopy } from "./ui";
+import { Stem } from "./AnswerEditor";
+import { GradeSummary } from "./Feedback";
+import type { Attempt, Mock } from "./attemptTypes";
+
+import type { Go } from "../shell/appRoute";
+export function Results({
+  cid,
+  go,
+  results,
+  summary,
+}: {
+  summary: Mock["summary"];
+  cid: string;
+  go: Go;
+  results: Attempt[];
+}) {
+  const c = useCopy();
+  const withheld = results.some((a) => a.self_mark === "pending" || a.grade?.withheld);
+  return (
+    <>
+      <h2>{c("Exam results", "Prüfungsergebnis")}</h2>
+      {(!results.length || results.some((a) => !a.grade || a.grade.status === "pending")) && (
+        <p role="status">{c("Grading…", "Bewertung läuft…")}</p>
+      )}
+      {withheld && (
+        <p>
+          {c(
+            "Review each answer to self-mark or skip before seeing the totals.",
+            "Bewerte jede Antwort selbst oder überspringe die Selbstbewertung, um die Summe zu sehen.",
+          )}
+        </p>
+      )}
+      {!withheld && summary && (
+        <p>
+          {c("Total", "Gesamt")} · {summary.score} / {summary.max_score} ·{" "}
+          {c("Verified", "Bestätigt")} {summary.verified_score}
+        </p>
+      )}
+      {!withheld &&
+        summary?.by_concept.map((row) => (
+          <p key={row.concept_id}>
+            <strong>{row.title}</strong> · {row.score}/{row.max_score} ·{" "}
+            {row.named_errors.join(", ")}
+          </p>
+        ))}
+      {results.map((a, i) => (
+        <section className="line" key={a.attempt_id}>
+          <h3>
+            {c("Question", "Aufgabe")} {i + 1}
+          </h3>
+          <Stem item={a.item} />
+          {a.self_mark !== "pending" && a.grade?.status === "done" && !a.grade.withheld && (
+            <GradeSummary grade={a.grade} />
+          )}
+          {a.grade?.status === "failed" && <p role="alert">{a.grade.error}</p>}
+          <button onClick={() => go({ view: "attempt", courseId: cid, attemptId: a.attempt_id })}>
+            {c("Review answer", "Antwort prüfen")}
+          </button>
+        </section>
+      ))}
+    </>
+  );
+}

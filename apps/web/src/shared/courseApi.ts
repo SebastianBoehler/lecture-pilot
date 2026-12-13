@@ -33,11 +33,19 @@ export type CourseMaterials = {
 };
 
 type UploadResponse = CourseMaterials & {
-  results?: { path: string; status: "uploaded" | "ignored" | "rejected"; error?: string | null }[];
+  results: {
+    unchanged: boolean;
+    path: string;
+    status: "uploaded" | "ignored" | "rejected";
+    error?: string | null;
+  }[];
 };
 
 export function listCourses() {
-  return apiRequest<Course[]>("/courses", "Courses could not be loaded.");
+  return apiRequest<(Course | { id: string; error: string })[]>(
+    "/courses",
+    "Courses could not be loaded.",
+  );
 }
 
 export function createCourse(input: CourseInput) {

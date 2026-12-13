@@ -1,6 +1,6 @@
 import { it, expect, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
-import { open, root, item, attempt, grade, reveal } from "./testStudy";
+import { mock as baseMock, submitted, open, root, item, attempt, grade, reveal } from "./testStudy";
 
 it("records inability to start without sending an answer or revealing feedback", async () => {
   const { click } = open(root + "/attempts/a", (url, method, body) => {
@@ -8,11 +8,14 @@ it("records inability to start without sending an answer or revealing feedback",
     const form = body as FormData;
     expect(form.get("could_not_start")).toBe("true");
     expect(form.has("choice")).toBe(false);
-    return { ...attempt, stage: "committed", answer: { could_not_start: true, images: [] } };
+    return { ...attempt, stage: "rated", answer: { could_not_start: true, images: [] } };
   });
   await click("I can't start");
-  expect(await screen.findByText("How confident are you?")).toBeVisible();
-  expect(screen.queryByText("Reveal solution")).toBeNull();
+  await click("Cancel");
+  await click("I can't start");
+  await click("Confirm");
+  expect(await screen.findByText("Reveal solution")).toBeVisible();
+  expect(screen.queryByText("How confident are you?")).toBeNull();
 });
 
 it("sends Markdown and an attached photo in one multipart answer", async () => {
@@ -34,7 +37,7 @@ it("sends Markdown and an attached photo in one multipart answer", async () => {
   });
   await user.type(await screen.findByLabelText("Your answer"), "$x$");
   await user.upload(
-    screen.getByLabelText("Photo"),
+    await screen.findByLabelText("Photo"),
     new File(["image"], "work.jpg", { type: "image/jpeg" }),
   );
   await click("Commit answer");
@@ -43,25 +46,38 @@ it("sends Markdown and an attached photo in one multipart answer", async () => {
 
 it("retains ticks while the grader runs and shows the eventual error", async () => {
   let polls = 0;
-  const { user } = open(root + "/attempts/a", (url) => {
+  const { user, click } = open(root + "/attempts/a", (url) => {
+    if (url.endsWith("/self-mark"))
+      return { ...attempt, stage: "graded", reveal, criteria_met: ["s"], self_mark: "saved" };
     if (url.endsWith("/grade")) return polls++ ? grade : { status: "pending" };
+    if (polls > 1)
+      return {
+        ...attempt,
+        stage: "correcting",
+        reveal,
+        grade,
+        correction_allowed: true,
+        criteria_met: ["s"],
+        self_mark: "saved",
+      };
     return { ...attempt, stage: "revealed", confidence: 3, reveal };
   });
   const check = await screen.findByRole("checkbox", { name: /Correct sign/ });
   await user.click(check);
+  expect(polls).toBe(0);
+  expect(screen.queryByText("Sign inversion")).toBeNull();
+  await click("Save self-mark");
   expect(await screen.findByText("Sign inversion")).toBeVisible();
   expect(check).toBeChecked();
   expect(polls).toBe(2);
 });
 
 const mock = {
-  mock_id: "m",
-  kind: "mock",
+  ...baseMock,
   items: [{ ...item, form: "free_response", choices: [] }],
-  answers: {},
-  ends_at: new Date(Date.now() + 300000).toISOString(),
-};
-it("prevents submission if autosave fails, retries the latest edit and submits once", async () => {
+} satisfies import("./attemptTypes").Mock;
+it("submits despite a failed autosave and identifies the unsaved question in results", async () => {
+  vi.stubGlobal("confirm", () => true);
   const actions: string[] = [];
   const { user, click } = open(root + "/mocks/m", (url, method, body) => {
     if (url === "/study/mocks/m") return mock;
@@ -71,30 +87,72 @@ it("prevents submission if autosave fails, retries the latest edit and submits o
     }
     if (url.endsWith("/submit")) {
       actions.push("submit");
-      return { ...mock, results: [{ ...attempt, grade }] };
+      return submitted(mock);
     }
     if (url === "/knowledge/concepts") return { concepts: [], edges: [] };
   });
   await user.type(await screen.findByLabelText("Your answer"), "123");
   await click("Submit exam");
-  await screen.findByRole("button", { name: "Try again" });
-  expect(actions).toEqual(["123"]);
-  await click("Try again");
-  await click("Submit exam");
+  await click("Show results");
   expect(await screen.findByText("Exam results")).toBeVisible();
-  expect(actions).toEqual(["123", "123", "submit"]);
+  expect(screen.getByRole("alert")).toHaveTextContent(/Unsaved edits.*1/);
+  expect(actions).toEqual(["123", "submit"]);
 });
-it("locks an expired paper and submits exactly once on resume", async () => {
+it("locks an expired browser mock and submits exactly once on resume", async () => {
   let submits = 0;
   open(root + "/mocks/m", (url) => {
     if (url === "/study/mocks/m") return { ...mock, ends_at: "2020-01-01T00:00:00Z" };
     if (url.endsWith("/submit")) {
       submits++;
-      return { ...mock, results: [{ ...attempt, grade }] };
+      return submitted(mock);
     }
     if (url === "/knowledge/concepts") return { concepts: [], edges: [] };
   });
   await waitFor(() => expect(submits).toBe(1));
   expect(await screen.findByText("Exam results")).toBeVisible();
   expect(screen.queryByLabelText("Your answer")).toBeNull();
+});
+it("restores unsent mock ink and keeps the pad open until the learner attaches or clears it", async () => {
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  localStorage.setItem(
+    "study:" + root + "/study/mocks/m/answers/i:ink",
+    JSON.stringify([{ points: [[100, 100, 0.5]], pen: true }]),
+  );
+  open(root + "/mocks/m", () => mock);
+  expect(await screen.findByText("Write on this device")).toBeDisabled();
+  expect(screen.getByText("Submit exam")).toBeDisabled();
+});
+it("respects a settled attempt that does not allow corrections despite a partial score", async () => {
+  let ready = false;
+  open(root + "/attempts/a", (url) => {
+    if (url.endsWith("/grade")) {
+      ready = true;
+      return grade;
+    }
+    return {
+      ...attempt,
+      stage: ready ? "done" : "graded",
+      reveal,
+      self_mark: "saved",
+      grade: ready ? grade : { ...grade, status: "pending" },
+      correction_allowed: false,
+    };
+  });
+  expect(await screen.findByText("Return to plan")).toBeVisible();
+  expect(screen.queryByText("Check correction")).toBeNull();
+});
+it("lets the learner retry a failed photo restore without editing the saved text", async () => {
+  const key = "study:" + root + "/study/attempts/a";
+  localStorage.setItem(
+    key,
+    JSON.stringify({ markdown: "saved text", images: ["work.jpg"], could_not_start: false }),
+  );
+  const restore = vi.fn(() => {
+    throw Error("Storage unavailable");
+  });
+  vi.stubGlobal("indexedDB", { open: restore });
+  const { click } = open(root + "/attempts/a", () => ({ ...attempt, item: mock.items[0] }));
+  await click("Try again");
+  await waitFor(() => expect(restore).toHaveBeenCalledTimes(2));
+  expect(screen.getByLabelText("Your answer")).toHaveValue("saved text");
 });

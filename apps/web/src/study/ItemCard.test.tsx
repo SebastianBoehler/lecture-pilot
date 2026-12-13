@@ -11,11 +11,21 @@ const rated = { ...committed, stage: "rated", confidence: 4 };
 const revealed = { ...rated, stage: "revealed", reveal };
 it("requires MCQ confirmation, commits once, rates before revealing, self-marks, disputes and corrects", async () => {
   const calls: string[] = [];
+  let marked = false,
+    disputed = false;
+  const reviewed = () => ({
+    ...revealed,
+    stage: disputed ? "done" : "correcting",
+    correction_allowed: !disputed,
+    criteria_met: ["s"],
+    self_mark: "saved",
+    grade: { ...grade, disputed },
+  });
   const { user, click } = open(path, (url, method, body) => {
     calls.push(url);
     switch (url.split("/").at(-1)) {
       case "a":
-        return { ...attempt, reveal, grade };
+        return marked ? reviewed() : { ...attempt, reveal, grade };
       case "answer": {
         const data = body as FormData;
         expect(data.get("choice")).toBe("a");
@@ -31,41 +41,53 @@ it("requires MCQ confirmation, commits once, rates before revealing, self-marks,
         return grade;
       case "self-mark":
         expect(body).toEqual({ criteria_met: ["s"] });
-        return { ...revealed, stage: "graded", grade };
+        marked = true;
+        return reviewed();
       case "dispute":
+        disputed = true;
         return { ...grade, disputed: true };
       case "resolve":
+        disputed = false;
         expect(body).toEqual({ resolution: "upheld" });
         return grade;
       case "correction":
+        expect(body).toEqual({ choice: "b", markdown: "negative" });
         return { success: true, feedback_markdown: "Fixed the sign" };
     }
   });
   await user.click(await screen.findByRole("radio", { name: "Increasing" }));
+  expect(screen.getByRole("group", { name: item.stem })).toBeVisible();
   expect(calls).toEqual(["/study/attempts/a"]);
   expect(screen.queryByText("Secret solution")).toBeNull();
   expect(screen.queryByText("Sign inversion")).toBeNull();
   await user.dblClick(screen.getByRole("button", { name: "Commit answer" }));
-  await screen.findByRole("button", { name: "4" });
+  await screen.findByRole("button", { name: /4.*Very sure/ });
   expect(calls.filter((s) => s.endsWith("/answer"))).toHaveLength(1);
   expect(screen.queryByText("Secret solution")).toBeNull();
-  await click("4");
+  expect(screen.getByText("How confident are you?")).toHaveFocus();
+  await click(/4.*Very sure/);
   await click("Reveal solution");
   expect(await screen.findByText("Secret solution")).toBeVisible();
+  expect(screen.getByText("Reference")).toHaveFocus();
+  expect(screen.queryByText("Sign inversion")).toBeNull();
   expect(screen.getByText("Sign is wrong")).toBeVisible();
   await user.click(screen.getByRole("checkbox", { name: /Correct sign/ }));
   await click("Save self-mark");
+  expect(await screen.findByText(/0 \/ 1 · Model/)).toHaveFocus();
   await click("Dispute grade");
   await click("Uphold grade");
   await screen.findByRole("button", { name: "Dispute grade" });
-  await user.type(screen.getByLabelText("Correct the first faulty step"), "negative");
+  expect(screen.queryByText("Return to plan")).toBeNull();
+  await user.type(screen.getByLabelText(/Why was your choice wrong/), "negative");
+  expect(screen.getByText("Check correction")).toBeDisabled();
+  await user.click(screen.getByRole("radio", { name: "Decreasing" }));
   await click("Check correction");
   expect(await screen.findByText("Fixed the sign")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Check correction" })).toBeNull();
 });
 it("resumes a committed attempt without issuing, submitting or revealing again", async () => {
   const { fetch } = open(path, () => committed);
-  expect(await screen.findByRole("button", { name: "1" })).toBeVisible();
+  expect(await screen.findByRole("button", { name: /1.*Guessing/ })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Commit answer" })).toBeNull();
   expect(fetch.mock.calls.filter(([url]) => url.includes("attempts"))).toHaveLength(1);
 });
@@ -105,11 +127,12 @@ it("reorders by keyboard and sends ordered ids", async () => {
         ...item,
         form: "ordering",
         choices: [],
-        subparts: item.choices.map((x) => ({ label: x.id, stem: x.text })),
+        ordering_steps: item.choices,
       },
     };
   });
   const handle = await screen.findByRole("button", { name: "Move step 1" });
+  expect(screen.getByText("Commit answer")).toBeDisabled();
   handle.focus();
   await user.keyboard("{ArrowDown}");
   await click("Commit answer");

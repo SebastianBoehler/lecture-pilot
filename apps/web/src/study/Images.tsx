@@ -1,3 +1,4 @@
+import { hasInk } from "./drafts";
 import { useState, useEffect } from "react";
 import { useTutorCamera } from "../lesson/useTutorCamera";
 import { TutorCameraButton, TutorCameraPreview } from "../lesson/TutorCamera";
@@ -14,14 +15,29 @@ function Preview({ file }: { file: File }) {
   }, [file]);
   return url ? <img className="answer-photo" src={url} alt={file.name} /> : null;
 }
-export function Images({ files, onChange }: { files: File[]; onChange: (files: File[]) => void }) {
+export default function Images({
+  files,
+  label,
+  onChange,
+  onInk,
+  draftKey,
+}: {
+  draftKey?: string;
+  onInk: (dirty: boolean) => void;
+  files: File[];
+  label?: string;
+  onChange: (files: File[]) => void;
+}) {
   const { t } = useI18n();
   const c = useCopy();
   const camera = useTutorCamera();
   const [error, setError] = useState("");
-  const [ink, setInk] = useState<boolean | undefined>();
-  function attach(file: File) {
-    onChange([...files, file]);
+  const [ink, setInk] = useState<boolean | undefined>(() =>
+    draftKey && hasInk(draftKey) ? true : undefined,
+  );
+  const [dirty, setDirty] = useState(!!ink);
+  function attach(...pages: File[]) {
+    onChange([...files, ...pages]);
     setError("");
   }
   function capture() {
@@ -38,21 +54,21 @@ export function Images({ files, onChange }: { files: File[]; onChange: (files: F
   return (
     <>
       <div className="row">
-        <button aria-pressed={!!ink} onClick={() => setInk(!ink)}>
+        <button disabled={dirty} aria-pressed={!!ink} onClick={() => setInk(!ink)}>
           {t("recall.writeHere")}
         </button>
         <TutorCameraButton camera={camera} disabled={false} />
         <label>
-          {c("Photo", "Foto")}{" "}
+          {label ?? c("Photo", "Foto")}{" "}
           <input
             type="file"
+            multiple
             accept="image/png,image/jpeg"
             onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) {
-                if (["image/png", "image/jpeg"].includes(file.type)) attach(file);
-                else setError(c("Choose a PNG or JPEG.", "Wähle PNG oder JPEG."));
-              }
+              const pages = Array.from(e.target.files ?? []);
+              if (pages.some((page) => !["image/png", "image/jpeg"].includes(page.type)))
+                setError(c("Choose a PNG or JPEG.", "Wähle PNG oder JPEG."));
+              else if (pages.length) attach(...pages);
               e.target.value = "";
             }}
           />
@@ -64,7 +80,14 @@ export function Images({ files, onChange }: { files: File[]; onChange: (files: F
       )}
       {ink !== undefined && (
         <div hidden={!ink}>
-          <HandwritingPad attach={attach} />
+          <HandwritingPad
+            attach={attach}
+            onInk={(value) => {
+              setDirty(value);
+              onInk(value);
+            }}
+            draftKey={draftKey}
+          />
         </div>
       )}
       {(error || camera.error) && <p role="alert">{error || camera.error}</p>}

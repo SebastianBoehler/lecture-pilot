@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { ReactFlow, MarkerType } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import ELK from "elkjs/lib/elk.bundled";
+import ELK from "elkjs/lib/elk-api";
+import workerUrl from "elkjs/lib/elk-worker.min.js?url";
 import type { Evidence, Graph } from "./types";
 import { Loading, percent } from "./ui";
 export default function ConceptGraph({
@@ -13,28 +14,35 @@ export default function ConceptGraph({
   select: (id: string) => void;
   labels: Record<Evidence, string>;
 }) {
-  const edges = graph.edges
-    .filter((e) => e.kind === "prerequisite")
-    .map((e, i) => ({
-      id: "edge" + i,
-      source: e.from,
-      target: e.to,
-      markerEnd: { type: MarkerType.ArrowClosed },
-    }));
+  const edges = graph.edges.map((e, i) => ({
+    id: "edge" + i,
+    source: e.from,
+    target: e.to,
+    markerEnd: e.kind === "prerequisite" ? { type: MarkerType.ArrowClosed } : undefined,
+    style: e.kind === "confusable" ? { strokeDasharray: "5 4" } : undefined,
+  }));
   const layout = useQuery({
     queryKey: ["elk", graph],
+    staleTime: Infinity,
     queryFn: async () => {
-      const result = await new ELK().layout({
-        id: "root",
-        layoutOptions: {
-          "elk.algorithm": "layered",
-          "elk.direction": "DOWN",
-          "elk.spacing.nodeNode": "32",
-        },
-        children: graph.concepts.map((x) => ({ id: x.id, width: 210, height: 100 })),
-        edges: edges.map((e) => ({ id: e.id, sources: [e.source], targets: [e.target] })),
-      });
-      return result.children!.map((n) => ({ id: n.id, position: { x: n.x!, y: n.y! } }));
+      const elk = new ELK({ workerUrl });
+      try {
+        const result = await elk.layout({
+          id: "root",
+          layoutOptions: {
+            "elk.algorithm": "layered",
+            "elk.direction": "DOWN",
+            "elk.spacing.nodeNode": "32",
+          },
+          children: graph.concepts.map((x) => ({ id: x.id, width: 210, height: 100 })),
+          edges: edges
+            .filter((e) => !!e.markerEnd)
+            .map((e) => ({ id: e.id, sources: [e.source], targets: [e.target] })),
+        });
+        return result.children!.map((n) => ({ id: n.id, position: { x: n.x!, y: n.y! } }));
+      } finally {
+        elk.terminateWorker();
+      }
     },
   });
   if (!layout.data) return <Loading query={layout} />;
@@ -59,6 +67,7 @@ export default function ConceptGraph({
   return (
     <div className="study-graph">
       <ReactFlow
+        nodesFocusable={false}
         nodes={nodes}
         edges={edges}
         fitView

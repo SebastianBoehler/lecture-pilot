@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { getStroke } from "perfect-freehand";
 import { useI18n } from "../i18n/i18n";
 import { useVersionUpdateActivity } from "../shell/VersionUpdateBoundary";
@@ -11,7 +11,15 @@ function paint(ctx: CanvasRenderingContext2D, s: Stroke) {
   for (const [x, y] of outline) ctx.lineTo(x, y);
   ctx.fill();
 }
-export function HandwritingPad({ attach }: { attach: (file: File) => void }) {
+export function HandwritingPad({
+  attach,
+  onInk,
+  draftKey,
+}: {
+  draftKey?: string;
+  onInk: (dirty: boolean) => void;
+  attach: (file: File) => void;
+}) {
   const { t } = useI18n();
   const c = useCopy();
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -22,6 +30,29 @@ export function HandwritingPad({ attach }: { attach: (file: File) => void }) {
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
   useVersionUpdateActivity(ink);
+  const key = draftKey && draftKey + ":ink";
+  useEffect(() => {
+    if (!key) return;
+    try {
+      const saved = localStorage.getItem(key);
+      if (saved) {
+        strokes.current = JSON.parse(saved);
+        redraw();
+      }
+    } catch {
+      setError(true);
+    }
+  }, [key]);
+  function persist() {
+    onInk(!!strokes.current.length);
+    if (!key) return;
+    try {
+      if (strokes.current.length) localStorage.setItem(key, JSON.stringify(strokes.current));
+      else localStorage.removeItem(key);
+    } catch {
+      setError(true);
+    }
+  }
   function redraw(active = false) {
     const ctx = canvas.current?.getContext("2d");
     if (!ctx) {
@@ -50,6 +81,7 @@ export function HandwritingPad({ attach }: { attach: (file: File) => void }) {
       if (pointer.current !== null || e.button !== 0) return;
       if (!background.current) redraw();
       pointer.current = e.pointerId;
+      onInk(true);
       e.currentTarget.setPointerCapture(e.pointerId);
       strokes.current.push({ points: [], pen: e.pointerType === "pen" });
     } else if (pointer.current !== e.pointerId) return;
@@ -65,6 +97,7 @@ export function HandwritingPad({ attach }: { attach: (file: File) => void }) {
   function end(e: PointerEvent<HTMLCanvasElement>) {
     if (pointer.current !== e.pointerId) return;
     pointer.current = null;
+    persist();
     if (canvas.current) background.current?.getContext("2d")?.drawImage(canvas.current, 0, 0);
   }
   function send() {
@@ -78,6 +111,7 @@ export function HandwritingPad({ attach }: { attach: (file: File) => void }) {
       }
       attach(new File([blob], "ink.png", { type: "image/png" }));
       strokes.current = [];
+      persist();
       redraw();
     });
   }
@@ -100,6 +134,7 @@ export function HandwritingPad({ attach }: { attach: (file: File) => void }) {
           disabled={!ink || busy}
           onClick={() => {
             strokes.current.pop();
+            persist();
             redraw();
           }}
         >
@@ -109,6 +144,7 @@ export function HandwritingPad({ attach }: { attach: (file: File) => void }) {
           disabled={!ink || busy}
           onClick={() => {
             strokes.current = [];
+            persist();
             redraw();
           }}
         >

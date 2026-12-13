@@ -1,9 +1,10 @@
 import { lazy, Suspense, useId, useRef, useState } from "react";
 import { MathText } from "../canvas/MathText";
-import { Images } from "./Images";
 import type { Item, Choice } from "./types";
 import type { Draft } from "./attemptTypes";
 import { useCopy } from "./ui";
+
+const Images = lazy(() => import("./Images"));
 const Formula = lazy(() => import("./Formula"));
 export function Text({ text }: { text: string }) {
   return <MathText text={text} mode="block" highlightedText={null} allowLinks={false} />;
@@ -22,18 +23,11 @@ export function Stem({ item }: { item: Item }) {
     </div>
   );
 }
-// The public item schema reserves choices for MCQ. Ordering uses labelled subparts.
 export function options(item: Item): Choice[] {
-  return item.form === "ordering"
-    ? item.subparts.map((part) => ({ id: part.label, text: part.stem }))
-    : item.choices;
+  return item.form === "ordering" ? (item.ordering_steps ?? []) : item.choices;
 }
-export function emptyDraft(item: Item): Draft {
-  return {
-    images: [],
-    could_not_start: false,
-    ordering: item.form === "ordering" ? options(item).map((x) => x.id) : undefined,
-  };
+export function emptyDraft(): Draft {
+  return { images: [], could_not_start: false };
 }
 export function hasAnswer(d: Draft) {
   return !!(
@@ -47,10 +41,16 @@ export function hasAnswer(d: Draft) {
 export function AnswerEditor({
   item,
   draft,
+  variant,
+  onInk,
+  draftKey,
   onChange,
 }: {
   item: Item;
   draft: Draft;
+  variant?: string;
+  onInk: (dirty: boolean) => void;
+  draftKey?: string;
   onChange: (d: Draft) => void;
 }) {
   const c = useCopy();
@@ -66,9 +66,10 @@ export function AnswerEditor({
     change({ markdown: text.value });
     text.focus();
   }
-  if (item.form === "mcq")
+  if (item.form === "mcq" && (variant ?? item.variant) !== "without_choices")
     return (
-      <div>
+      <fieldset>
+        <legend className="visually-hidden">{item.stem}</legend>
         {item.choices.map((o) => (
           <label key={o.id} className="option">
             <input
@@ -80,7 +81,7 @@ export function AnswerEditor({
             <MathText text={o.text} highlightedText={null} allowLinks={false} />
           </label>
         ))}
-      </div>
+      </fieldset>
     );
   if (item.form === "numeric")
     return (
@@ -97,7 +98,8 @@ export function AnswerEditor({
     return (
       <Ordering
         choices={options(item)}
-        order={draft.ordering ?? []}
+        order={draft.ordering?.length ? draft.ordering : options(item).map((step) => step.id)}
+        confirmed={!!draft.ordering?.length}
         change={(ordering) => change({ ordering })}
       />
     );
@@ -130,75 +132,101 @@ export function AnswerEditor({
           <Formula insert={insert} />
         </Suspense>
       )}
-      <Images files={draft.images} onChange={(images) => change({ images })} />
+      <Suspense>
+        <Images
+          draftKey={draftKey}
+          onInk={onInk}
+          files={draft.images}
+          onChange={(images) => change({ images })}
+        />
+      </Suspense>
     </>
   );
 }
 function Ordering({
   choices,
   order,
+  confirmed,
   change,
 }: {
   choices: Choice[];
   order: string[];
+  confirmed: boolean;
   change: (ids: string[]) => void;
 }) {
   const c = useCopy();
+  const [message, announce] = useState("");
   function move(i: number, to: number) {
     if (to === i || to < 0 || to >= order.length) return;
     const ids = [...order];
     ids.splice(to, 0, ...ids.splice(i, 1));
+    announce(
+      c(
+        "Step " + (i + 1) + " moved to position " + (to + 1),
+        "Schritt " + (i + 1) + " auf Position " + (to + 1) + " verschoben",
+      ),
+    );
     change(ids);
   }
   if (!order.length)
     return <p role="alert">{c("Missing ordering steps.", "Schritte zum Sortieren fehlen.")}</p>;
   return (
-    <ol aria-live="polite">
-      {order.map((id, i) => (
-        <li data-position={i} key={id}>
-          <div className="row">
-            <button
-              className="drag"
-              aria-label={c("Move step ", "Schritt verschieben ") + (i + 1)}
-              onKeyDown={(e) => {
-                if (["ArrowUp", "ArrowDown"].includes(e.key)) {
-                  e.preventDefault();
-                  move(i, i + (e.key === "ArrowUp" ? -1 : 1));
-                }
-              }}
-              onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
-              onPointerUp={(e) => {
-                const target = document
-                  .elementFromPoint(e.clientX, e.clientY)
-                  ?.closest<HTMLElement>("[data-position]");
-                if (target && target.parentElement === e.currentTarget.closest("ol"))
-                  move(i, Number(target.dataset.position));
-              }}
-            >
-              ⠿
-            </button>
-            <MathText
-              highlightedText={null}
-              text={choices.find((x) => x.id === id)!.text}
-              allowLinks={false}
-            />
-            <button
-              disabled={!i}
-              aria-label={c("Move up", "Nach oben") + " " + (i + 1)}
-              onClick={() => move(i, i - 1)}
-            >
-              ↑
-            </button>
-            <button
-              disabled={i === order.length - 1}
-              aria-label={c("Move down", "Nach unten") + " " + (i + 1)}
-              onClick={() => move(i, i + 1)}
-            >
-              ↓
-            </button>
-          </div>
-        </li>
-      ))}
-    </ol>
+    <>
+      <ol>
+        {order.map((id, i) => (
+          <li data-position={i} key={id}>
+            <div className="row">
+              <button
+                className="drag"
+                aria-label={c("Move step ", "Schritt verschieben ") + (i + 1)}
+                onKeyDown={(e) => {
+                  if (["ArrowUp", "ArrowDown"].includes(e.key)) {
+                    e.preventDefault();
+                    move(i, i + (e.key === "ArrowUp" ? -1 : 1));
+                  }
+                }}
+                onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+                onPointerUp={(e) => {
+                  const target = document
+                    .elementFromPoint(e.clientX, e.clientY)
+                    ?.closest<HTMLElement>("[data-position]");
+                  if (target && target.parentElement === e.currentTarget.closest("ol"))
+                    move(i, Number(target.dataset.position));
+                }}
+              >
+                ⠿
+              </button>
+              <MathText
+                highlightedText={null}
+                text={choices.find((x) => x.id === id)!.text}
+                allowLinks={false}
+              />
+              <button
+                disabled={!i}
+                aria-label={c("Move up", "Nach oben") + " " + (i + 1)}
+                onClick={() => move(i, i - 1)}
+              >
+                ↑
+              </button>
+              <button
+                disabled={i === order.length - 1}
+                aria-label={c("Move down", "Nach unten") + " " + (i + 1)}
+                onClick={() => move(i, i + 1)}
+              >
+                ↓
+              </button>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <span className="visually-hidden" role="status">
+        {message}
+      </span>
+      {!confirmed && (
+        <button onClick={() => change(order)}>
+          {c("Keep this order", "Reihenfolge beibehalten")}
+        </button>
+      )}
+    </>
   );
 }

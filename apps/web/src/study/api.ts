@@ -43,8 +43,12 @@ export function follow<T>(
       const response = await fetch(apiUrl(path), { signal });
       if (isTransientPollResponse(response))
         return { done: false, retryAfterMs: retryAfterMs(response) };
+      if (!response.ok)
+        throw new ApiRequestError(
+          readApiError(await response.json().catch(() => null), "HTTP"),
+          response.status,
+        );
       const value = await response.json();
-      if (!response.ok) throw new ApiRequestError(readApiError(value, "HTTP"), response.status);
       signal.throwIfAborted();
       if (!pending(value)) return { done: true, value };
       update(value);
