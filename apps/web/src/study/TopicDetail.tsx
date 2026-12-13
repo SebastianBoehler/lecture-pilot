@@ -1,3 +1,6 @@
+import { useI18n } from "../i18n/i18n";
+import type { Area } from "./areas";
+import { AreaEditor } from "./AreaEditor";
 import { useState } from "react";
 import { IssueProblem } from "./IssueProblem";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -11,22 +14,30 @@ type Props = { cid: string; go: Go };
 export function ConceptEditor({
   cid,
   current,
+  areas,
   concepts,
   select,
 }: {
   cid: string;
   current: Concept;
+  areas: Area[];
   concepts: Concept[];
   select: (id: string) => void;
 }) {
   const c = useCopy();
+  const { t } = useI18n();
+  const area = areas.find((x) => x.id === current.area_id);
   const [title, setTitle] = useState(current.title);
   const [target, setTarget] = useState("");
   const base = knowledge(cid) + "/concepts";
   const client = useQueryClient();
   const edit = useMutation({
     mutationFn: (
-      patch: { title: string } | { not_examined: boolean } | { into: string; from: string[] },
+      patch:
+        | { area_id: string }
+        | { title: string }
+        | { not_examined: boolean }
+        | { into: string; from: string[] },
     ) =>
       "into" in patch
         ? write<Concept>(base + "/merge", patch)
@@ -36,6 +47,7 @@ export function ConceptEditor({
         predicate: ({ queryKey: [path] }) =>
           typeof path === "string" &&
           (path === base ||
+            path === knowledge(cid) + "/areas" ||
             path.startsWith(knowledge(cid) + "/items?") ||
             path === study(cid) + "/progress" ||
             path.startsWith("/study/today?")),
@@ -66,6 +78,24 @@ export function ConceptEditor({
           {c("Not examined", "Nicht prüfungsrelevant")}
         </label>
       </div>
+      {!!areas.length && (
+        <label>
+          {t("study.move")}{" "}
+          <select value={area?.id ?? ""} onChange={(e) => edit.mutate({ area_id: e.target.value })}>
+            {!area && (
+              <option disabled value="">
+                —
+              </option>
+            )}
+            {areas.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.title}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {area && <AreaEditor key={area.id + area.title} cid={cid} area={area} />}
       <div className="row">
         <select
           value={target}

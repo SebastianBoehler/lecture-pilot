@@ -1,0 +1,201 @@
+[data-area="0"] {
+  --area: #ffbd66;
+}
+[data-area="1"] {
+  --area: #85c9ff;
+}
+[data-area="2"] {
+  --area: #ff927c;
+}
+[data-area="3"] {
+  --area: #bba9ff;
+}
+[data-area="4"] {
+  --area: #72d7b6;
+}
+[data-area="5"] {
+  --area: #ffdb62;
+}
+.area-map {
+  height: clamp(240px, 24vw, 340px);
+  border: var(--line);
+  border-radius: var(--card-radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  margin: 6px 0 12px;
+}
+.area-split {
+  container-type: size;
+}
+.area-tracks {
+  height: 100%;
+  display: grid;
+  grid-template-columns: var(--shares);
+  grid-template-rows: minmax(0, 1fr);
+}
+@container (aspect-ratio < 1 / 1) {
+  .area-tracks {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: var(--shares);
+  }
+}
+.area-map > div {
+  height: 100%;
+}
+.area-cell {
+  container-type: size;
+}
+.study button.area-tile {
+  background: var(--area);
+  border: 1px solid var(--ink);
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  justify-content: center;
+  align-items: flex-start;
+  text-align: left;
+  color: var(--ink);
+  padding: clamp(6px, 6cqw, 26px);
+  overflow: hidden;
+  min-height: 0;
+}
+.area-tile strong {
+  font: 900 clamp(1rem, min(8cqw, 18cqh), 2.1rem)/1.04 var(--display);
+  letter-spacing: -0.05em;
+  hyphens: auto;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.area-tile span {
+  font-weight: 700;
+  font-size: clamp(0.85rem, 6cqw, 1.3rem);
+}
+.area-tile:hover,
+.area-tile:focus-visible,
+.area-tile[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 5px var(--ink);
+  outline-offset: -8px;
+}
+.area-tile[aria-pressed="true"] strong {
+  text-decoration: underline;
+  text-underline-offset: 0.13em;
+}
+:root[data-theme="dark"] .area-tile {
+  background: color-mix(in srgb, var(--area) 32%, #0d0e10);
+  color: var(--color-text-primary);
+}
+:root[data-theme="dark"] .area-tile:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  box-shadow: inset 0 0 0 4px var(--area);
+}
+@container (height < 58px) or (width < 54px) {
+  .area-tile strong {
+    display: none;
+  }
+}
+@container (height < 35px) or (width < 60px) {
+  .area-tile span {
+    display: none;
+  }
+}
+.topic-filters {
+  display: flex;
+  gap: 12px;
+}
+.topic-filters input {
+  flex: 1;
+}
+.topic-filters select {
+  max-width: 30%;
+}
+.topic-list [data-area]::before,
+.evidence::before {
+  content: "";
+  display: inline-block;
+  width: 0.82em;
+  height: 0.82em;
+  border-radius: 3px;
+  margin-right: 0.55em;
+  background: var(--area);
+}
+.evidence {
+  color: var(--color-text-primary);
+  font-size: 0.87rem;
+  font-weight: 400;
+}
+.evidence::before {
+  background: var(--evidence, transparent);
+  border: 1px solid currentColor;
+}
+.needs_work {
+  --evidence: repeating-linear-gradient(45deg, transparent 0 2px, #989898 2px 3px);
+}
+.relearning {
+  --evidence: repeating-linear-gradient(-45deg, transparent 0 2px, currentColor 2px 4px);
+}
+.supported {
+  --evidence: color-mix(in srgb, currentColor 30%, transparent);
+}
+.independent_once {
+  --evidence: color-mix(in srgb, currentColor 60%, transparent);
+}
+.demonstrated_after_delay {
+  --evidence: currentColor;
+}
+.study-graph .concept::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 5px;
+  background: var(--evidence);
+}
+.study-graph .concept {
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--control-radius);
+}
+@media (max-width: 600px) {
+  .topic-filters {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .topic-filters input {
+    flex-basis: 100%;
+  }
+  .topic-filters select {
+    flex: 1;
+    max-width: 100%;
+  }
+  .area-map {
+    height: 310px;
+  }
+  .study .topic-list button {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 8px;
+  }
+  .topic-list .evidence {
+    grid-column: 1/-1;
+  }
+}
+@container (height < 95px) {
+  .study button.area-tile {
+    padding: 5px;
+    gap: 3px;
+  }
+  .area-tile strong {
+    -webkit-line-clamp: 2;
+    font-size: 0.88rem;
+  }
+}
+
+@container (width < 92px) and (height >= 95px) {
+  .area-tile strong {
+    font-size: 0.79rem;
+    -webkit-line-clamp: 4;
+  }
+  .study button.area-tile {
+    padding: 4px;
+  }
+}

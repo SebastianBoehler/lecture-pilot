@@ -34,6 +34,7 @@ export type Evidence =
   | "relearning";
 export type Facet = "recall" | "explain" | "apply" | "transfer" | "discriminate" | "unknown";
 export type Concept = {
+  area_id?: string | null;
   delayed_passes: number;
   facets: { facet: Facet; state: Evidence; delayed_passes: number; observations: number }[];
   id: string;
