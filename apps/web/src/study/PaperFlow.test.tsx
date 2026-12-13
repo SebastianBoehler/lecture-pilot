@@ -7,7 +7,13 @@ it("starts the timed paper only after printing and pressing Start writing", asyn
   const { click, user } = open(root + "/exam", (url, method, body) => {
     if (url === "/study/today") return { courses: [] };
     if (url === "/study/mocks")
-      expect(body).toEqual({ kind: "mock", delivery: "paper", timed: true, minutes: 10 });
+      expect(body).toEqual({
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        kind: "mock",
+        delivery: "paper",
+        timed: true,
+        minutes: 10,
+      });
     if (url.endsWith("/start") && method === "POST") started = true;
     return { ...mock, delivery: "paper", ends_at: started ? mock.ends_at : null };
   });
@@ -36,7 +42,13 @@ it("requires explicit confirmation before starting a sealed paper outside the wi
   expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/outside/i));
   await click("Start sealed paper");
   expect(requests).toEqual([
-    { kind: "sealed", delivery: "browser", timed: true, outside_window_ok: true },
+    {
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      kind: "sealed",
+      delivery: "browser",
+      timed: true,
+      outside_window_ok: true,
+    },
   ]);
 });
 it("limits an ordinary mock to selected concepts and controls generated items", async () => {
@@ -58,6 +70,7 @@ it("limits an ordinary mock to selected concepts and controls generated items", 
       kind: "mock",
       delivery: "browser",
       timed: true,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       concept_ids: ["c"],
       include_generated: generated,
     },

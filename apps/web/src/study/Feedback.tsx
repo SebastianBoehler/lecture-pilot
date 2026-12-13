@@ -6,7 +6,7 @@ import { apiUrl } from "../shared/api";
 import { write } from "./api";
 import { useJob } from "./query";
 import { Text, options } from "./AnswerEditor";
-import { useCopy, Problem } from "./ui";
+import { useCopy, Problem, Withheld } from "./ui";
 import type { Item } from "./types";
 import type { Answer, Attempt, Grade } from "./attemptTypes";
 
@@ -54,8 +54,12 @@ export function Feedback({
   const saved = a.self_mark === "saved" || a.self_mark === "skipped";
   const gradePath = path + "/grade";
   const polling = saved && (!a.grade || a.grade.status === "pending" || a.grade.withheld);
-  const query = useJob<Grade>(gradePath, (g) => g.status === "pending", polling);
-  const settled = polling && query.data && query.data.status !== "pending" && !query.isFetching;
+  const query = useJob<Grade>(gradePath, (g) => !g.withheld && g.status === "pending", polling);
+  const settled =
+    polling &&
+    query.data &&
+    (query.data.withheld || query.data.status !== "pending") &&
+    !query.isFetching;
   useEffect(() => {
     if (settled) void client.invalidateQueries({ queryKey: [path], exact: true });
   }, [settled, client, path]);
@@ -77,7 +81,8 @@ export function Feedback({
           }),
     onSuccess: update,
   });
-  const grade = a.grade;
+  const withheld = a.grade?.withheld || (polling && query.data?.withheld);
+  const grade = a.grade?.withheld ? null : a.grade;
   const r = a.reveal;
   return (
     <>
@@ -91,17 +96,20 @@ export function Feedback({
                 <button onClick={() => mark(met)}>
                   {c("Save self-mark", "Selbsteinschätzung speichern")}
                 </button>
-                <button onClick={() => mark()}>
-                  {c("Skip self-mark", "Selbsteinschätzung überspringen")}
-                </button>
+                {!a.paper && (
+                  <button onClick={() => mark()}>
+                    {c("Skip self-mark", "Selbsteinschätzung überspringen")}
+                  </button>
+                )}
               </div>
             )}
           </fieldset>
         </section>
       )}
-      {saved && (
+      {withheld && <Withheld />}
+      {polling && <Problem error={query.error} retry={query.refetch} />}
+      {saved && !withheld && (
         <>
-          <Problem error={query.error} retry={query.refetch} />
           {(!grade || grade.status === "pending") && !query.error && (
             <p role="status" tabIndex={-1} data-stage-focus>
               {c("Grading…", "Bewertung läuft…")}
@@ -124,7 +132,7 @@ export function Feedback({
               {(a.correction || !a.correction_allowed) && finish}
             </>
           )}
-          {grade?.status === "done" && !grade.withheld && (
+          {grade?.status === "done" && (
             <section className="line">
               <GradeSummary grade={grade} />
               {grade.verdicts.map((v) => (
@@ -162,9 +170,11 @@ export function Feedback({
                     </button>
                   </>
                 ) : (
-                  <button onClick={() => resolution.mutate("dispute")}>
-                    {c("Dispute grade", "Bewertung anfechten")}
-                  </button>
+                  grade.dispute_allowed && (
+                    <button onClick={() => resolution.mutate("dispute")}>
+                      {c("Dispute grade", "Bewertung anfechten")}
+                    </button>
+                  )
                 )}
               </fieldset>
               <Problem error={resolution.error} />
@@ -179,7 +189,7 @@ export function Feedback({
     </>
   );
 }
-export function GradeSummary({ grade: g }: { grade: Grade }) {
+export function GradeSummary({ grade: g }: { grade: Extract<Grade, { withheld: false }> }) {
   const c = useCopy();
   const severity = {
     minor: c("Minor", "Leicht"),

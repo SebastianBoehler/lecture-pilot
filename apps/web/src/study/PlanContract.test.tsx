@@ -108,6 +108,23 @@ it("disables unbuilt and failed roles, shows unknown progress, and retries an in
   expect(await screen.findByText("Complete")).toBeVisible();
 });
 
+it("enforces both mock duration limits on ordinary and sealed starts", async () => {
+  const { user } = open(root + "/exam", () => ({ courses: [] }));
+  const minutes = await screen.findByLabelText("Minutes (optional)");
+  expect(minutes).toHaveAttribute("min", "5");
+  expect(minutes).toHaveAttribute("max", "600");
+  expect(screen.getByText(/5–600 minutes/)).toBeVisible();
+  for (const n of [4, 5, 600, 601, 5.5]) {
+    await user.clear(minutes);
+    await user.type(minutes, String(n));
+    for (const name of ["Start mock", "Start sealed paper"]) {
+      const start = screen.getByRole("button", { name });
+      if (n === 5 || n === 600) expect(start).toBeEnabled();
+      else expect(start).toBeDisabled();
+    }
+  }
+});
+
 it("reopens the remaining paper questions after saving the first mark and leaving", async () => {
   let saved = false;
   const { click, user } = open(

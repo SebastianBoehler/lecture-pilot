@@ -193,27 +193,29 @@ export type Progress = {
     solution_or_worked_step_before_attempt: number;
     attempts_committed: number;
   };
-  error_log: {
-    attempt_id: string;
-    item_id: string;
-    concept_ids: string[];
-    corrected: boolean | null;
-    verified: boolean;
-    named_error: string;
-    error_severity: "minor" | "major" | "conceptual" | null;
-    ts: string;
-  }[];
+  error_log: ({ attempt_id: string } & (
+    | { withheld: true }
+    | {
+        withheld?: false;
+        item_id: string;
+        concept_ids: string[];
+        corrected: boolean | null;
+        verified: boolean;
+        named_error: string;
+        error_severity: "minor" | "major" | "conceptual" | null;
+        ts: string;
+      }
+  ))[];
   concepts: Concept[];
 };
 
 export type ShadowReport = {
   log_loss: Record<"fsrs" | "elo", number | null>;
-  predictions: {
+  predictions: ({
     model: "fsrs" | "elo";
     attempt_id: string;
     key: string;
     ts: string;
     p: number;
-    outcome: 0 | 1;
-  }[];
+  } & ({ withheld: true } | { withheld?: false; outcome: 0 | 1 }))[];
 };

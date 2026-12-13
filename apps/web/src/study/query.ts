@@ -36,6 +36,14 @@ export function useJob<T>(path: string, pending: (value: T) => boolean, enabled 
     refetch: active ? job.refetch : initial.refetch,
   };
 }
+export function gradePending({ grade }: Attempt) {
+  return grade?.status === "pending" && !grade.withheld;
+}
+
+export function browserGradesPending(results: Attempt[] | null | undefined) {
+  return !results?.length || results.some((a) => !a.grade || gradePending(a));
+}
+
 export function useConfidenceGate(path: string) {
   const client = useQueryClient();
   return (error: Error) => {

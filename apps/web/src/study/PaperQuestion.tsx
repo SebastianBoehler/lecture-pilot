@@ -1,9 +1,10 @@
 import { lazy, Suspense, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import type { Go } from "../shell/appRoute";
+import { hasApiCode } from "../shared/apiRequest";
 import { write } from "./api";
 import type { Attempt } from "./attemptTypes";
-import { Problem, useCopy } from "./ui";
+import { Problem, useCopy, Withheld } from "./ui";
 import { Stem } from "./AnswerEditor";
 import { GradeSummary } from "./Feedback";
 import { Checklist, Reference } from "./Rubric";
@@ -30,7 +31,7 @@ export function PaperQuestion({
   const [files, setFiles] = useState<File[]>([]);
   const [ink, setInk] = useState(false);
   const review = () => go({ view: "attempt", courseId: a.course_id, attemptId: a.attempt_id });
-  const saved = a.criteria_met != null;
+  const saved = a.self_mark === "saved" && a.criteria_met != null;
   const action = useMutation({
     mutationFn: async (photo: boolean) => {
       if (!photo) return write(path + "/self-grade", { criteria_met: met });
@@ -39,6 +40,9 @@ export function PaperQuestion({
       return write(path + "/photo", body);
     },
     onSuccess: () => refresh(),
+    onError: (error) => {
+      if (hasApiCode(error, 409, "self_grade_required")) return refresh();
+    },
   });
   const r = a.reveal;
   const g = a.grade;
@@ -54,29 +58,32 @@ export function PaperQuestion({
       <Stem item={a.item} />
       {a.assisted && <strong>{c("Assisted practice", "Unterstützte Übung")}</strong>}
       <Reference item={a.item} reveal={r} />
+      {g?.withheld && <Withheld />}
       <fieldset disabled={saved || action.isPending}>
         <Checklist reveal={r} met={met} setMet={setMet} />
-        <strong>
-          {c("Self-graded", "Selbst bewertet")} · {points} / {total} P
-        </strong>
+        {!g?.withheld && (
+          <strong>
+            {c("Self-graded", "Selbst bewertet")} · {points} / {total} P
+          </strong>
+        )}
         {!saved && (
           <button onClick={() => action.mutate(false)}>
             {c("Save self-grade", "Selbstbewertung speichern")}
           </button>
         )}
       </fieldset>
-      {saved && (
+      {saved && !g?.withheld && (
         <>
           {a.correction_allowed && (
             <button onClick={review}>{c("Correct this answer", "Antwort korrigieren")}</button>
           )}
-          {g?.status === "done" && !g.withheld ? (
+          {g?.status === "done" ? (
             <>
               <GradeSummary grade={g} />
               {(g.disputed || agree === false) && (
                 <button onClick={review}>{c("Review disagreement", "Abweichung prüfen")}</button>
               )}
-              {agree === false && !g.disputed && (
+              {agree === false && !g.disputed && g.dispute_allowed && (
                 <p>
                   {c(
                     "Choose “Dispute grade” in the review to use your checked criteria.",
@@ -104,28 +111,35 @@ export function PaperQuestion({
             </>
           ) : g?.status === "pending" ? (
             <p role="status">{c("Photo sent · grading…", "Foto gesendet · Bewertung läuft…")}</p>
-          ) : (
-            <fieldset disabled={action.isPending}>
-              <Suspense>
-                <Images
-                  files={files}
-                  onChange={setFiles}
-                  onInk={setInk}
-                  label={
-                    c("Second opinion · photos of answer", "Zweitmeinung · Fotos der Antwort") +
-                    " " +
-                    number
-                  }
-                />
-              </Suspense>
-              <button disabled={!files.length || ink} onClick={() => action.mutate(true)}>
-                {c("Request second opinion", "Zweitmeinung einholen")}
-              </button>
-            </fieldset>
-          )}
+          ) : null}
         </>
       )}
-      <Problem error={action.error} />
+      {(!saved || (!g?.withheld && (!g || g.status === "none"))) && (
+        <fieldset disabled={!saved || action.isPending}>
+          <Suspense>
+            <Images
+              files={files}
+              onChange={setFiles}
+              onInk={setInk}
+              label={
+                c("Second opinion · photos of answer", "Zweitmeinung · Fotos der Antwort") +
+                " " +
+                number
+              }
+            />
+          </Suspense>
+          <button disabled={!files.length || ink} onClick={() => action.mutate(true)}>
+            {c("Request second opinion", "Zweitmeinung einholen")}
+          </button>
+        </fieldset>
+      )}
+      {hasApiCode(action.error, 409, "self_grade_required") ? (
+        <p role="alert">
+          {c("Save your self-grade first.", "Speichere zuerst deine Selbstbewertung.")}
+        </p>
+      ) : (
+        <Problem error={action.error} />
+      )}
     </section>
   );
 }

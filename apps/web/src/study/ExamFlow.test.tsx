@@ -113,7 +113,12 @@ it.each(["worksheet", "mock"])(
         return { worksheet_id: "w" };
       }
       if (url === "/study/mocks") {
-        expect(body).toEqual({ delivery: "paper", kind: "mock", timed: false });
+        expect(body).toEqual({
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          delivery: "paper",
+          kind: "mock",
+          timed: false,
+        });
         return paper;
       }
       if (url === "/knowledge/concepts") return { concepts: [concept], edges: [] };
@@ -143,6 +148,8 @@ it.each(["worksheet", "mock"])(
               {
                 ...attempt,
                 reveal,
+                paper: true,
+                self_mark: marked ? "saved" : "pending",
                 criteria_met: marked ? ["s"] : null,
                 grade: photo
                   ? { ...grade, score: 1, verdicts: [{ criterion_id: "s", met: true }] }
@@ -180,6 +187,8 @@ it.each(["worksheet", "mock"])(
       "href",
       "/api" + (worksheet ? "" : root) + base + "/solutions/pdf",
     );
+    expect(await screen.findByLabelText(/Second opinion/)).toBeDisabled();
+    expect(screen.queryByText("Skip self-mark")).toBeNull();
     await user.click(screen.getByLabelText(/Correct sign/));
     await click("Save self-grade");
     await user.upload(
@@ -216,6 +225,7 @@ it("shows disagreement for a finished paper and links to adjudication", async ()
           ...attempt,
           course_id: cid,
           reveal,
+          self_mark: "saved",
           criteria_met: ["s"],
           grade: { ...grade, disputed: true },
         },

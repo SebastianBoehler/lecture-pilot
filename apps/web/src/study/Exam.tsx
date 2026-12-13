@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { useJob, usePlan, useRead } from "./query";
+import { gradePending, browserGradesPending, useJob, usePlan, useRead, zone } from "./query";
 import type { Graph } from "./types";
 import { id, study, write, knowledge } from "./api";
 import { Loading, Problem, useCopy } from "./ui";
@@ -39,6 +39,7 @@ function Setup({ cid, go }: Props) {
         kind,
         delivery,
         timed,
+        timezone: zone(),
         outside_window_ok: kind === "sealed" && !sealed ? true : undefined,
         concept_ids: kind === "mock" && concepts.length ? concepts : undefined,
         include_generated: kind === "mock" ? generated : undefined,
@@ -83,15 +84,22 @@ function Setup({ cid, go }: Props) {
               {c("Timed", "Mit Zeitlimit")}
             </label>
             {timed && (
-              <label>
-                {c("Minutes (optional)", "Minuten (optional)")}{" "}
-                <input
-                  type="number"
-                  min={1}
-                  value={minutes}
-                  onChange={(e) => setMinutes(e.target.value)}
-                />
-              </label>
+              <>
+                <label>
+                  {c("Minutes (optional)", "Minuten (optional)")}{" "}
+                  <input
+                    type="number"
+                    min={5}
+                    max={600}
+                    aria-describedby="mock-minutes-help"
+                    value={minutes}
+                    onChange={(e) => setMinutes(e.target.value)}
+                  />
+                </label>
+                <small id="mock-minutes-help">
+                  {c("5–600 minutes, whole numbers only.", "5–600 Minuten, nur ganze Zahlen.")}
+                </small>
+              </>
             )}
           </div>
           <details onToggle={(e) => setScope(e.currentTarget.open)}>
@@ -153,7 +161,11 @@ function Setup({ cid, go }: Props) {
             className="row"
             disabled={
               start.isPending ||
-              (timed && !!minutes && (!Number.isInteger(Number(minutes)) || Number(minutes) < 1))
+              (timed &&
+                !!minutes &&
+                (!Number.isInteger(Number(minutes)) ||
+                  Number(minutes) < 5 ||
+                  Number(minutes) > 600))
             }
           >
             <button className="primary-button" onClick={() => start.mutate("mock")}>
@@ -203,9 +215,8 @@ function Session({ path, cid, go }: Props & { path: string }) {
   const [unsaved, report] = useState<number[]>([]);
   const [waitingSince, setWaitingSince] = useState<string>();
   const query = useJob<Mock>(path, (m) => {
-    if (m.delivery === "paper") return !!m.results?.some((x) => x.grade?.status === "pending");
-    if (m.submitted_at)
-      return !m.results?.length || m.results.some((x) => !x.grade || x.grade.status === "pending");
+    if (m.delivery === "paper") return !!m.results?.some(gradePending);
+    if (m.submitted_at) return browserGradesPending(m.results);
     // After a lost response, poll until submission or a fresh server clock grants more time.
     return !!waitingSince && (m.now === waitingSince || deadlineReached(m));
   });

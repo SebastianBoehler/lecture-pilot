@@ -1,15 +1,12 @@
 import type { Go } from "../shell/appRoute";
 import { id } from "./api";
-import { useJob } from "./query";
+import { gradePending, useJob } from "./query";
 import { Loading, useCopy } from "./ui";
 import { Paper, type PaperView } from "./Paper";
 export default function Worksheet({ wid, go }: { wid: string; go: Go }) {
   const c = useCopy();
   const path = "/study/worksheets/" + id(wid);
-  const query = useJob<PaperView>(
-    path,
-    (m) => !!m.results?.some((x) => x.grade?.status === "pending"),
-  );
+  const query = useJob<PaperView>(path, (m) => !!m.results?.some(gradePending));
   if (!query.data) return <Loading query={query} />;
   const cid = query.data.course_id;
   return (

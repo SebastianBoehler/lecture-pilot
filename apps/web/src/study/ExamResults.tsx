@@ -1,4 +1,5 @@
-import { useCopy } from "./ui";
+import { browserGradesPending } from "./query";
+import { useCopy, Withheld } from "./ui";
 import { Stem } from "./AnswerEditor";
 import { GradeSummary } from "./Feedback";
 import type { Attempt, Mock } from "./attemptTypes";
@@ -16,13 +17,12 @@ export function Results({
   results: Attempt[];
 }) {
   const c = useCopy();
-  const withheld = results.some((a) => a.self_mark === "pending" || a.grade?.withheld);
+  const withheld =
+    summary?.withheld || results.some((a) => a.self_mark === "pending" || a.grade?.withheld);
   return (
     <>
       <h2>{c("Exam results", "Prüfungsergebnis")}</h2>
-      {(!results.length || results.some((a) => !a.grade || a.grade.status === "pending")) && (
-        <p role="status">{c("Grading…", "Bewertung läuft…")}</p>
-      )}
+      {browserGradesPending(results) && <p role="status">{c("Grading…", "Bewertung läuft…")}</p>}
       {withheld && (
         <p>
           {c(
@@ -50,10 +50,13 @@ export function Results({
             {c("Question", "Aufgabe")} {i + 1}
           </h3>
           <Stem item={a.item} />
+          {a.grade?.withheld && <Withheld />}
           {a.self_mark !== "pending" && a.grade?.status === "done" && !a.grade.withheld && (
             <GradeSummary grade={a.grade} />
           )}
-          {a.grade?.status === "failed" && <p role="alert">{a.grade.error}</p>}
+          {a.self_mark !== "pending" && !a.grade?.withheld && a.grade?.status === "failed" && (
+            <p role="alert">{a.grade.error}</p>
+          )}
           <button onClick={() => go({ view: "attempt", courseId: cid, attemptId: a.attempt_id })}>
             {c("Review answer", "Antwort prüfen")}
           </button>

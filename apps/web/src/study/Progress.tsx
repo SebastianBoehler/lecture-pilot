@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Go } from "../shell/appRoute";
 import { study } from "./api";
 import { useRead } from "./query";
-import { Loading, useCopy, percent } from "./ui";
+import { Loading, useCopy, percent, Withheld } from "./ui";
 import type { Progress as Report, ShadowReport } from "./types";
 
 export default function Progress({ cid, go }: { cid: string; go: Go }) {
@@ -51,7 +51,9 @@ export default function Progress({ cid, go }: { cid: string; go: Go }) {
                     <td>{row.model === "fsrs" ? "FSRS" : "Elo"}</td>
                     <td>{row.key}</td>
                     <td>{percent(row.p)}</td>
-                    <td>{row.outcome ? c("Yes", "Ja") : c("No", "Nein")}</td>
+                    <td>
+                      {row.withheld ? <Withheld /> : row.outcome ? c("Yes", "Ja") : c("No", "Nein")}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -86,8 +88,9 @@ export default function Progress({ cid, go }: { cid: string; go: Go }) {
       </p>
       <h3>{c("Self-graded passes", "Selbst bewertete Erfolge")}</h3>
       <p>
-        {c("Unverified", "Unbestätigt")} · {query.data.self_graded.unverified_passes} ·{" "}
-        {c("Verified", "Bestätigt")} · {query.data.self_graded.verified_passes}
+        {c("Total", "Gesamt")} · {query.data.self_graded.passes} · {c("Unverified", "Unbestätigt")}{" "}
+        · {query.data.self_graded.unverified_passes} · {c("Verified", "Bestätigt")} ·{" "}
+        {query.data.self_graded.verified_passes}
       </p>
       <h3>{c("Confidence and results", "Sicherheit und Ergebnisse")}</h3>
       {total > 0 && (
@@ -133,12 +136,18 @@ export default function Progress({ cid, go }: { cid: string; go: Go }) {
           key={x.attempt_id}
           onClick={() => go({ view: "attempt", courseId: cid, attemptId: x.attempt_id })}
         >
-          {x.ts.slice(0, 10)} ·{" "}
-          {concepts
-            .filter((y) => x.concept_ids.includes(y.id))
-            .map((y) => y.title)
-            .join(", ")}{" "}
-          · {x.named_error} {x.error_severity && severity[x.error_severity]}
+          {x.withheld ? (
+            <Withheld />
+          ) : (
+            <>
+              {x.ts.slice(0, 10)} ·{" "}
+              {concepts
+                .filter((y) => x.concept_ids.includes(y.id))
+                .map((y) => y.title)
+                .join(", ")}{" "}
+              · {x.named_error} {x.error_severity && severity[x.error_severity]}
+            </>
+          )}
         </button>
       ))}
       <button onClick={() => show(true)}>

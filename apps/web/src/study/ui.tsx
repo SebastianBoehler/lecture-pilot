@@ -4,6 +4,10 @@ export function useCopy() {
   const { locale } = useI18n();
   return (en: string, de: string) => (locale === "de" ? de : en);
 }
+export function Withheld() {
+  const c = useCopy();
+  return <span role="status">{c("Grade withheld", "Bewertung ausgeblendet")}</span>;
+}
 export function Problem({ error, retry }: { error?: Error | null; retry?: () => unknown }) {
   const c = useCopy();
   if (!error) return null;

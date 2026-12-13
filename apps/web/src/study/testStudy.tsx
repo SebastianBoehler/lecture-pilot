@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
-import type { Item, Concept, Allocation, Entry } from "./types";
+import type { Item, Concept, Allocation, Entry, Progress } from "./types";
 import type { Attempt, Reveal, Grade, Mock } from "./attemptTypes";
 import App from "../App";
 import { mockLocalApi } from "../shared/testFixtures";
@@ -54,6 +54,12 @@ export const grade = {
   correction_hint: "Check the sign",
   uncertain: false,
   disputed: false,
+  dispute_allowed: true,
+} satisfies Grade;
+export const withheld = {
+  status: "done",
+  withheld: true,
+  dispute_allowed: false,
 } satisfies Grade;
 export const entry = {
   entry_id: "1",
@@ -83,6 +89,18 @@ export const allocation = {
   displaced: [],
   uncovered: [],
 } satisfies Allocation;
+export const progress = {
+  coverage: { by_weight: 1, touched_weight: 0.6, demonstrated_weight: 0.4 },
+  calibration: [{ confidence: 4, rated: 5, verified: 4, unverified: 1, full_credit: 2 }],
+  self_graded: { passes: 5, verified_passes: 2, unverified_passes: 3 },
+  offloading: {
+    assisted_attempts: 2,
+    attempts_committed: 7,
+    solution_or_worked_step_before_attempt: 1,
+  },
+  concepts: [],
+  error_log: [],
+} satisfies Progress;
 export const reveal = {
   criteria_source: "reference",
   criteria: [{ id: "s", text: "Correct sign", points: 1 }],
