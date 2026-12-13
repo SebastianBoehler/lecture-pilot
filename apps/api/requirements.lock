@@ -19,6 +19,7 @@ anyio==4.15.1
     #   watchfiles
 attrs==26.1.0
     # via
+    #   -c apps/api/requirements.lock
     #   jsonschema
     #   referencing
 certifi==2026.6.17
@@ -114,9 +115,13 @@ jiter==0.16.0
     #   -c apps/api/requirements.lock
     #   openai
 jsonschema==4.26.0
-    # via lecturepilot-api (apps/api/pyproject.toml)
+    # via
+    #   -c apps/api/requirements.lock
+    #   lecturepilot-api (apps/api/pyproject.toml)
 jsonschema-specifications==2025.9.1
-    # via jsonschema
+    # via
+    #   -c apps/api/requirements.lock
+    #   jsonschema
 logfire-api==5.0.0
     # via
     #   -c apps/api/requirements.lock
@@ -205,6 +210,7 @@ pyyaml==6.0.2
     #   uvicorn
 referencing==0.37.0
     # via
+    #   -c apps/api/requirements.lock
     #   jsonschema
     #   jsonschema-specifications
 regex==2026.6.28
@@ -220,6 +226,7 @@ requests==2.34.2
     #   tiktoken
 rpds-py==2026.9.1
     # via
+    #   -c apps/api/requirements.lock
     #   jsonschema
     #   referencing
 ruff==0.15.1

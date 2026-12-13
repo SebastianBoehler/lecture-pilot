@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
   "fastapi==0.135.1",
+  "httpx==0.28.1",
   "jsonschema==4.26.0",
   "pydantic==2.12.5",
   "PyMuPDF==1.27.1",
@@ -22,7 +23,6 @@ agent = [
   "pydantic-ai-slim[openai,google]==1.107.5",
 ]
 test = [
-  "httpx==0.28.1",
   "pytest==9.1.1",
   "pytest-asyncio==1.4.0",
   "ruff==0.15.1",
@@ -30,7 +30,7 @@ test = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src", "../../scripts"]
+pythonpath = ["src"]
 asyncio_mode = "auto"
 
 [tool.ruff]

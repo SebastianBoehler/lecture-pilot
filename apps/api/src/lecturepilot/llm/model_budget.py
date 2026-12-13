@@ -58,7 +58,7 @@ def model_budget(
     input_tokens_limit=MODEL_JOB_INPUT_TOKEN_LIMIT,
     output_tokens_limit=MODEL_JOB_OUTPUT_TOKEN_LIMIT,
 ):
-    # Nested jobs and concurrent critics consume the same request-local budget.
+    # Nested jobs and concurrent calls consume the same request-local budget.
     if _current_budget.get() is not None:
         yield _current_budget.get()
         return

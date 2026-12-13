@@ -59,7 +59,7 @@ class MeteredModel(WrapperModel):
                 )
                 usage.cache_read_tokens = input_details.get("cached_tokens", 0)
                 if isinstance(input_details.get("cache_write_tokens"), int):
-                    usage.details["cache_write_input_tokens"] = input_details["cache_write_tokens"]
+                    usage.cache_write_tokens = input_details["cache_write_tokens"]
                 usage.details["reasoning_tokens"] = (
                     raw.get("output_tokens_details", raw.get("completion_tokens_details")) or {}
                 ).get("reasoning_tokens", 0)
@@ -68,7 +68,10 @@ class MeteredModel(WrapperModel):
                 "usage": {
                     "prompt_tokens": usage.input_tokens,
                     "completion_tokens": usage.output_tokens,
-                    "prompt_tokens_details": {"cached_tokens": usage.cache_read_tokens},
+                    "prompt_tokens_details": {
+                        "cached_tokens": usage.cache_read_tokens,
+                        "cache_write_tokens": usage.cache_write_tokens,
+                    },
                     "completion_tokens_details": {
                         "reasoning_tokens": usage.details.get("reasoning_tokens", 0)
                     },

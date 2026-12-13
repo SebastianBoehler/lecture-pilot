@@ -21,6 +21,7 @@ def usage_tokens_from_response(response: Any) -> dict[str, int]:
             _nonnegative(_value(usage, "total_tokens")), input_tokens + output_tokens
         ),
         "cached_input_tokens": _nonnegative(_value(prompt_details, "cached_tokens")),
+        "cache_write_input_tokens": _nonnegative(_value(prompt_details, "cache_write_tokens")),
         "reasoning_tokens": _nonnegative(_value(completion_details, "reasoning_tokens")),
     }
 

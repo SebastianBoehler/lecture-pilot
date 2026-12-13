@@ -5,7 +5,6 @@ from lecturepilot.core.models import ProviderSettings
 
 MODEL_REQUEST_TIMEOUT_SECONDS = 300
 NATIVE_REQUEST_TIMEOUT_SECONDS = 120
-CANVAS_QUALITY_REQUEST_TIMEOUT_SECONDS = 120
 
 
 def _is_openai_reasoning_model(settings: ProviderSettings) -> bool:

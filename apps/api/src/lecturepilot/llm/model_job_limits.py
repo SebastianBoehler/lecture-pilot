@@ -1,4 +1,4 @@
-"""Bound complete planning workflows, including their repairs and reviewers."""
+"""Bound the request count, token usage and deadline of a model job."""
 
 import asyncio
 from functools import wraps

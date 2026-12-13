@@ -22,6 +22,7 @@ def test_extracts_actual_and_detailed_tokens_from_provider_response() -> None:
         "output_tokens": 35,
         "total_tokens": 155,
         "cached_input_tokens": 24,
+        "cache_write_input_tokens": 0,
         "reasoning_tokens": 11,
     }
 
@@ -32,5 +33,6 @@ def test_missing_provider_usage_is_recorded_as_zero_not_estimated() -> None:
         "output_tokens": 0,
         "total_tokens": 0,
         "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
         "reasoning_tokens": 0,
     }
