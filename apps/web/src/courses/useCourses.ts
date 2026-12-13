@@ -11,8 +11,14 @@ export function useCourses() {
 
   const refresh = useCallback(async () => {
     try {
-      setCourses(await listCourses());
-      setError(null);
+      const records = await listCourses();
+      setCourses(records.filter((x): x is Course => !("error" in x)));
+      setError(
+        records
+          .filter((x) => "error" in x)
+          .map((x) => x.id + " · " + x.error)
+          .join("\n") || null,
+      );
     } catch (reason) {
       setError(errorMessage(reason, "Courses could not be loaded."));
     }
