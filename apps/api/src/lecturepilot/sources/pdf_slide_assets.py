@@ -63,9 +63,8 @@ def _render_pdf_payloads(
     fitz = _fitz()
     pdf = Path(pdf_path)
     root = Path(output_root)
-    stem = safe_id(pdf.stem)
     fingerprint = _pdf_fingerprint(pdf)
-    slide_root = f"generated-slides/{safe_id(lecture_id)}/{stem}-{fingerprint}"
+    slide_root = f"generated-slides/{safe_id(lecture_id)}/{fingerprint}"
     (root / slide_root).mkdir(parents=True, exist_ok=True)
     document = fitz.open(pdf)
     try:

@@ -159,7 +159,7 @@ def _title_from_id(section_id: str) -> str:
 def _section_id_from_logical_path(logical_path: str) -> str:
     filename = PurePosixPath(logical_path).name
     filename = re.sub(r"^\d+-", "", filename)
-    return safe_id(filename)
+    return safe_id(filename.removesuffix(".md") + "-md")
 
 
 def _path_for_section_id(directory: Path, section_id: str | None) -> Path | None:

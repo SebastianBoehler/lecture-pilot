@@ -54,7 +54,7 @@ def test_source_bundle_canvas_imports_markdown_text_pdf_and_assets(tmp_path: Pat
     ]
     asset_paths = {asset.asset_path for asset in assets}
     generated_slide = next(path for path in asset_paths if path.startswith("generated-slides/"))
-    assert generated_slide.startswith("generated-slides/lecture-01/decision-")
+    assert generated_slide.startswith("generated-slides/lecture-01/")
     assert generated_slide.endswith("/slide-001.png")
     assert asset_paths - {generated_slide} == {"images/diagram.png", "slides/decision.pdf"}
     assert next(
@@ -137,7 +137,7 @@ def test_tex_and_matching_pdf_create_one_slide_preview_set(tmp_path: Path) -> No
         if block.asset_path and block.asset_path.startswith("generated-slides/")
     ]
     assert len(slide_paths) == 1
-    assert slide_paths[0].startswith("generated-slides/lecture-02/Lecture02-")
+    assert slide_paths[0].startswith("generated-slides/lecture-02/")
     assert slide_paths[0].endswith("/slide-001.png")
 
 

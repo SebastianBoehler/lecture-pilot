@@ -21,7 +21,7 @@ def test_compiler_bundle_contains_tex_dependencies_but_not_video(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = tmp_path / "uploads"
-    _write(root / "Lecture02.tex", "\\documentclass{beamer}\\begin{document}x\\end{document}")
+    _write(root / "Lecture 02.tex", "\\documentclass{beamer}\\begin{document}x\\end{document}")
     _write(root / "header.tex", "\\newcommand{\\course}{ML}")
     _write(root / "theme.sty", "\\ProvidesPackage{theme}")
     _write(root / "images" / "plot.png", "image")
@@ -41,19 +41,19 @@ def test_compiler_bundle_contains_tex_dependencies_but_not_video(
     output = compile_latex_deck(
         source_root=root,
         inputs=[item for item in index.files if item.kind != "video"],
-        source_path="Lecture02.tex",
+        source_path="Lecture 02.tex",
         output_root=tmp_path / "normalized",
         lecture_id="lecture-02",
     )
 
     with ZipFile(BytesIO(captured["archive"])) as archive:
         assert set(archive.namelist()) == {
-            "Lecture02.tex",
+            "Lecture 02.tex",
             "header.tex",
             "images/plot.png",
             "theme.sty",
         }
-    assert captured["main_path"] == "Lecture02.tex"
+    assert captured["main_path"] == "Lecture 02.tex"
     assert output.read_bytes().startswith(b"%PDF")
 
 

@@ -56,7 +56,7 @@ class StorageLayout:
 
 
 def safe_id(value: str) -> str:
-    safe = re.sub(r"[^a-zA-Z0-9_-]+", "-", value).strip("-")
-    if not safe:
-        raise StorageLayoutError("Storage id cannot be empty.")
-    return safe[:120]
+    # Even on case-insensitive volumes distinct accepted IDs must stay distinct.
+    if not re.fullmatch(r"[a-z0-9_-]{1,120}", value):
+        raise StorageLayoutError("Expected 1–120 lowercase ASCII letters, digits, _ or -.")
+    return value

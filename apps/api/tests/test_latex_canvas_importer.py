@@ -118,7 +118,7 @@ Machine learning systems improve from data and evidence.
         section for section in document.sections if section.id == "original-slide-assets"
     )
     slide = slide_section.blocks[0]
-    assert slide.asset_path.startswith("generated-slides/lecture-01/Lecture01-eng-")
+    assert slide.asset_path.startswith("generated-slides/lecture-01/")
     assert slide.asset_path.endswith("/slide-001.png")
     assert slide.caption == "Original slide 1 from Lecture01-eng.pdf"
     assert (material_root / slide.asset_path).read_bytes().startswith(b"\x89PNG")

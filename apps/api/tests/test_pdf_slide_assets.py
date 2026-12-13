@@ -7,7 +7,7 @@ from lecturepilot.sources.pdf_slide_assets import MAX_RENDERED_SLIDES, render_pd
 def test_render_pdf_slide_blocks_creates_course_asset_pngs(tmp_path: Path) -> None:
     source_root = tmp_path / "uploads"
     source_root.mkdir()
-    pdf_path = source_root / "lecture-01.pdf"
+    pdf_path = source_root / "Einführung 01.pdf"
     _write_pdf(pdf_path, ["slide one", "slide two"])
 
     blocks = render_pdf_slide_blocks(
@@ -15,10 +15,10 @@ def test_render_pdf_slide_blocks_creates_course_asset_pngs(tmp_path: Path) -> No
         source_root=source_root,
         course_id="demo-course",
         lecture_id="lecture-01",
-        source_ref="lecture-01.pdf",
+        source_ref="Einführung 01.pdf",
     )
     fingerprint = hashlib.sha256(pdf_path.read_bytes()).hexdigest()
-    slide_root = f"generated-slides/lecture-01/lecture-01-{fingerprint}"
+    slide_root = f"generated-slides/lecture-01/{fingerprint}"
 
     assert [block.id for block in blocks] == [
         "lecture-01-original-slide-001",
@@ -26,7 +26,7 @@ def test_render_pdf_slide_blocks_creates_course_asset_pngs(tmp_path: Path) -> No
     ]
     assert blocks[0].asset_path == f"{slide_root}/slide-001.png"
     assert blocks[0].asset_url.endswith(f"{slide_root}/slide-001.png")
-    assert blocks[0].caption == "Original slide 1 from lecture-01.pdf"
+    assert blocks[0].caption == "Original slide 1 from Einführung 01.pdf"
     assert (source_root / blocks[0].asset_path).read_bytes().startswith(b"\x89PNG")
     assert (source_root / blocks[1].asset_path).read_bytes().startswith(b"\x89PNG")
 
