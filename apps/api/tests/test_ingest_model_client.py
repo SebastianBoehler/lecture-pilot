@@ -66,3 +66,27 @@ async def test_invalid_output_retries_then_fails_clearly(tmp_path):
     client = NativeIngestModel(SETTINGS, ModelUsageRecorder(tmp_path), model=FunctionModel(respond))
     with pytest.raises(ModelExecutionError, match="ingest.tasks"):
         await client.complete(request(validate=reject))
+
+
+async def test_truncated_output_retries_once_with_a_larger_budget(tmp_path):
+    budgets = []
+
+    def respond(messages, info):
+        budget = info.model_settings["max_tokens"]
+        budgets.append(budget)
+        if budget < 8_000:
+            return ModelResponse(parts=[TextPart('{"val')], finish_reason="length")
+        return ModelResponse(parts=[TextPart(json.dumps({"value": 5}))])
+
+    client = NativeIngestModel(SETTINGS, ModelUsageRecorder(tmp_path), model=FunctionModel(respond))
+    reply = await client.complete(request(max_tokens=4_000))
+    assert reply.output == {"value": 5} and budgets == [4_000, 16_000]
+
+
+async def test_truncated_output_at_the_larger_budget_fails_clearly(tmp_path):
+    def respond(messages, info):
+        return ModelResponse(parts=[TextPart('{"val')], finish_reason="length")
+
+    client = NativeIngestModel(SETTINGS, ModelUsageRecorder(tmp_path), model=FunctionModel(respond))
+    with pytest.raises(ModelExecutionError, match="ingest.tasks.*token limit"):
+        await client.complete(request(max_tokens=4_000))

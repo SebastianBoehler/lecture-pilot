@@ -31,6 +31,9 @@ cited page), DAG quarantine of cycle-closing edges with the cycle as reason, exa
 gap checks (anchors cite provided excerpts, criterion points sum to item points, MCQ has one
 key among ≥2 distinct choices, numeric answers parse) and item revisions.
 
+A call whose structured answer is cut off at its output token limit is retried once with four
+times the budget (at most 32,000 tokens); a second cut-off fails that call clearly.
+
 **Rubrics** (`rubric.py`). Criterion ids are digests of the whitespace-normalised text (case kept: `mW` is not `MW`; `c-<sha256[:10]>`),
 so an unchanged rubric keeps its ids and a changed meaning gets a new id; stored items keep
 their positional ids. Model metadata is checked against the form: only keyed forms (choice,

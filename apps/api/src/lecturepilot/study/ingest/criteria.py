@@ -97,7 +97,7 @@ async def derive_criteria(runner: StepRunner, draft: Draft) -> dict:
         prompt="\n".join(lines),
         schema=schema(CriteriaOut),
         validate=parser(CriteriaOut, _check(points)),
-        max_tokens=4_000,
+        max_tokens=8_000,
         tier="utility",
     )
     record = await runner.call(request, criteria_key(draft))
