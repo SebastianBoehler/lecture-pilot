@@ -101,3 +101,26 @@ def test_quantities_compare_in_the_reference_unit():
 def test_unit_grammar_is_restricted(unit):
     with pytest.raises(MathInputError):
         parse_unit(unit)
+
+
+@pytest.mark.parametrize(
+    ("given", "reference"),
+    [
+        ("abs(x-4)", "4-x"),  # agree for every x < 4
+        ("abs(x-40)", "40-x"),  # agree beyond any sampling range: piecewise is never proven
+        ("1e-20 x", "2e-20 x"),  # tiny scale: a fixed absolute floor would hide it
+        ("x + 1e-12", "x"),
+    ],
+)
+def test_sampling_never_certifies_what_it_cannot_see(given, reference):
+    assert check_expression(given, reference).result in ("different", "inconclusive")
+
+
+def test_tiny_and_zero_quantities_use_scale_aware_tolerances():
+    elementary = 1.602e-19
+    assert check_quantity("0 C", elementary, None, "C").result == "different"
+    assert check_quantity("1.6e-19 C", elementary, None, "C").result == "equal"
+    assert check_quantity("3.2e-19 C", elementary, None, "C").result == "different"
+    assert check_quantity("0 m", 0.0, None, "m").result == "equal"
+    assert check_quantity("5 m", 0.0, None, "m").result == "different"
+    assert check_quantity("1e-30 m", 0.0, None, "m").result == "inconclusive"
