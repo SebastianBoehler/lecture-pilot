@@ -137,3 +137,15 @@ export type Progress = {
   }[];
   concepts: Concept[];
 };
+
+export type ShadowReport = {
+  log_loss: Record<"fsrs" | "elo", number | null>;
+  predictions: {
+    model: "fsrs" | "elo";
+    attempt_id: string;
+    key: string;
+    ts: string;
+    p: number;
+    outcome: 0 | 1;
+  }[];
+};

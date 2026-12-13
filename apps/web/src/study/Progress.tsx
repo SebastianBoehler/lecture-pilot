@@ -3,13 +3,13 @@ import type { Go } from "../shell/appRoute";
 import { study } from "./api";
 import { useRead } from "./query";
 import { Loading, useCopy, percent } from "./ui";
-import type { Progress as Report } from "./types";
+import type { Progress as Report, ShadowReport } from "./types";
 
 export default function Progress({ cid, go }: { cid: string; go: Go }) {
   const c = useCopy();
   const [diagnostics, show] = useState(false);
   const query = useRead<Report>(study(cid) + "/progress");
-  const diagnostic = useRead<Record<string, unknown>>(study(cid) + "/diagnostics", diagnostics);
+  const diagnostic = useRead<ShadowReport>(study(cid) + "/diagnostics", diagnostics);
   if (diagnostics)
     return (
       <section className="study">
@@ -24,7 +24,39 @@ export default function Progress({ cid, go }: { cid: string; go: Go }) {
           )}
         </p>
         {diagnostic.data ? (
-          <pre>{JSON.stringify(diagnostic.data, null, 2)}</pre>
+          <>
+            <h3>{c("Log loss", "Logarithmischer Verlust")}</h3>
+            <p>
+              {c(
+                "Lower values indicate better predictions on recorded attempts.",
+                "Niedrigere Werte zeigen genauere Vorhersagen für die erfassten Versuche an.",
+              )}
+            </p>
+            <p>
+              FSRS · {diagnostic.data.log_loss.fsrs?.toFixed(3) ?? "—"}　Elo ·{" "}
+              {diagnostic.data.log_loss.elo?.toFixed(3) ?? "—"}
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>{c("Model", "Modell")}</th>
+                  <th>{c("Item or family", "Aufgabe oder Gruppe")}</th>
+                  <th>{c("Prediction", "Prognose")}</th>
+                  <th>{c("Unaided pass", "Selbstständig bestanden")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {diagnostic.data.predictions.map((row) => (
+                  <tr key={row.model + row.attempt_id}>
+                    <td>{row.model === "fsrs" ? "FSRS" : "Elo"}</td>
+                    <td>{row.key}</td>
+                    <td>{percent(row.p)}</td>
+                    <td>{row.outcome ? c("Yes", "Ja") : c("No", "Nein")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
         ) : (
           <Loading query={diagnostic} />
         )}
@@ -32,6 +64,11 @@ export default function Progress({ cid, go }: { cid: string; go: Go }) {
     );
   if (!query.data) return <Loading query={query} />;
   const { coverage, offloading: o, calibration, error_log, concepts } = query.data;
+  const severity: Record<string, string> = {
+    minor: c("Minor", "Leicht"),
+    major: c("Major", "Schwer"),
+    conceptual: c("Conceptual", "Verständnisfehler"),
+  };
   const high = calibration.filter((x) => x.confidence === 4);
   const full = high.reduce((n, x) => n + x.full_credit, 0);
   const total = high.reduce((n, x) => n + x.attempts, 0);
@@ -90,7 +127,7 @@ export default function Progress({ cid, go }: { cid: string; go: Go }) {
           onClick={() => go({ view: "attempt", courseId: cid, attemptId: x.attempt_id })}
         >
           {x.at.slice(0, 10)} · {concepts.find((y) => y.id === x.concept_id)?.title} ·{" "}
-          {x.named_error} · {x.severity}
+          {x.named_error} {x.severity && severity[x.severity]}
         </button>
       ))}
       <button onClick={() => show(true)}>

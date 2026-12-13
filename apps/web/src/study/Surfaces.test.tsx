@@ -122,12 +122,16 @@ it("distinguishes observed outcomes from experimental diagnostics", async () => 
           },
         ],
       };
-    if (url.endsWith("/diagnostics")) return { elo: { log_loss: 0.51 } };
+    if (url.endsWith("/diagnostics"))
+      return {
+        log_loss: { fsrs: null, elo: 0.51 },
+        predictions: [{ model: "elo", key: "i", p: 0.6, outcome: 1, attempt_id: "a" }],
+      };
   });
   expect(await screen.findByText(/2 of 4 high-confidence/)).toBeVisible();
   expect(screen.getByText(/Sign inversion/)).toBeVisible();
   await click(/Diagnostics/);
-  await waitFor(() => expect(screen.getByText(/log_loss/)).toBeVisible());
+  await waitFor(() => expect(screen.getByText(/0.510/)).toBeVisible());
 });
 it("submits a numeric answer idempotently after a transport failure", async () => {
   const keys: string[] = [];
