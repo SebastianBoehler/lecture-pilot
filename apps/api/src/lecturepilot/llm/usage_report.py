@@ -44,6 +44,7 @@ class UsageRow(BaseModel):
     time: AwareDatetime
     model: str
     course_id: str | None = None
+    stage: str | None = None
     input_tokens: NonNegativeInt | None = None
     output_tokens: NonNegativeInt | None = None
     total_tokens: NonNegativeInt | None
@@ -93,6 +94,7 @@ class UsageReport(BaseModel):
     today: Totals = Field(default_factory=Totals)
     total: Totals = Field(default_factory=Totals)
     by_course: dict[str, Totals] = Field(default_factory=dict)
+    by_stage: dict[str, Totals] = Field(default_factory=dict)  # e.g. study.grade, ingest.*
     unreadable_rows: int = 0
 
 
@@ -114,6 +116,8 @@ def usage_report(path: Path) -> UsageReport:
                     report.today.add(row)
                 if course := row.get("course_id"):
                     report.by_course.setdefault(course, Totals()).add(row)
+                if stage := row.get("stage"):
+                    report.by_stage.setdefault(stage, Totals()).add(row)
             except (ValueError, KeyError, TypeError):
                 report.unreadable_rows += 1
     return report
