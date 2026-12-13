@@ -129,5 +129,6 @@ def _provider_name(provider: str) -> str:
         "gemini": "Gemini",
         "google": "Gemini",
         "openai": "OpenAI",
+        "anthropic": "Anthropic",
         "openrouter": "OpenRouter",
     }.get(provider.casefold(), "Model provider")

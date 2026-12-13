@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import asynccontextmanager
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 import json
@@ -54,34 +55,13 @@ async def complete_with_usage(
     model = str(kwargs.get("model") or "unknown")
     timeout_seconds = float(kwargs.get("timeout") or MODEL_REQUEST_TIMEOUT_SECONDS)
     for attempt in range(1, max_attempts + 1):
-        started = perf_counter()
-        sent = None
-
-        async def record(**result):
-            if recorder is not None:
-                await asyncio.to_thread(
-                    recorder.record,
-                    model=model,
-                    stage=usage_stage,
-                    request_id=request_id,
-                    attempt=attempt,
-                    queue_wait_ms=round((sent - started) * 1000, 3),
-                    latency_ms=round((perf_counter() - sent) * 1000, 3),
-                    **result,
-                )
-
         try:
-            async with asyncio.timeout(timeout_seconds + 5):
-                async with model_request_slot(model):
-                    if before_request is not None:
-                        before_request()
-                    sent = perf_counter()
-                    response = await completion(**kwargs)
+            async with model_attempt(
+                recorder, model, usage_stage, before_request, request_id, attempt, timeout_seconds
+            ) as result:
+                response = await completion(**kwargs)
+                result["response_envelope"] = response
         except (Exception, asyncio.CancelledError) as exc:
-            if sent is None:
-                raise
-            mark_model_usage_unknown()
-            await record(status="failed", error_type=type(exc).__name__, total_tokens=None)
             if (
                 isinstance(exc, asyncio.CancelledError)
                 or attempt >= max_attempts
@@ -91,16 +71,61 @@ async def complete_with_usage(
             delay = observe_provider_response(model, exc)
             await asyncio.sleep(max(2 ** (attempt - 1), delay) + uniform(0.0, 0.25))
             continue
-        observe_provider_response(model, response)
-        tokens = usage_tokens_from_response(response)
-        accumulate_model_usage(response, tokens["total_tokens"])
-        usage = (
-            response.get("usage")
-            if isinstance(response, dict)
-            else getattr(response, "usage", None)
-        )
-        await record(
-            status="succeeded", **(tokens if provider_usage_pair(usage) else {"total_tokens": None})
-        )
         return response
     raise ValueError("At least one request attempt is required.")
+
+
+@asynccontextmanager
+async def model_attempt(
+    recorder,
+    model,
+    stage,
+    before_request=None,
+    request_id=None,
+    attempt=1,
+    timeout_seconds=MODEL_REQUEST_TIMEOUT_SECONDS,
+):
+    """Hold a slot through the last streamed byte. Never replay a partially delivered stream."""
+    started = perf_counter()
+    sent = None
+    result = {}
+    fields = {"status": "incomplete", "total_tokens": None}
+    try:
+        async with asyncio.timeout(timeout_seconds + 5):
+            async with model_request_slot(model):
+                if before_request is not None:
+                    before_request()
+                sent = perf_counter()
+                yield result
+        if result:
+            response = result["response_envelope"]
+            observe_provider_response(model, response)
+            tokens = usage_tokens_from_response(response)
+            accumulate_model_usage(response, tokens["total_tokens"])
+            usage = (
+                response.get("usage")
+                if isinstance(response, dict)
+                else getattr(response, "usage", None)
+            )
+            fields = {
+                "status": "succeeded",
+                **(tokens if provider_usage_pair(usage) else {"total_tokens": None}),
+            }
+    except (Exception, asyncio.CancelledError) as exc:
+        fields.update(status="failed", error_type=type(exc).__name__)
+        raise
+    finally:
+        if sent is not None:
+            if fields["status"] != "succeeded":
+                mark_model_usage_unknown()
+            if recorder is not None:
+                await asyncio.to_thread(
+                    recorder.record,
+                    model=model,
+                    stage=stage,
+                    request_id=request_id or uuid4().hex,
+                    attempt=attempt,
+                    queue_wait_ms=round((sent - started) * 1000, 3),
+                    latency_ms=round((perf_counter() - sent) * 1000, 3),
+                    **fields,
+                )

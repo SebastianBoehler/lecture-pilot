@@ -14,7 +14,9 @@ def usage_tokens_from_response(response: Any) -> dict[str, int]:
         _nonnegative(_value(usage, "prompt_tokens")),
         _nonnegative(_value(usage, "completion_tokens")),
     )
+    hour_writes = _nonnegative(_value(prompt_details, "cache_write_1h_tokens"))
     return {
+        **({"cache_write_1h_tokens": hour_writes} if hour_writes else {}),
         "input_tokens": input_tokens,
         "output_tokens": output_tokens,
         "total_tokens": max(

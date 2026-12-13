@@ -8,6 +8,7 @@ from openai import APIError
 from pydantic_ai import Agent, ModelRetry, NativeOutput, StructuredDict
 from pydantic_ai.exceptions import UnexpectedModelBehavior, ModelAPIError
 
+from lecturepilot.llm.native_prompt import native_prompt
 from lecturepilot.llm.native_provider import native_model, MeteredModel
 from lecturepilot.llm.model_usage import ModelUsageRecorder
 from lecturepilot.core.local_workspace import workspace_root
@@ -35,7 +36,7 @@ async def native_completion(
         settings = workload_settings(settings, tier)
     schema = response_format["json_schema"]["schema"]
     instructions = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
-    prompt = "\n\n".join(m["content"] for m in messages if m["role"] != "system")
+    prompt = native_prompt(messages, settings.provider)
 
     @asynccontextmanager
     async def provider():
@@ -56,7 +57,9 @@ async def native_completion(
             model_settings=native_model_settings(
                 settings,
                 temperature=temperature,
-                reasoning_effort=reasoning_effort,
+                reasoning_effort="high"
+                if settings.provider == "anthropic" and tier in {"critic", "authoring"}
+                else reasoning_effort,
                 max_tokens=max_tokens,
             ),
         )

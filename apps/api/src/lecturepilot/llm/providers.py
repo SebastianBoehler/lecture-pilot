@@ -11,6 +11,7 @@ class ProviderConfigurationError(RuntimeError):
 
 
 _PROVIDER_KEYS = {
+    "anthropic": "ANTHROPIC_API_KEY",
     "openai": "OPENAI_API_KEY",
     "gemini": "GEMINI_API_KEY",
     "google": "GEMINI_API_KEY",
@@ -42,7 +43,7 @@ class ProviderRegistry:
         return self.model.split("/", 1)[0].lower()
 
     def require_ready(self, required: list[ProviderCapability]) -> ProviderSettings:
-        if self.model not in allowed_models():
+        if (allowed := allowed_models()) and self.model not in allowed:
             raise ProviderConfigurationError("Requested model is not allowed by the server.")
         key_env = _PROVIDER_KEYS.get(self.provider)
         if not key_env:
@@ -67,12 +68,20 @@ def allowed_models() -> frozenset[str]:
     configured = os.getenv("LECTUREPILOT_ALLOWED_MODELS", "").strip()
     if configured:
         return frozenset(model.strip() for model in configured.split(",") if model.strip())
-    return frozenset({os.getenv("LECTUREPILOT_MODEL") or DEFAULT_MODEL})
+    return frozenset()
 
 
 def workload_settings(settings: ProviderSettings, tier: str) -> ProviderSettings:
-    env_names = {"utility": "LECTUREPILOT_UTILITY_MODEL", "critic": "LECTUREPILOT_CRITIC_MODEL"}
+    env_names = {
+        "utility": "LECTUREPILOT_UTILITY_MODEL",
+        "critic": "LECTUREPILOT_CRITIC_MODEL",
+        "authoring": "LECTUREPILOT_AUTHORING_MODEL",
+    }
     configured = os.getenv(env_names[tier], "").strip()
+    if not configured and settings.model == "anthropic/claude-sonnet-5-5":
+        configured = (
+            "anthropic/claude-haiku-5-5" if tier == "utility" else "anthropic/claude-opus-5-5"
+        )
     if not configured or configured == settings.model:
         return settings
     return ProviderRegistry.from_env(configured).require_ready(

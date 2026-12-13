@@ -598,8 +598,8 @@ name = "httpcore2"
 version = "2.18.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "h11", marker = "python_full_version < '3.12' or python_full_version >= '3.15' or sys_platform != 'emscripten'" },
-    { name = "truststore", marker = "python_full_version < '3.12' or python_full_version >= '3.15' or sys_platform != 'emscripten'" },
+    { name = "h11", marker = "sys_platform != 'emscripten'" },
+    { name = "truststore", marker = "sys_platform != 'emscripten'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/5b/0a/1876043c01e3b70e99f7191e7ee27d7814ce78c53bbd45192fe49b4b1f1d/httpcore2-2.18.1.tar.gz", hash = "sha256:102fedc5041ea203b7776445c5a3a41566d8225b030a4bb33cd9c7486645cd5e", size = 72736, upload-time = "2026-12-07T12:51:55.224Z" }
 wheels = [
@@ -908,11 +908,14 @@ name = "lecturepilot-api"
 version = "0.9.0"
 source = { editable = "." }
 dependencies = [
+    { name = "anthropic" },
     { name = "fastapi" },
     { name = "genai-prices" },
     { name = "httpx" },
+    { name = "httpx2" },
     { name = "jsonschema" },
     { name = "markitdown", extra = ["docx", "pptx", "xlsx"] },
+    { name = "openai" },
     { name = "pydantic" },
     { name = "pydantic-ai-slim", extra = ["anthropic", "google", "openai", "openrouter"] },
     { name = "pymupdf" },
@@ -932,11 +935,14 @@ test = [
 
 [package.metadata]
 requires-dist = [
+    { name = "anthropic", specifier = "==2.20.0" },
     { name = "fastapi", specifier = "==0.135.1" },
     { name = "genai-prices", specifier = "==0.3.0" },
     { name = "httpx", specifier = "==0.28.1" },
+    { name = "httpx2", specifier = "==2.18.1" },
     { name = "jsonschema", specifier = "==4.26.0" },
     { name = "markitdown", extras = ["docx", "pptx", "xlsx"], specifier = "==0.1.10" },
+    { name = "openai", specifier = "==3.68.0" },
     { name = "pydantic", specifier = "==2.14.4" },
     { name = "pydantic-ai-slim", extras = ["openai", "google", "anthropic", "openrouter"], specifier = "==2.81.0" },
     { name = "pymupdf", specifier = "==1.27.1" },

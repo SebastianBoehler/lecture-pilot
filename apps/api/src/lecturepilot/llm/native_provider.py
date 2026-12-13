@@ -5,9 +5,12 @@ from contextlib import asynccontextmanager
 from contextvars import ContextVar
 import os
 
-import httpx
+import httpx2 as httpx
+from anthropic import AsyncAnthropic, APIError as AnthropicAPIError
 from openai import APIError, AsyncOpenAI
 from pydantic_ai.exceptions import ModelAPIError
+from pydantic_ai.models.anthropic import AnthropicModel
+from pydantic_ai.providers.anthropic import AnthropicProvider
 from pydantic_ai.models.openai import OpenAIResponsesModel
 from pydantic_ai.models.openrouter import OpenRouterModel
 from pydantic_ai.models.wrapper import WrapperModel
@@ -18,7 +21,7 @@ from lecturepilot.llm.model_client import ModelExecutionError
 from lecturepilot.llm.model_budget import current_model_budget
 from lecturepilot.llm.model_provider_errors import model_provider_error_message
 from lecturepilot.llm.model_request_options import NATIVE_REQUEST_TIMEOUT_SECONDS
-from lecturepilot.llm.model_usage import ModelUsageRecorder, complete_with_usage
+from lecturepilot.llm.model_usage import ModelUsageRecorder, complete_with_usage, model_attempt
 from lecturepilot.llm.model_usage_total import provider_usage_pair
 from lecturepilot.core.models import ProviderSettings
 from lecturepilot.llm.providers import ProviderConfigurationError
@@ -32,6 +35,27 @@ class MeteredModel(WrapperModel):
         self.provider_settings, self.recorder = settings, recorder
         self.response_usage = response_usage
         self.stage = stage
+
+    @asynccontextmanager
+    async def request_stream(
+        self, messages, model_settings, model_request_parameters, run_context=None
+    ):
+        budget = current_model_budget()
+        async with model_attempt(
+            self.recorder,
+            self.provider_settings.model,
+            self.stage,
+            before_request=budget.reserve_request if budget else None,
+        ) as attempt:
+            async with self.wrapped.request_stream(
+                messages, model_settings, model_request_parameters, run_context
+            ) as stream:
+                yield stream
+                response = stream.get()
+                if response.state == "complete":
+                    attempt["response_envelope"] = _envelope(response)
+        if budget and attempt:
+            budget.record_tokens(response.usage)
 
     async def request(self, messages, model_settings, model_request_parameters):
         def before_request():
@@ -63,20 +87,7 @@ class MeteredModel(WrapperModel):
                 usage.details["reasoning_tokens"] = (
                     raw.get("output_tokens_details", raw.get("completion_tokens_details")) or {}
                 ).get("reasoning_tokens", 0)
-            return {
-                "response": response,
-                "usage": {
-                    "prompt_tokens": usage.input_tokens,
-                    "completion_tokens": usage.output_tokens,
-                    "prompt_tokens_details": {
-                        "cached_tokens": usage.cache_read_tokens,
-                        "cache_write_tokens": usage.cache_write_tokens,
-                    },
-                    "completion_tokens_details": {
-                        "reasoning_tokens": usage.details.get("reasoning_tokens", 0)
-                    },
-                },
-            }
+            return _envelope(response)
 
         try:
             envelope = await complete_with_usage(
@@ -87,7 +98,7 @@ class MeteredModel(WrapperModel):
                 timeout=NATIVE_REQUEST_TIMEOUT_SECONDS,
                 before_request=before_request,
             )
-        except (ModelAPIError, APIError, httpx.HTTPError, TimeoutError) as exc:
+        except (ModelAPIError, APIError, AnthropicAPIError, httpx.HTTPError, TimeoutError) as exc:
             raise ModelExecutionError(
                 model_provider_error_message(
                     exc,
@@ -98,6 +109,25 @@ class MeteredModel(WrapperModel):
         if budget is not None:
             budget.record_tokens(envelope["response"].usage)
         return envelope["response"]
+
+
+def _envelope(response):
+    usage = response.usage
+    return {
+        "response": response,
+        "usage": {
+            "prompt_tokens": usage.input_tokens,
+            "completion_tokens": usage.output_tokens,
+            "prompt_tokens_details": {
+                "cached_tokens": usage.cache_read_tokens,
+                "cache_write_tokens": usage.cache_write_tokens,
+                "cache_write_1h_tokens": usage.cache_write_1h_tokens,
+            },
+            "completion_tokens_details": {
+                "reasoning_tokens": usage.details.get("reasoning_tokens", 0)
+            },
+        },
+    }
 
 
 @asynccontextmanager
@@ -117,7 +147,9 @@ async def native_model(
         from lecturepilot.llm.model_rate_limits import observe_provider_response
 
         observe_provider_response(settings.model, response)
-        if response.is_success:
+        if response.is_success and "text/event-stream" not in response.headers.get(
+            "content-type", ""
+        ):
             await response.aread()
             response_usage.set(response.json().get("usage"))
 
@@ -140,6 +172,10 @@ async def native_model(
                     )
                 )
                 yield MeteredModel(model, settings, recorder, response_usage, stage)
+    elif settings.provider == "anthropic":
+        async with AsyncAnthropic(api_key=api_key, max_retries=0) as client:
+            model = AnthropicModel(model_id, provider=AnthropicProvider(anthropic_client=client))
+            yield MeteredModel(model, settings, recorder, stage=stage)
     elif settings.provider in {"google", "gemini"}:
         from google import genai
         from google.genai.types import HttpOptions, HttpRetryOptions
