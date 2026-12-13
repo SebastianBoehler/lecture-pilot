@@ -91,20 +91,23 @@ export type Entry = {
     | "mock"
     | "sealed_mock"
     | "error_review";
-  mode: Mode | null;
+  mode?: Mode | null;
+  mock_id?: string | null;
+  worksheet_id?: string | null;
   item_ids: string[];
   concept_ids: string[];
   attempt_ids: string[];
-  worked_example_item_id: string | null;
+  worked_example_item_id?: string | null;
   est_minutes: number;
   hide_method_title: boolean;
   variant: "standard" | "without_choices";
   label: string;
   public_reason: string;
-  due_on: string | null;
-  overdue_days: number | null;
+  due_on?: string | null;
+  overdue_days?: number | null;
 };
 export type Allocation = {
+  open_worksheet_id?: string | null;
   course_id: string;
   title: string;
   ready: boolean;

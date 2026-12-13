@@ -1,3 +1,4 @@
+import { PlanSets, setMode } from "./PlanSets";
 import { DailyBudget } from "./DailyBudget";
 import { lazy, Suspense, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
@@ -11,10 +12,6 @@ const WorkedExample = lazy(() => import("./WorkedExample"));
 export function Today({ cid, go }: { cid?: string; go: Go }) {
   const c = useCopy();
   const plan = usePlan();
-  const worksheet = useMutation({
-    mutationFn: () => write<{ worksheet_id: string }>("/study/today/worksheet", { course_id: cid }),
-    onSuccess: ({ worksheet_id }) => go({ view: "worksheet", worksheetId: worksheet_id }),
-  });
   if (!plan.data) return <Loading query={plan} />;
   const courses = plan.data.courses.filter((x) => !cid || x.course_id === cid);
   const first =
@@ -25,14 +22,7 @@ export function Today({ cid, go }: { cid?: string; go: Go }) {
         {c("Today", "Heute")} · {cid ? (courses[0]?.minutes ?? 0) : plan.data.daily_minutes} min
       </h2>
       {!cid && <DailyBudget minutes={plan.data.daily_minutes} refresh={plan.refetch} />}
-      {courses.some((x) =>
-        x.entries.some((e) => e.item_ids.length && e.kind !== "mock" && e.kind !== "sealed_mock"),
-      ) && (
-        <button disabled={worksheet.isPending} onClick={() => worksheet.mutate()}>
-          {c("Print today's set", "Heutige Aufgaben drucken")}
-        </button>
-      )}
-      <Problem error={worksheet.error} />
+      <PlanSets date={plan.data.date} courses={courses} cid={cid} go={go} />
       {!cid && (
         <div className="row">
           {courses.map((x) => (
@@ -98,11 +88,16 @@ function Day({
       case "mock":
         return go({ view: "course", courseId: cid, tab: "exam" });
       default:
-        if (e.mode && e.item_id)
+        if (e.mode && !setMode(e.mode) && e.item_id)
           issue.mutate({ item_id: e.item_id, mode: e.mode, entry_id: e.entry_id });
     }
   }
-  const entries = [...day.entries, ...day.pending];
+  const entries = [...day.entries, ...day.pending].filter(
+    (e) =>
+      e.kind === "mock" ||
+      e.kind === "sealed_mock" ||
+      (!setMode(e.mode) && !e.mock_id && !e.worksheet_id),
+  );
   return (
     <section className="line">
       {global && (
@@ -113,7 +108,7 @@ function Day({
       {day.messages.map((m, i) => (
         <p key={i}>{m}</p>
       ))}
-      {!entries.length && (
+      {!day.entries.length && !day.pending.length && (
         <p>
           {c("No tasks planned.", "Keine Aufgaben geplant.")}{" "}
           <button onClick={() => go({ view: "materials", courseId: cid })}>
@@ -162,18 +157,17 @@ function Day({
                 />
               </Suspense>
             )}
-            {e.kind === "placement" &&
-              i === day.entries.findIndex((x) => x.kind === "placement") && (
-                <button
-                  disabled={change.isPending}
-                  onClick={() => {
-                    if (window.confirm(c("Skip the placement checks?", "Einstufung überspringen?")))
-                      change.mutate({ kind: "skip_placement" });
-                  }}
-                >
-                  {c("Skip placement", "Einstufung überspringen")}
-                </button>
-              )}
+            {e.kind === "placement" && e === day.entries.find((x) => x.kind === "placement") && (
+              <button
+                disabled={change.isPending}
+                onClick={() => {
+                  if (window.confirm(c("Skip the placement checks?", "Einstufung überspringen?")))
+                    change.mutate({ kind: "skip_placement" });
+                }}
+              >
+                {c("Skip placement", "Einstufung überspringen")}
+              </button>
+            )}
           </div>
         );
       })}

@@ -25,6 +25,13 @@ function photos(key: string, files?: File[]): Promise<File[]> {
     };
   });
 }
+export function hasInk(key: string) {
+  try {
+    return !!localStorage.getItem(key + ":ink");
+  } catch {
+    return false;
+  }
+}
 export function clearDraft(path: string) {
   const key = "study:" + path;
   try {
@@ -43,7 +50,7 @@ export function useDraft(path: string) {
       const stored = localStorage.getItem(key);
       return {
         draft: stored ? (JSON.parse(stored) as Draft) : emptyDraft(),
-        ink: !!localStorage.getItem(key + ":ink"),
+        ink: hasInk(key),
         failed: false,
       };
     } catch {
@@ -84,14 +91,14 @@ export function useDraft(path: string) {
     ink,
     onInk,
     key,
-    loading: hasPhotos && !draft && load.isPending,
-    error:
-      load.error?.message ??
-      (failed
-        ? c(
-            "Draft could not be saved on this device.",
-            "Entwurf konnte nicht lokal gespeichert werden.",
-          )
-        : null),
+    loading: hasPhotos && !draft && load.isFetching,
+    restoreError: !draft ? load.error : null,
+    retry: load.refetch,
+    error: failed
+      ? c(
+          "Draft could not be saved on this device.",
+          "Entwurf konnte nicht lokal gespeichert werden.",
+        )
+      : null,
   };
 }

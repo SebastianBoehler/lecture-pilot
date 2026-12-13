@@ -57,9 +57,11 @@ export function Revise({
                 {c("Related worked example", "Ähnliches Lösungsbeispiel")}
               </button>
               <Problem error={help.error} />
-              {a.help.map((h, i) => (
-                <Text key={i} text={h.content_markdown} />
-              ))}
+              {a.help
+                .filter((h) => !h.before_commit)
+                .map((h, i) => (
+                  <Text key={i} text={h.content_markdown} />
+                ))}
             </fieldset>
           )}
         </>

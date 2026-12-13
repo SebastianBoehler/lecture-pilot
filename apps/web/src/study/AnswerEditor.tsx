@@ -68,7 +68,8 @@ export function AnswerEditor({
   }
   if (item.form === "mcq" && (variant ?? item.variant) !== "without_choices")
     return (
-      <div>
+      <fieldset>
+        <legend className="visually-hidden">{item.stem}</legend>
         {item.choices.map((o) => (
           <label key={o.id} className="option">
             <input
@@ -80,7 +81,7 @@ export function AnswerEditor({
             <MathText text={o.text} highlightedText={null} allowLinks={false} />
           </label>
         ))}
-      </div>
+      </fieldset>
     );
   if (item.form === "numeric")
     return (

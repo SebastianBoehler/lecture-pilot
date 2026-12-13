@@ -3,11 +3,19 @@ import type { Item } from "./types";
 import type { Reveal } from "./attemptTypes";
 import { useCopy } from "./ui";
 
-export function Reference({ item, reveal: r }: { item: Item; reveal: Reveal }) {
+export function Reference({
+  item,
+  reveal: r,
+  focus,
+}: {
+  item: Item;
+  reveal: Reveal;
+  focus?: boolean;
+}) {
   const c = useCopy();
   return (
     <>
-      <h3 tabIndex={-1} data-stage-focus>
+      <h3 tabIndex={-1} data-stage-focus={focus ? true : undefined}>
         {c("Reference", "Musterlösung")}
       </h3>
       {r.reference_markdown && <Text text={r.reference_markdown} />}
@@ -24,6 +32,12 @@ export function Reference({ item, reveal: r }: { item: Item; reveal: Reveal }) {
         </ol>
       )}
       {r.numeric_answer != null && <p>{r.numeric_answer}</p>}
+      {!item.choices.length && r.correct_choice_text && (
+        <div>
+          <strong>{c("Correct", "Richtig")} · </strong>
+          <Text text={r.correct_choice_text} />
+        </div>
+      )}
       {item.choices.map((o) => (
         <div key={o.id}>
           {o.id === r.correct_choice && <strong>{c("Correct", "Richtig")} · </strong>}

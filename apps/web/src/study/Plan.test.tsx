@@ -45,7 +45,7 @@ it.each(["/", root])("shows the allocation, triage and resume at %s", async (pat
   expect(screen.getByText("Budget exceeded")).toBeVisible();
   expect(screen.queryByText(/SECRET/)).toBeNull();
   await click(/Resume/);
-  expect(await screen.findByText("Choose the slope")).toBeVisible();
+  expect(await screen.findByRole("group", { name: "Choose the slope" })).toBeVisible();
 });
 it("edits a nested role and explicitly reserves a single paper before ingest", async () => {
   const file = {
@@ -109,13 +109,18 @@ it.each(["learn", "error_review", "mixed", "review", "probe", "placement"])(
           ],
         };
       if (method === "POST") {
-        expect(body).toEqual({ mode, item_id: "i", entry_id: "1" });
+        expect(body).toEqual({
+          mode,
+          item_id: "i",
+          entry_id: "1",
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        });
         return attempt;
       }
       return attempt;
     });
     await click(/Start set/);
-    expect(await screen.findByText("Choose the slope")).toBeVisible();
+    expect(await screen.findByRole("group", { name: "Choose the slope" })).toBeVisible();
     const params = new URL(
       fetch.mock.calls.find(([p]) => p.includes("/study/today"))![0],
       location.href,
@@ -223,4 +228,62 @@ it.each([
   await click(/Open planned entry/);
   expect(window.location.pathname).toBe(root + destination);
   expect(fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+});
+it("collapses set resumes and never issues their questions as practice", async () => {
+  const { click, fetch } = open(
+    root,
+    (url) => {
+      if (url === "/study/today")
+        return {
+          courses: [
+            {
+              ...allocation,
+              entries: [
+                { ...entry, mode: "mock", mock_id: "m" },
+                { ...entry, entry_id: "2", mode: "mock", mock_id: "m" },
+                { ...entry, entry_id: "3", mode: "sealed_mock" },
+                { ...entry, entry_id: "4", mode: "worksheet", worksheet_id: "w" },
+                { ...entry, entry_id: "5", mode: "worksheet", kind: "review", item_id: "i" },
+              ],
+            },
+          ],
+        };
+      if (url === "/study/mocks/m") return new Response(null, { status: 404 });
+    },
+    [],
+    [{ worksheet_id: "w", course_id: cid }],
+  );
+  expect(await screen.findByText("Budget exceeded")).toBeVisible();
+  expect(screen.queryByText(/Resume this problem/)).toBeNull();
+  expect(screen.queryByText("Print today's set")).toBeNull();
+  expect(await screen.findAllByText(/Resume worksheet/)).toHaveLength(1);
+  await click(/Resume exam/);
+  expect(location.pathname).toBe(root + "/mocks/m");
+  expect(fetch.mock.calls.some(([u]) => u.includes("/attempts"))).toBe(false);
+});
+it("resumes a listed worksheet with no plan entries", async () => {
+  const { click, fetch } = open(
+    root,
+    () => ({ courses: [{ ...allocation, entries: [] }] }),
+    [],
+    [{ worksheet_id: "w", course_id: cid }],
+  );
+  await click(/Resume worksheet/);
+  expect(location.pathname).toBe("/worksheets/w");
+  expect(fetch.mock.calls.some(([u]) => u.endsWith("/study/worksheets?open=true"))).toBe(true);
+});
+it("offers today's print action only for courses without today's worksheet", async () => {
+  const date = "2030-01-01";
+  open(
+    "/",
+    () => ({
+      date,
+      courses: [allocation, { ...allocation, title: "Physics", course_id: "physics" }],
+    }),
+    [],
+    [{ worksheet_id: "w", course_id: cid, plan_date: date }],
+  );
+  expect(await screen.findByText(/Resume worksheet · ML/)).toBeVisible();
+  expect(screen.queryByText(/Print today's set · ML/)).toBeNull();
+  expect(screen.getByText(/Print today's set · Physics/)).toBeVisible();
 });

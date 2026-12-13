@@ -1,6 +1,6 @@
 import { Reference, Checklist } from "./Rubric";
 import { Revise } from "./Correction";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiUrl } from "../shared/api";
 import { write } from "./api";
@@ -53,14 +53,15 @@ export function Feedback({
   const [met, setMet] = useState<string[]>(a.criteria_met ?? []);
   const saved = a.self_mark === "saved" || a.self_mark === "skipped";
   const gradePath = path + "/grade";
-  const query = useJob<Grade>(
-    gradePath,
-    (g) => g.status === "pending",
-    saved && (!a.grade || a.grade.status === "pending" || a.grade.withheld),
-  );
+  const polling = saved && (!a.grade || a.grade.status === "pending" || a.grade.withheld);
+  const query = useJob<Grade>(gradePath, (g) => g.status === "pending", polling);
+  const settled = polling && query.data && query.data.status !== "pending" && !query.isFetching;
+  useEffect(() => {
+    if (settled) void client.invalidateQueries({ queryKey: [path], exact: true });
+  }, [settled, client, path]);
   function update(g: Grade) {
     client.setQueryData([gradePath], g);
-    client.setQueryData([path], { ...a, grade: g });
+    return client.invalidateQueries({ queryKey: [path], exact: true });
   }
   const regrade = useMutation({
     mutationFn: () => write<Grade>(path + "/regrade"),
@@ -76,21 +77,13 @@ export function Feedback({
           }),
     onSuccess: update,
   });
-  const grade = a.grade && !a.grade.withheld && a.grade.status !== "pending" ? a.grade : query.data;
+  const grade = a.grade;
   const r = a.reveal;
-  const needsCorrection =
-    a.correction_allowed ||
-    (grade?.status === "done" &&
-      !grade.withheld &&
-      !a.answer?.could_not_start &&
-      (grade.named_error ||
-        (grade.score != null && grade.score < grade.max_score) ||
-        (a.answer?.choice && r?.correct_choice && a.answer.choice !== r.correct_choice)));
   return (
     <>
       {r && (
         <section className="line">
-          <Reference item={a.item} reveal={r} />
+          <Reference item={a.item} reveal={r} focus={!saved} />
           <fieldset disabled={pending || resolution.isPending || (saved && !grade?.disputed)}>
             <Checklist reveal={r} met={met} setMet={setMet} />
             {!saved && (
@@ -110,11 +103,15 @@ export function Feedback({
         <>
           <Problem error={query.error} retry={query.refetch} />
           {(!grade || grade.status === "pending") && !query.error && (
-            <p role="status">{c("Grading…", "Bewertung läuft…")}</p>
+            <p role="status" tabIndex={-1} data-stage-focus>
+              {c("Grading…", "Bewertung läuft…")}
+            </p>
           )}
           {(grade?.status === "failed" || (grade?.status === "none" && !a.paper)) && (
             <>
-              <p role="alert">{grade.error ?? c("Grading failed.", "Bewertung fehlgeschlagen.")}</p>
+              <p role="alert" tabIndex={-1} data-stage-focus>
+                {grade.error ?? c("Grading failed.", "Bewertung fehlgeschlagen.")}
+              </p>
               <button disabled={regrade.isPending} onClick={() => regrade.mutate()}>
                 {c("Try grading again", "Erneut bewerten")}
               </button>
@@ -171,10 +168,10 @@ export function Feedback({
                 )}
               </fieldset>
               <Problem error={resolution.error} />
-              {!grade.disputed && (needsCorrection || a.correction) && (
+              {!grade.disputed && (a.correction_allowed || a.correction) && (
                 <Revise path={path} attempt={a} helpAllowed={helpAllowed} />
               )}
-              {!grade.disputed && (a.correction || !needsCorrection) && finish}
+              {!grade.disputed && (a.correction || !a.correction_allowed) && finish}
             </section>
           )}
         </>
@@ -191,7 +188,7 @@ export function GradeSummary({ grade: g }: { grade: Grade }) {
   };
   return (
     <>
-      <h3>
+      <h3 tabIndex={-1} data-stage-focus>
         {g.score ?? "—"} / {g.max_score} ·{" "}
         {g.grader === "model"
           ? c("Model", "Modell")

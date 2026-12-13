@@ -11,11 +11,21 @@ const rated = { ...committed, stage: "rated", confidence: 4 };
 const revealed = { ...rated, stage: "revealed", reveal };
 it("requires MCQ confirmation, commits once, rates before revealing, self-marks, disputes and corrects", async () => {
   const calls: string[] = [];
+  let marked = false,
+    disputed = false;
+  const reviewed = () => ({
+    ...revealed,
+    stage: disputed ? "done" : "correcting",
+    correction_allowed: !disputed,
+    criteria_met: ["s"],
+    self_mark: "saved",
+    grade: { ...grade, disputed },
+  });
   const { user, click } = open(path, (url, method, body) => {
     calls.push(url);
     switch (url.split("/").at(-1)) {
       case "a":
-        return { ...attempt, reveal, grade };
+        return marked ? reviewed() : { ...attempt, reveal, grade };
       case "answer": {
         const data = body as FormData;
         expect(data.get("choice")).toBe("a");
@@ -31,10 +41,13 @@ it("requires MCQ confirmation, commits once, rates before revealing, self-marks,
         return grade;
       case "self-mark":
         expect(body).toEqual({ criteria_met: ["s"] });
-        return { ...revealed, stage: "graded", criteria_met: ["s"], self_mark: "saved", grade };
+        marked = true;
+        return reviewed();
       case "dispute":
+        disputed = true;
         return { ...grade, disputed: true };
       case "resolve":
+        disputed = false;
         expect(body).toEqual({ resolution: "upheld" });
         return grade;
       case "correction":
@@ -43,6 +56,7 @@ it("requires MCQ confirmation, commits once, rates before revealing, self-marks,
     }
   });
   await user.click(await screen.findByRole("radio", { name: "Increasing" }));
+  expect(screen.getByRole("group", { name: item.stem })).toBeVisible();
   expect(calls).toEqual(["/study/attempts/a"]);
   expect(screen.queryByText("Secret solution")).toBeNull();
   expect(screen.queryByText("Sign inversion")).toBeNull();
@@ -59,6 +73,7 @@ it("requires MCQ confirmation, commits once, rates before revealing, self-marks,
   expect(screen.getByText("Sign is wrong")).toBeVisible();
   await user.click(screen.getByRole("checkbox", { name: /Correct sign/ }));
   await click("Save self-mark");
+  expect(await screen.findByText(/0 \/ 1 · Model/)).toHaveFocus();
   await click("Dispute grade");
   await click("Uphold grade");
   await screen.findByRole("button", { name: "Dispute grade" });

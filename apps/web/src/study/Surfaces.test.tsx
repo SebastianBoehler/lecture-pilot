@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
-import { open, root, item, attempt, concept, grade } from "./testStudy";
+import { mock as baseMock, submitted, open, root, item, attempt, concept } from "./testStudy";
 
 it("edits a concept and issues the chosen item", async () => {
   let value = concept;
@@ -76,19 +76,10 @@ it("polls a generating lesson and renders prediction, trace, an adjustable plot 
   expect(screen.getByText("Take the derivative.")).toBeVisible();
   expect(screen.getByRole("button", { name: "Commit answer" })).toBeDisabled();
 });
-it.each(["mock", "sealed"])(
+it.each(["mock", "sealed"] as const)(
   "saves the last %s response before submission and groups results",
   async (kind) => {
-    const mock = {
-      mock_id: "m",
-      kind,
-      delivery: "browser",
-      timed: true,
-      now: new Date().toISOString(),
-      ends_at: new Date(Date.now() + 90000).toISOString(),
-      items: [item],
-      answers: {},
-    };
+    const mock = { ...baseMock, kind } satisfies import("./attemptTypes").Mock;
     const requests: string[] = [];
     vi.stubGlobal("confirm", () => true);
     const { click, user } = open(root + "/exam", async (url, method, body) => {
@@ -108,21 +99,7 @@ it.each(["mock", "sealed"])(
       if (url.endsWith("/submit")) {
         expect(body).toEqual({ confidence: { i: 2 } });
         requests.push("submit");
-        return {
-          ...mock,
-          summary: {
-            by_concept: [
-              {
-                concept_id: "c",
-                title: "Slopes",
-                score: 0,
-                max_score: 1,
-                named_errors: ["Sign inversion"],
-              },
-            ],
-          },
-          results: [{ ...attempt, self_mark: "skipped", grade }],
-        };
+        return submitted(mock);
       }
       if (url === "/knowledge/concepts") return { concepts: [concept], edges: [] };
     });
@@ -206,5 +183,5 @@ it("conceals reserved items and requires consent before spending one", async () 
   await click(/Practice ·/);
   expect(fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
   await click(/Practice ·/);
-  expect(await screen.findByText(item.stem)).toBeVisible();
+  expect(await screen.findByRole("group", { name: item.stem })).toBeVisible();
 });

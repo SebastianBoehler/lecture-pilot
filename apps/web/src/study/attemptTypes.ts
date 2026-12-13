@@ -15,6 +15,7 @@ export type Reveal = {
   criteria: { id: string; text: string; points: number }[];
   criteria_source: string;
   option_explanations?: Record<string, string> | null;
+  correct_choice_text?: string | null;
   correct_choice?: string | null;
   numeric_answer?: number | null;
 };
@@ -69,9 +70,10 @@ export type Attempt = {
   criteria_met?: string[] | null;
 };
 export type Mock = {
+  course_id: string;
   mock_id: string;
   kind: "mock" | "sealed";
-  started_at: string;
+  started_at?: string | null;
   delivery: "browser" | "paper";
   timed: boolean;
   now: string;
@@ -81,7 +83,7 @@ export type Mock = {
   answers: Record<string, Answer>;
   attempts: Record<string, string>;
   results?: Attempt[] | null;
-  state: "open" | "finished" | "submitted";
+  state: "ready" | "open" | "finished" | "submitted";
   summary?: {
     score: number;
     max_score: number;
