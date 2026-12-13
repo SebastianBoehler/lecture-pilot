@@ -77,6 +77,7 @@ class Fold:
     flagged: dict[tuple[str, int], int] = field(default_factory=dict)
     placement_skipped: bool = False
     course_minutes: int | None = None
+    deprioritised: set[str] = field(default_factory=set)
     warnings: list[str] = field(default_factory=list)
 
     def expose(self, item_id: str | None, seq: int, ts: datetime) -> None:
@@ -177,6 +178,10 @@ def _apply(fold: Fold, seq: int, event: StudyEvent) -> None:
             fold.placement_skipped = True
         elif event.action == "set_course_minutes":
             fold.course_minutes = event.minutes
+        elif event.action == "deprioritise":
+            fold.deprioritised |= set(event.concept_ids or [])
+        elif event.action == "reprioritise":
+            fold.deprioritised -= set(event.concept_ids or [])
 
 
 def _apply_help(fold: Fold, seq: int, event: HelpOpened) -> None:

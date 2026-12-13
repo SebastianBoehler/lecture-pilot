@@ -143,14 +143,20 @@ def test_dst_boundary_uses_local_dates() -> None:
     assert utc.today == date(2026, 10, 25) and utc.days_remaining == 2
 
 
-def test_dst_gap_still_requires_24_real_hours() -> None:
+def test_one_sleep_uses_local_days_and_real_hours_across_dst() -> None:
     berlin = ZoneInfo("Europe/Berlin")
-    kb = knowledge([concept("a")], [item("p1", ["a"]), item("p2", ["a"])])
+    kb = knowledge([concept("a")], [item(f"p{n}", ["a"]) for n in (1, 2, 3, 4)])
     s = Stream()
-    s.attempt("t1", "p1", datetime(2026, 10, 24, 12, 0, tzinfo=berlin))
-    s.attempt("t2", "p2", datetime(2026, 10, 25, 11, 30, tzinfo=berlin))  # 24.5 h later
-    state = replay(s.events, kb, datetime(2026, 10, 30, tzinfo=berlin))
-    assert state.concepts["a"].state == "demonstrated_after_delay"
+    s.attempt("t1", "p1", datetime(2026, 10, 24, 20, 0, tzinfo=berlin))
+    s.attempt("t2", "p2", datetime(2026, 10, 25, 7, 30, tzinfo=berlin))  # 12.5 h across DST
+    s.attempt("t3", "p3", datetime(2026, 10, 25, 22, 30, tzinfo=berlin))  # same local day
+    now = datetime(2026, 10, 30, tzinfo=berlin)
+    assert replay(s.events, kb, now, "Europe/Berlin").concepts["a"].delayed_passes == 1
+    assert replay(s.events, kb, now, "UTC").concepts["a"].delayed_passes == 1
+    s.attempt("t4", "p4", datetime(2026, 10, 26, 10, 45, tzinfo=berlin))  # next day, 12 h+
+    assert replay(s.events, kb, now, "Europe/Berlin").concepts["a"].state == (
+        "demonstrated_after_delay"
+    )
 
 
 def test_plan_is_deterministic() -> None:

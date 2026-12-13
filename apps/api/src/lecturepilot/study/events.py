@@ -17,6 +17,7 @@ from pydantic import (
 )
 
 from lecturepilot.study.records import NonEmpty, StrictRecord
+from lecturepilot.study.verdicts import CriterionVerdict
 
 EVENT_SCHEMA_VERSION = 1
 
@@ -27,48 +28,6 @@ IssueMode = Literal[
 ]
 HelpLevel = Literal["prompt", "cue", "sibling_worked_example", "worked_step", "tutor", "solution"]
 IssueVariant = Literal["standard", "without_choices"]
-
-
-CriterionOutcome = Literal["met", "unmet", "unclear", "not_elicited"]
-VerdictBasis = Literal["deterministic", "quote", "region", "judgement", "owner"]
-
-
-class ImageRegion(StrictRecord):
-    """Where on an answer image a judgement was found: image index, optional box (0..1)."""
-
-    image: Annotated[int, Field(ge=0)]
-    box: tuple[float, float, float, float] | None = None
-
-    @model_validator(mode="after")
-    def _box(self) -> ImageRegion:
-        if self.box is not None:
-            x0, y0, x1, y1 = self.box
-            if not (0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1):
-                raise ValueError("a region box is (x0, y0, x1, y1) within 0..1")
-        return self
-
-
-class CriterionVerdict(StrictRecord):
-    """One criterion's outcome. Legacy grades carry only `met`; `outcome` adds `unclear`
-    (evidence could not be located) and `not_elicited` (the answer was never asked for it).
-    Only `met` earns credit; `met` mirrors `outcome == "met"`."""
-
-    id: NonEmpty
-    met: bool
-    quote: str | None = None
-    outcome: CriterionOutcome | None = None
-    basis: VerdictBasis | None = None
-    region: ImageRegion | None = None
-
-    @model_validator(mode="after")
-    def _consistent(self) -> CriterionVerdict:
-        if self.outcome is not None and self.met != (self.outcome == "met"):
-            raise ValueError("met must mirror outcome == 'met'")
-        return self
-
-    @property
-    def result(self) -> str:
-        return self.outcome or ("met" if self.met else "unmet")
 
 
 class _EventBase(StrictRecord):
@@ -237,11 +196,21 @@ class ItemFlagged(_EventBase):
 
 
 class PlanOverridden(_EventBase):
+    """Owner decisions the planner replays. `deprioritise` sets concepts aside for new work
+    (a one-tap deadline-risk proposal); `reprioritise` brings them back."""
+
     type: Literal["plan_overridden"] = "plan_overridden"
     # A per-entry skip needs a replayable entry identity first; it is not offered yet.
-    action: Literal["skip_placement", "set_course_minutes"]
+    action: Literal["skip_placement", "set_course_minutes", "deprioritise", "reprioritise"]
     minutes: Annotated[int, Field(ge=0)] | None = None
+    concept_ids: list[NonEmpty] | None = None
     note: str | None = None
+
+    @model_validator(mode="after")
+    def _concepts(self) -> PlanOverridden:
+        if (self.action in ("deprioritise", "reprioritise")) != bool(self.concept_ids):
+            raise ValueError("concept_ids are required exactly for (de|re)prioritise")
+        return self
 
 
 class SessionStarted(_EventBase):

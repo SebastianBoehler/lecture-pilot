@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from lecturepilot.study.events import ImageRegion
+from lecturepilot.study.verdicts import ImageRegion
 from lecturepilot.study.items import McqChoice
 from lecturepilot.study_api.item_wire import ItemView, Wire
 

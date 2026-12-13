@@ -44,6 +44,9 @@ class EvidenceObservation(StrictRecord):
     assisted: bool
     fresh: bool
     applied: bool
+    # Conditions of the observation (issue mode, paper, help levels before commit), kept so a
+    # goal standard can filter them later; they never change the state machine.
+    conditions: list[str] = Field(default_factory=list)
 
 
 class StateTransition(StrictRecord):
@@ -60,6 +63,8 @@ class EvidenceTrack(StrictRecord):
     failures_since_pass: int = 0
     last_pass_at: datetime | None = None
     last_failure_at: datetime | None = None
+    learned_at: datetime | None = None  # learning moment of the current epoch
+    delayed_passes: int = 0  # mastery steps done in this epoch: 0, 1 or 2 (= demonstrated)
 
     @property
     def ever_passed(self) -> bool:
@@ -90,6 +95,7 @@ class AttemptRecord(StrictRecord):
     mode: IssueMode | None
     variant: IssueVariant = "standard"
     mock_id: str | None = None  # set membership, from the issue event
+    grader_policy: str | None = None  # bound at issue; None = legacy (facets unknown)
     worksheet_id: str | None = None
     paper: bool = False
     issued_at: datetime | None
@@ -134,12 +140,17 @@ class LearnerState(StrictRecord):
     knowledge_revision: str
     attempts: list[AttemptRecord]
     concepts: dict[str, EvidenceTrack]
+    # concept id -> facet (recall|explain|apply|transfer|discriminate|unknown) -> track;
+    # `unknown` holds legacy evidence whose rubric had no facets.
+    facets: dict[str, dict[str, EvidenceTrack]] = Field(default_factory=dict)
     criteria: dict[str, dict[str, EvidenceTrack]]  # family id -> criterion id -> track
     help: list[HelpRecord]
     exposed_items: dict[str, datetime]
     flagged_items: list[tuple[str, int]]
     placement_skipped: bool = False
     course_minutes_override: int | None = None
+    deprioritised: list[str] = Field(default_factory=list)  # concepts set aside by the owner
+    timezone: str = "UTC"  # local study days for the mastery rule
     first_activity: datetime | None = None
     warnings: list[str] = Field(default_factory=list)
 

@@ -74,7 +74,8 @@ def load(store: StudyStore, course_id: str) -> CourseData:
         snapshot=snapshot,
         materials=store.materials(course_id),
         events=events,
-        state=replay(published(events), snapshot, now()),  # raw `events` stay for writers
+        # raw `events` stay for writers
+        state=replay(published(events), snapshot, now(), store.timezone()),
     )
 
 

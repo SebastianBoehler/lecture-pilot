@@ -18,6 +18,7 @@ def _kb(**extra):
         item("p3", ["a"], family="fa"),
         item("m1", ["a"], family="fm", form="recall"),
         item("m2", ["a"], family="fm", form="recall"),
+        item("m3", ["a"], family="fm", form="recall"),
     ]
     return knowledge([concept("a")], items, **extra)
 
@@ -51,19 +52,20 @@ def test_assisted_pass_is_supported_only() -> None:
 
 
 @pytest.mark.parametrize(
-    ("second_item", "gap", "expected"),
+    ("items", "gap", "expected"),
     [
-        ("p2", 24 * 60, "demonstrated_after_delay"),
-        ("p2", 24 * 60 - 1, "independent_once"),  # 23:59 apart is not a day
-        ("p1", 3 * 24 * 60, "independent_once"),  # same item repeated: no new credit
-        ("m2", 3 * 24 * 60, "independent_once"),  # neither pass applied
+        (("p1", "p2", "p3"), 24 * 60, "demonstrated_after_delay"),  # learn, day 1, day 2
+        (("p1", "p2", "p3"), 23 * 60, "demonstrated_after_delay"),  # next mornings, 23 h
+        (("p1", "p2", "p3"), 11 * 60, "independent_once"),  # less than one sleep apart
+        (("p1", "p2"), 3 * 24 * 60, "independent_once"),  # one later day is not mastery
+        (("p1", "p1", "p1"), 3 * 24 * 60, "independent_once"),  # repeats: no new credit
+        (("m1", "m2", "m3"), 24 * 60, "independent_once"),  # no applied pass in the pair
     ],
 )
-def test_demonstrated_after_delay_rules(second_item: str, gap: int, expected: str) -> None:
+def test_demonstrated_after_delay_rules(items: tuple, gap: int, expected: str) -> None:
     s = Stream()
-    first = "m1" if second_item == "m2" else "p1"
-    s.attempt("t1", first, T0)
-    s.attempt("t2", second_item, T0 + timedelta(minutes=gap))
+    for n, item_id in enumerate(items):
+        s.attempt(f"t{n}", item_id, T0 + n * timedelta(minutes=gap))
     assert _state(s).concepts["a"].state == expected
 
 
@@ -122,19 +124,20 @@ def test_self_mark_alone_never_counts_and_conflicts_with_model() -> None:
 
 def test_relearning_after_later_verified_unaided_failure_preserves_history() -> None:
     s = Stream()
-    s.attempt("t1", "p1", T0)
-    s.attempt("t2", "p2", T0 + 2 * DAY)
+    s.attempt("t1", "m1", T0)
+    s.attempt("t2", "p1", T0 + DAY)
+    s.attempt("t3", "p2", T0 + 2 * DAY)
     assert _state(s).concepts["a"].state == "demonstrated_after_delay"
-    s.attempt("t3", "p3", T0 + 5 * DAY, met=(), unmet=("k1",))
+    s.attempt("t4", "p3", T0 + 5 * DAY, met=(), unmet=("k1",))
     track = _state(s).concepts["a"]
-    assert track.state == "relearning"
-    assert [o.attempt_id for o in track.history] == ["t1", "t2", "t3"]
+    assert track.state == "relearning" and track.delayed_passes == 0
+    assert [o.attempt_id for o in track.history] == ["t1", "t2", "t3", "t4"]
     assert [t.state for t in track.transitions] == [
         "independent_once",
         "demonstrated_after_delay",
         "relearning",
     ]
-    s.attempt("t4", "m1", T0 + 6 * DAY)
+    s.attempt("t5", "m2", T0 + 6 * DAY)
     assert _state(s).concepts["a"].state == "independent_once"
 
 
@@ -220,10 +223,12 @@ def test_criterion_tracks_share_ids_within_a_family() -> None:
         [
             item("p1", ["a"], family="fa", criteria=("k1", "k2")),
             item("p2", ["a"], family="fa", criteria=("k1", "k2")),
+            item("p3", ["a"], family="fa", criteria=("k1", "k2")),
         ],
     )
     s.attempt("t1", "p1", T0, met=("k1",), unmet=("k2",))
     s.attempt("t2", "p2", T0 + 2 * DAY, met=("k1",), unmet=("k2",))
+    s.attempt("t3", "p3", T0 + 4 * DAY, met=("k1",), unmet=("k2",))
     state = replay(s.events, kb, NOW)
     assert state.criteria["fa"]["k1"].state == "demonstrated_after_delay"
     assert state.criteria["fa"]["k2"].state == "needs_work"
