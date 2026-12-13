@@ -111,8 +111,8 @@ it("confirms assistance before opening a hint or streaming tutor help", async ()
   await click("Open assisted tutor");
   await user.type(screen.getByLabelText("Tutor message"), "Why?{Enter}");
   expect(await screen.findByText("See page")).toBeVisible();
-  await user.click(screen.getByText(/Sources/));
-  expect(screen.getByText("source123")).toBeVisible();
+  expect(screen.queryByText(/Sources/)).toBeNull();
+  expect(screen.queryByText("source123")).toBeNull();
 });
 it("reorders by keyboard and sends ordered ids", async () => {
   let order = "";

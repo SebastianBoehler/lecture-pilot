@@ -181,13 +181,22 @@ export function open(
     plan_date?: string;
     finished_at?: string;
   }[] = [],
+  preview: unknown = {
+    question_count: 1,
+    estimated_minutes: 3,
+    minutes: 60,
+    needs_confirmation: false,
+    open_mock_id: null,
+  },
 ) {
   const base = mockLocalApi();
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     const route = new URL(url, window.location.href).pathname.replace(/^\/api(?=\/)/, "");
     if (["/courses", "/me/learning-profile"].includes(route)) return base(url, init);
     if (route === root + "/study/mocks" && (!init?.method || init.method === "GET"))
-      return Response.json({ mocks });
+      return Response.json({ mocks, reserved_paper: "available" });
+    if (route === root + "/study/mocks/preview")
+      return preview instanceof Response ? preview.clone() : Response.json(preview);
     if (route === "/study/worksheets") {
       const status = new URL(url, window.location.href).searchParams.get("status");
       return Response.json({

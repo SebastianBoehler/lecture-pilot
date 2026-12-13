@@ -18,5 +18,5 @@
 }
 
 .route-loading p {
-  color: var(--muted-text);
+  color: var(--color-text-secondary);
 }

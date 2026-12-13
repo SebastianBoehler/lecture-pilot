@@ -1,0 +1,106 @@
+.study .stem {
+  font-size: 18px;
+  line-height: 1.65;
+}
+.study :where(img, svg) {
+  max-width: 100%;
+}
+.study .answer-photo {
+  max-height: 300px;
+  object-fit: contain;
+}
+.study-ink {
+  width: 100%;
+  height: auto;
+  background: white;
+  touch-action: none;
+  cursor: crosshair;
+  border: 1px solid var(--color-border-strong);
+}
+.study .drag {
+  touch-action: none;
+  cursor: grab;
+}
+.study ol .row {
+  margin-bottom: 8px;
+}
+.reading,
+.study textarea {
+  font: 400 var(--prose)/1.72 var(--reading);
+}
+.reading {
+  min-width: 0;
+  max-width: 66ch;
+}
+.reading :is(h1, h2, h3, h4) {
+  margin: 1.4em 0 0.65em;
+  line-height: 1.25;
+}
+.reading :is(h2, h3, h4) {
+  font-family: var(--interface);
+  letter-spacing: -0.02em;
+  font-weight: 650;
+}
+.reading h1 {
+  font: 540 clamp(1.86rem, 4vw, 2.25rem)/1.25 var(--reading);
+  letter-spacing: -0.028em;
+  margin-top: 0;
+}
+.reading .katex {
+  font-size: 1.12em;
+}
+.reading .katex-display {
+  padding: 16px;
+  margin-block: 24px;
+  text-align: center;
+  border-radius: 8px;
+  background: var(--color-bg-tertiary);
+  font-size: 1.2em;
+}
+.study-spread {
+  display: grid;
+  grid-template-columns: minmax(0, 680px) minmax(210px, 256px);
+  gap: clamp(48px, 7vw, 96px);
+  align-items: start;
+}
+.study-margin {
+  border-left: 1px solid var(--color-border-primary);
+  padding: 6px 0 6px 32px;
+}
+.study-margin summary {
+  font-size: 1.12rem;
+}
+.study-margin blockquote {
+  margin: 8px 0;
+}
+.study label:has(> textarea) {
+  display: grid;
+  gap: 8px;
+  font-weight: 600;
+  min-width: 0;
+}
+.study label > textarea {
+  padding: 12px 16px;
+}
+@media (max-width: 980px) {
+  .study-spread {
+    gap: 32px;
+    grid-template-columns: minmax(0, 1fr) 210px;
+  }
+  .study-margin {
+    padding-left: 22px;
+  }
+}
+@media (max-width: 800px) {
+  .study-spread {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .study-margin {
+    border-left: none;
+    border-top: 1px solid var(--color-border-primary);
+    padding: 18px 0 0;
+  }
+  .reading {
+    line-height: 1.65;
+  }
+}

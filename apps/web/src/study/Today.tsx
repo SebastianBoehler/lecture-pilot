@@ -196,7 +196,7 @@ function Day({
           <h3>{c("Topics without coverage", "Nicht abgedeckte Themen")}</h3>
           {day.uncovered.map((x) => (
             <p key={x.concept_id}>
-              {x.title} · {percent(x.weight)}
+              {x.title} · {percent(x.exam_weight)}
             </p>
           ))}
         </>

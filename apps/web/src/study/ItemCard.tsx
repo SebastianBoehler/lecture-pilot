@@ -9,10 +9,10 @@ import { useConfidenceGate, useRead } from "./query";
 import { useCopy, Loading, Problem } from "./ui";
 import { Stem } from "./AnswerEditor";
 import type { Attempt } from "./attemptTypes";
-import { Tutor } from "./Tutor";
+import { Tutor, Sources } from "./Tutor";
 import { Feedback, Submitted } from "./Feedback";
 import { clearDraft } from "./drafts";
-import { MockGate, useExams } from "./MockGate";
+import { useExams } from "./MockGate";
 
 export default function ItemCard({
   cid,
@@ -91,6 +91,7 @@ export default function ItemCard({
     <article className="study item" ref={article}>
       <Problem error={query.error} retry={query.refetch} />
       <Stem item={a.item} />
+      {feedback && a.reveal && <Sources sources={a.item.anchors} />}
       {supported ? (
         <strong>
           {c(
@@ -101,7 +102,7 @@ export default function ItemCard({
       ) : (
         a.assisted && <strong>{c("Assisted practice", "Unterstützte Übung")}</strong>
       )}
-      {!gate.available && <MockGate cid={cid} go={go} gate={gate} />}
+      <Problem error={gate.query.error} retry={gate.query.refetch} />
       {issued ? (
         <ResponseForm
           attempt={a}
@@ -185,6 +186,7 @@ export default function ItemCard({
         <Tutor
           cid={cid}
           scope={{ attempt_id: aid }}
+          showSources={feedback && !!a.reveal}
           assisted={issued}
           disabled={!visible || action.isPending}
           onAssisted={() => void query.refetch()}

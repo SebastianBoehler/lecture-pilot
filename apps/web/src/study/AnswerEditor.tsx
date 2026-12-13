@@ -7,7 +7,11 @@ import { useCopy } from "./ui";
 const Images = lazy(() => import("./Images"));
 const Formula = lazy(() => import("./Formula"));
 export function Text({ text }: { text: string }) {
-  return <MathText text={text} mode="block" highlightedText={null} allowLinks={false} />;
+  return (
+    <div className="reading">
+      <MathText text={text} mode="block" highlightedText={null} allowLinks={false} />
+    </div>
+  );
 }
 export function Stem({ item }: { item: Item }) {
   return (
@@ -38,23 +42,72 @@ export function hasAnswer(d: Draft) {
     d.images.length
   );
 }
-export function AnswerEditor({
-  item,
-  draft,
-  variant,
-  onInk,
-  draftKey,
-  onChange,
-}: {
+type EditorProps = {
   item: Item;
   draft: Draft;
   variant?: string;
   onInk: (dirty: boolean) => void;
   draftKey?: string;
   onChange: (d: Draft) => void;
-}) {
-  const c = useCopy();
+};
+type FormProps = Pick<EditorProps, "item" | "draft"> & { change: (value: Partial<Draft>) => void };
+function MultipleChoice({ item, draft, change }: FormProps) {
   const group = useId();
+  return (
+    <fieldset>
+      <legend className="visually-hidden">{item.stem}</legend>
+      {item.choices.map((o) => (
+        <label key={o.id} className="option">
+          <input
+            type="radio"
+            name={group}
+            checked={draft.choice === o.id}
+            onChange={() => change({ choice: o.id })}
+          />
+          <MathText text={o.text} highlightedText={null} allowLinks={false} />
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+function Numeric({ draft, change }: FormProps) {
+  const c = useCopy();
+  return (
+    <label>
+      {c("Numeric answer", "Zahlenwert")}{" "}
+      <input
+        inputMode="decimal"
+        value={draft.numeric ?? ""}
+        onChange={(e) => change({ numeric: e.target.value })}
+      />
+    </label>
+  );
+}
+function Ordered({ item, draft, change }: FormProps) {
+  return (
+    <Ordering
+      choices={options(item)}
+      order={draft.ordering?.length ? draft.ordering : options(item).map((step) => step.id)}
+      confirmed={!!draft.ordering?.length}
+      change={(ordering) => change({ ordering })}
+    />
+  );
+}
+const forms = {
+  mcq: MultipleChoice,
+  numeric: Numeric,
+  ordering: Ordered,
+  recall: null,
+  explain: null,
+  free_response: null,
+  derivation: null,
+} satisfies Record<Item["form"], React.ComponentType<FormProps> | null>;
+export function AnswerEditor({ item, draft, variant, onInk, draftKey, onChange }: EditorProps) {
+  const c = useCopy();
+  const Form =
+    item.form === "mcq" && (variant ?? item.variant) === "without_choices"
+      ? null
+      : forms[item.form];
   const [formula, setFormula] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   function change(value: Partial<Draft>) {
@@ -66,56 +119,28 @@ export function AnswerEditor({
     change({ markdown: text.value });
     text.focus();
   }
-  if (item.form === "mcq" && (variant ?? item.variant) !== "without_choices")
-    return (
-      <fieldset>
-        <legend className="visually-hidden">{item.stem}</legend>
-        {item.choices.map((o) => (
-          <label key={o.id} className="option">
-            <input
-              type="radio"
-              name={group}
-              checked={draft.choice === o.id}
-              onChange={() => change({ choice: o.id })}
-            />
-            <MathText text={o.text} highlightedText={null} allowLinks={false} />
-          </label>
-        ))}
-      </fieldset>
-    );
-  if (item.form === "numeric")
-    return (
-      <label>
-        {c("Numeric answer", "Zahlenwert")}{" "}
-        <input
-          inputMode="decimal"
-          value={draft.numeric ?? ""}
-          onChange={(e) => change({ numeric: e.target.value })}
-        />
-      </label>
-    );
-  if (item.form === "ordering")
-    return (
-      <Ordering
-        choices={options(item)}
-        order={draft.ordering?.length ? draft.ordering : options(item).map((step) => step.id)}
-        confirmed={!!draft.ordering?.length}
-        change={(ordering) => change({ ordering })}
-      />
-    );
+  const control = Form && <Form item={item} draft={draft} change={change} />;
+  if (item.form === "ordering") return control;
+  const label = Form
+    ? c("Working (optional)", "Lösungsweg (optional)")
+    : c("Your answer", "Deine Antwort");
   return (
     <>
-      <textarea
-        ref={field}
-        rows={5}
-        aria-label={c("Your answer", "Deine Antwort")}
-        placeholder={c(
-          "Write your reasoning in Markdown or LaTeX…",
-          "Schreibe deinen Lösungsweg in Markdown oder LaTeX…",
-        )}
-        value={draft.markdown ?? ""}
-        onChange={(e) => change({ markdown: e.target.value })}
-      />
+      {control}
+      <label>
+        {label}
+        <textarea
+          ref={field}
+          rows={Form ? 2 : 5}
+          aria-label={label}
+          placeholder={c(
+            "Write your reasoning in Markdown or LaTeX…",
+            "Schreibe deinen Lösungsweg in Markdown oder LaTeX…",
+          )}
+          value={draft.markdown ?? ""}
+          onChange={(e) => change({ markdown: e.target.value })}
+        />
+      </label>
       <div className="row">
         <button aria-pressed={formula} onClick={() => setFormula(!formula)}>
           {c("Formula", "Formel")}

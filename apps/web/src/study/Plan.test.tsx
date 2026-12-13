@@ -20,7 +20,7 @@ const allocation = {
       reason: "SECRET error",
     },
   ],
-  uncovered: [{ concept_id: "t", title: "Time series", weight: 0.2 }],
+  uncovered: [{ concept_id: "t", title: "Time series", exam_weight: 0.2 }],
 };
 it.each(["/", root])("shows the allocation, triage and resume at %s", async (path) => {
   const { click } = open(path, (url) => {
@@ -48,7 +48,7 @@ it("edits a nested role and explicitly reserves a single paper before ingest", a
   };
   const requests: unknown[] = [];
   const { user, click } = open(root + "/materials", (path, method, body) => {
-    if (path === "/materials") return { files: [], supported_uploads: [] };
+    if (path === "/materials") return { files: [file], supported_uploads: [] };
     if (path === "/knowledge/status" || path === "/knowledge/ingest") {
       if (method === "POST") requests.push("start");
       return {
@@ -65,10 +65,11 @@ it("edits a nested role and explicitly reserves a single paper before ingest", a
       return { ...Object.assign(file, body, { seal_decision_pending: requests.length === 1 }) };
     }
   });
+  await click(/old\/a b.pdf/);
   await user.selectOptions(await screen.findByLabelText(/Role/), "past_exam");
   expect(await screen.findByText(/only past exam/)).toBeVisible();
-  await click("Seal paper");
-  await click("Process materials");
+  await click("Reserve exam");
+  await click("Prepare course");
   expect(requests).toEqual([{ role: "past_exam" }, { sealed: true }, "start"]);
 });
 it.each(["learn", "error_review", "mixed", "review", "probe", "placement"])(
@@ -122,7 +123,11 @@ it("requires confirmation to expose a sealed exam", async () => {
   const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
   vi.stubGlobal("confirm", confirm);
   const { user, fetch } = open(root + "/materials", (url, method) => {
-    if (url === "/materials") return { files: [], supported_uploads: [] };
+    if (url === "/materials")
+      return {
+        files: [{ path: "exam.pdf", size_bytes: 101, status: "ready" }],
+        supported_uploads: [],
+      };
     if (method === "PATCH") return null;
     return {
       state: "idle",
@@ -132,7 +137,8 @@ it("requires confirmation to expose a sealed exam", async () => {
       files: [{ path: "exam.pdf", sealed: true, role: "past_exam", status: "ready" }],
     };
   });
-  const box = await screen.findByRole("checkbox", { name: "Sealed" });
+  await user.click(await screen.findByText("exam.pdf"));
+  const box = await screen.findByRole("checkbox", { name: "Reserved" });
   await user.click(box);
   expect(fetch.mock.calls.some(([, i]) => i?.method === "PATCH")).toBe(false);
   await user.click(box);

@@ -14,7 +14,8 @@ it.each([
   expect(lesson.fetch.mock.calls.some(([s]) => s.includes("/lessons/"))).toBe(false);
   lesson.unmount();
   const card = open(root + "/attempts/a", () => attempt, [m]);
-  await screen.findByText(/Tutor and lessons are paused/);
+  await screen.findByText("Commit answer");
+  expect(screen.queryByText(/Tutor and lessons are paused/)).toBeNull();
   expect(screen.getByText("Tutor")).not.toBeVisible();
   expect(screen.queryByText("Get a hint")).toBeNull();
   card.unmount();
@@ -83,7 +84,7 @@ it.each(["worksheet", "mock"])(
         static revokeObjectURL() {}
       },
     );
-    const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+    const confirm = vi.fn().mockReturnValue(true);
     vi.stubGlobal("confirm", confirm);
     let finished = false,
       marked = false,
@@ -163,11 +164,11 @@ it.each(["worksheet", "mock"])(
     else {
       await user.click(await screen.findByLabelText("Paper"));
       await user.click(screen.getByLabelText("Timed"));
-      await click("Start mock");
+      await click("Prepare printable exam");
     }
-    expect(await screen.findByText("Print exam")).toBeVisible();
+    expect(await screen.findByText(worksheet ? "Print worksheet" : "Print exam")).toBeVisible();
     expect(screen.queryByText("Secret solution")).toBeNull();
-    const pdf = screen.getByRole("link", { name: "Print exam" });
+    const pdf = screen.getByRole("link", { name: worksheet ? "Print worksheet" : "Print exam" });
     expect(pdf).toHaveAttribute("href", "/api" + (worksheet ? "" : root) + base + "/pdf");
     expect(pdf).toHaveAttribute("target", "_blank");
     expect(pdf).toHaveAttribute("rel", "noopener");
@@ -175,19 +176,18 @@ it.each(["worksheet", "mock"])(
       "href",
       "/api" + (worksheet ? "" : root) + base + "/pdf?format=html",
     );
-    await user.click(screen.getByText("Print solutions"));
-    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/assisted/));
+    expect(screen.queryByText("Print solutions")).toBeNull();
 
-    await click("I finished");
+    await user.click(screen.getByText(/Rate confidence/));
     expect(screen.queryByText("Secret solution")).toBeNull();
     await user.selectOptions(await screen.findByLabelText(/Confidence · 1/), "3");
-    await click("Reveal criteria");
+    await click("I finished");
     expect(await screen.findByText("Secret solution")).toBeVisible();
     expect(screen.getByText("Print solutions")).toHaveAttribute(
       "href",
       "/api" + (worksheet ? "" : root) + base + "/solutions/pdf",
     );
-    expect(await screen.findByLabelText(/Second opinion/)).toBeDisabled();
+    expect(screen.queryByLabelText(/Second opinion/)).toBeNull();
     expect(screen.queryByText("Skip self-mark")).toBeNull();
     await user.click(screen.getByLabelText(/Correct sign/));
     await click("Save self-grade");

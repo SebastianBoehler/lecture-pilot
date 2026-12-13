@@ -130,7 +130,7 @@ export type Allocation = {
   pending: Entry[];
   messages: string[];
   displaced: { entry: Entry; reason: string }[];
-  uncovered: { concept_id: string; title: string; weight: number }[];
+  uncovered: { concept_id: string; title: string; exam_weight: number }[];
 };
 export type Plan = {
   date: string;
@@ -166,6 +166,9 @@ export type Material = {
   error?: string | null;
 };
 export type Ingestion = {
+  error?: string | null;
+  stale?: boolean;
+  seal_decision_pending?: boolean;
   state: "idle" | "running" | "done" | "failed" | "partial" | "interrupted";
   steps: { name: string; state: string; done: number; total: number | null; error?: string }[];
   files: Material[];

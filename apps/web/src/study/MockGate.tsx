@@ -17,7 +17,10 @@ type ExamSummary = Pick<
   | "ends_at"
 > & { now: string; gating: boolean; exam_conditions_until?: string | null };
 export function useExams(cid: string) {
-  const query = useRead<{ mocks: ExamSummary[] }>(study(cid) + "/mocks");
+  const query = useRead<{
+    mocks: ExamSummary[];
+    reserved_paper: "none" | "available" | "open" | "used";
+  }>(study(cid) + "/mocks");
   const { refetch } = query;
   const open = query.data?.mocks.filter((m) => !m.submitted_at && !m.finished_at);
   const blocked = open?.find((m) => m.gating);

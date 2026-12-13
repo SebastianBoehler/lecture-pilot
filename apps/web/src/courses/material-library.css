@@ -1,0 +1,129 @@
+.materials {
+  max-width: 860px;
+  gap: 24px;
+}
+.material-upload {
+  display: grid;
+  gap: 16px;
+}
+.material-upload p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  line-height: 1.55;
+}
+.materials summary,
+.course-form summary {
+  color: var(--color-accent-primary);
+  font-weight: 580;
+  cursor: pointer;
+  line-height: 1.5;
+  min-height: var(--control-height);
+  padding-block: 8px;
+}
+.materials .preparation {
+  padding-block: 8px;
+  gap: 12px;
+}
+.materials .preparation progress {
+  width: min(440px, 100%);
+  accent-color: var(--color-accent-primary);
+}
+.materials .preparation p {
+  max-width: 65ch;
+}
+.materials .preparation details p {
+  color: var(--color-text-secondary);
+  font-size: 0.96rem;
+}
+.materials .file-library {
+  padding-block: 20px;
+  border-top: 1px solid var(--color-border-primary);
+}
+.file-library input[type="search"] {
+  flex: 1 1 11rem;
+}
+.file-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.file-rows li {
+  border-bottom: 1px solid var(--color-border-primary);
+}
+.study .file-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(100px, 24%) minmax(100px, 15%);
+  align-items: center;
+  gap: 4px 12px;
+  width: 100%;
+  padding: 13px 10px;
+  min-height: 48px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.file-row span:first-child {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.file-row span:not(:first-child) {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--color-text-secondary);
+  font-size: 0.94rem;
+}
+.file-row span:last-child {
+  justify-content: end;
+}
+.study .file-row:is([aria-expanded="true"], :hover) {
+  background: var(--color-bg-tertiary);
+}
+.file-rows .file-edit {
+  padding: 8px 12px 20px;
+}
+.file-edit p {
+  color: var(--color-text-secondary);
+}
+.file-edit label {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+.file-edit button {
+  color: var(--color-danger);
+}
+.materials .material-drop-button {
+  cursor: pointer;
+  min-height: var(--control-height);
+  font-size: 1rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+}
+.materials .material-drop-button:first-child {
+  color: var(--color-on-accent);
+  background: var(--color-accent-primary);
+}
+.material-drop-zone:has(input:first-of-type:focus-visible) .material-drop-button:first-child,
+.material-drop-zone:has(input:last-of-type:focus-visible) .material-drop-button:last-child {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 3px;
+}
+.course-form .exam-options {
+  display: grid;
+  gap: 6px;
+}
+@media (max-width: 640px) {
+  .study .file-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 12px 4px;
+  }
+  .file-row span:first-child {
+    grid-column: 1/-1;
+  }
+  .materials .course-screen-header {
+    align-items: center;
+  }
+}

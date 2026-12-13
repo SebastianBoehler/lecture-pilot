@@ -33,8 +33,7 @@ export const courseMessages = {
     "courseForm.deleteConfirm":
       "Delete “{course}” with all its materials and your progress? This cannot be undone.",
     "materials.title": "Materials",
-    "materials.help":
-      "Add everything for this course: slides, scripts, exercise sheets, solutions, past exams and notes.",
+    "materials.help": "Add your slides, notes, exercises, solutions and past exams together.",
     "materials.dropTitle": "Drop files or folders here",
     "materials.chooseFiles": "Choose files",
     "materials.chooseFolder": "Choose folder",
@@ -65,9 +64,9 @@ export const courseMessages = {
     "materials.rejection.unsupported": "File type not supported",
     "course.tabs": "Course sections",
     "course.tab.today": "Today",
-    "course.tab.map": "Map",
+    "course.tab.map": "Topics",
     "course.tab.lessons": "Lessons",
-    "course.tab.exam": "Exam prep",
+    "course.tab.exam": "Exams",
     "course.tab.progress": "Progress",
     "course.materials": "Materials",
     "course.settings": "Settings",
@@ -119,8 +118,7 @@ export const courseMessages = {
     "courseForm.deleteConfirm":
       "„{course}“ mit allen Materialien und deinem Fortschritt löschen? Das lässt sich nicht rückgängig machen.",
     "materials.title": "Materialien",
-    "materials.help":
-      "Füge alles für diesen Kurs hinzu: Folien, Skripte, Übungsblätter, Lösungen, Altklausuren und Notizen.",
+    "materials.help": "Füge Folien, Notizen, Übungen, Lösungen und Altklausuren zusammen hinzu.",
     "materials.dropTitle": "Dateien oder Ordner hier ablegen",
     "materials.chooseFiles": "Dateien wählen",
     "materials.chooseFolder": "Ordner wählen",
@@ -151,9 +149,9 @@ export const courseMessages = {
     "materials.rejection.unsupported": "Dateityp nicht unterstützt",
     "course.tabs": "Kursbereiche",
     "course.tab.today": "Heute",
-    "course.tab.map": "Karte",
+    "course.tab.map": "Themen",
     "course.tab.lessons": "Lektionen",
-    "course.tab.exam": "Prüfungsvorbereitung",
+    "course.tab.exam": "Prüfungen",
     "course.tab.progress": "Fortschritt",
     "course.materials": "Materialien",
     "course.settings": "Einstellungen",

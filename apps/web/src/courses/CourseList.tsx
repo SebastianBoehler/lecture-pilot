@@ -58,7 +58,7 @@ export function CourseList({
                   <BookOpen aria-hidden="true" size={18} />
                   <span className="course-list-title">{course.title}</span>
                   <span className="course-list-meta">
-                    {course.language.toUpperCase()} ·{" "}
+                    {course.language === "de" ? "Deutsch" : "English"} ·{" "}
                     {t("courses.materials", { count: course.material_count })}
                     {course.exam_date
                       ? ` · ${t("courses.examOn", { date: formatLectureDate(course.exam_date, locale) })}`

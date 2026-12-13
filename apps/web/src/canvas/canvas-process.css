@@ -79,14 +79,13 @@
 
 .canvas-process-detail > span {
   color: var(--color-text-secondary);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
+  font-size: 0.94rem;
+  margin-left: 12px;
 }
 
 .canvas-process-detail h4 {
-  margin: 7px 0 0;
+  display: inline;
+  margin: 0;
   font-size: 16px;
 }
 

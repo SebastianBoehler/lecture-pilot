@@ -7,8 +7,7 @@
 }
 
 .learner-profile-section {
-  padding: 24px;
-  animation: profile-enter 180ms 50ms ease-out both;
+  padding: 24px 0;
 }
 
 .learner-profile-section .profile-section-content {
