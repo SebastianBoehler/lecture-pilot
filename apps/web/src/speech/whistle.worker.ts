@@ -9,7 +9,7 @@ const scope = self as unknown as {
 let runtime: Promise<WhistleModule> | undefined;
 
 async function loadRuntime() {
-  const base = `/speech/${assets.directory}`;
+  const base = `/api/speech/${assets.directory}`;
   // An absolute URL keeps Vite from transforming the pinned public module.
   const moduleUrl = new URL(`${base}/needle.mjs`, self.location.origin).href;
   const [{ default: createNeedle }, wasm, weights] = await Promise.all([
