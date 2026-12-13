@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 
 from lecturepilot.study.ingest.criteria import derive_criteria, source_pages
+from lecturepilot.study.ingest.glossary import used_in
 from lecturepilot.study.ingest.join import (
     Draft,
     assign_families,
@@ -85,7 +86,8 @@ async def harvest_items(job: Job, materials: list[Material]) -> list[Draft]:
             source = (
                 "" if draft.reference else await asyncio.to_thread(source_pages, job.paths, draft)
             )
-            return await derive_criteria(runner, draft, source, job.course_title)
+            terms = used_in(draft.visible_text, job.glossary)
+            return await derive_criteria(runner, draft, source, job.course_title, terms)
 
         found = await unit(job, "criteria", draft.path, derive)
         if found is not None:

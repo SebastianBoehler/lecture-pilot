@@ -18,7 +18,13 @@ from lecturepilot.study.ingest.extract import extract_file, is_material
 from lecturepilot.study.ingest.jobs import Job, bounded, finish_all, finish_steps, unit
 from lecturepilot.study.ingest.overrides import read_overrides
 from lecturepilot.study.ingest.page_store import read_manifest
-from lecturepilot.study.ingest.pipeline_concepts import build_concepts, fill_gaps, resolve, tag_all
+from lecturepilot.study.ingest.pipeline_concepts import (
+    build_concepts,
+    course_glossary,
+    fill_gaps,
+    resolve,
+    tag_all,
+)
 from lecturepilot.study.ingest.pipeline_items import harvest_items
 from lecturepilot.study.ingest.prompts import PROMPT_VERSIONS
 from lecturepilot.study.ingest.roles import classify_role
@@ -124,6 +130,7 @@ async def run_pipeline(job: Job) -> str | None:
     if job.sealed is not None:
         job.sealed.guard = await asyncio.to_thread(IsolationGuard, paths, sealed, open_)
     job.harvest.materials = materials
+    job.glossary = await asyncio.to_thread(course_glossary, job, materials)
 
     await harvest_items(job, materials)
     finish_steps(job, "tasks", "solutions", "criteria")

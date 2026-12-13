@@ -6,12 +6,16 @@ import re
 import unicodedata
 from collections import Counter
 
-_TOKEN = re.compile(r"[^\W_]+", re.UNICODE)
+# Letters and digits are separate tokens: "m2" and "m 2" (a set-off subscript) match.
+_TOKEN = re.compile(r"[^\W\d_]+|\d+", re.UNICODE)
 # Some PDF text layers emit each math glyph twice as a Mathematical Alphanumeric Symbol
 # ("𝐴𝐴(𝑡𝑡)" for "A(t)"); collapse the pair, then NFKC folds it to the plain letter.
 _DOUBLED_MATH = re.compile(r"([\U0001D400-\U0001D7FF])\1")
 MIN_TOKENS = 2
 MATCH_RATIO = 0.8
+# Extracted formulas are often reordered, so the window may be about twice the quote.
+WINDOW_SLACK = 2
+WINDOW_EXTRA = 4
 
 
 def tokens(text: str) -> list[str]:
@@ -20,7 +24,7 @@ def tokens(text: str) -> list[str]:
 
 
 def quote_on_page(quote: str, page_text: str) -> bool:
-    """True when ≥80% of the quote's tokens occur in one same-length window of the page."""
+    """True when ≥80% of the quote's tokens occur in one window of about twice its length."""
     wanted = tokens(quote)
     if len(wanted) < MIN_TOKENS:
         return False
@@ -28,7 +32,7 @@ def quote_on_page(quote: str, page_text: str) -> bool:
     if not page:
         return False
     target = Counter(wanted)
-    size = min(len(wanted), len(page))
+    size = min(len(wanted) * WINDOW_SLACK + WINDOW_EXTRA, len(page))
     window = Counter(page[:size])
     need = MATCH_RATIO * len(wanted)
 

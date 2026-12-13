@@ -39,6 +39,16 @@ def test_quotes_match_pages_whose_math_letters_are_doubled_unicode():
     assert quote_on_page("A(∞) = 1", "o  \U0001d434\U0001d434(∞) = 1")
 
 
+def test_quotes_match_reordered_formulas_and_set_off_subscripts():
+    page = "Varianz\nVAR[A] = µ 2 = E[(A − m 1 ) 2 ]\n= m 2 − m 1 2  (zweites zentrales Moment)"
+    assert quote_on_page("VAR[A] = µ2 = E[(A - m1)2] = m2 - m1 2", page)
+    scattered = "1 − α / 2   1 − α / 2\np̂ − z ; p̂ + z\nist das approximative Konfidenzintervall"
+    assert quote_on_page(
+        "p̂ − z1−α/2 ; p̂ + z1−α/2 ist das approximative Konfidenzintervall", scattered
+    )
+    assert not quote_on_page("Die Korrelation ist die normierte Kovarianz.", page)
+
+
 def test_windows_cover_every_page_once_and_never_split_large_pages():
     sizes = [100] * 9 + [90_000] + [100] * 3
     windows = page_windows(sizes, 4)

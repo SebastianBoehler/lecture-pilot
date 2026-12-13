@@ -17,7 +17,8 @@ from lecturepilot.study.ingest.gap_checks import needed_forms
 from lecturepilot.study.ingest.gaps import fill_gap
 from lecturepilot.study.ingest.jobs import Job, bounded, finish_steps, unit
 from lecturepilot.study.ingest.merge import merge_candidates
-from lecturepilot.study.ingest.page_store import read_page_text
+from lecturepilot.study.ingest.glossary import abbreviations
+from lecturepilot.study.ingest.page_store import page_texts, read_page_text
 from lecturepilot.study.ingest.records import FileCoverage, Overrides, PageCoverage
 from lecturepilot.study.ingest.tagging import TAG_BATCH, tag_items
 from lecturepilot.study.knowledge import Item, Material
@@ -32,6 +33,17 @@ def concept_sources(materials: list[Material]) -> list[Material]:
     ready = [m for m in materials if m.status == "ready" and not m.sealed]
     teaching = [m for m in ready if m.role in TEACHING_ROLES]
     return teaching or [m for m in ready if m.role in FALLBACK_ROLES]
+
+
+def course_glossary(job: Job, materials: list[Material]) -> dict[str, str]:
+    """Abbreviations defined on the open concept sources (never sealed material)."""
+    texts = [
+        text
+        for m in concept_sources(materials)
+        if m.path in job.manifests
+        for text in page_texts(job.paths, job.manifests[m.path]).values()
+    ]
+    return abbreviations(texts)
 
 
 async def build_concepts(job: Job, materials: list[Material]) -> tuple[list[dict], dict, dict]:
@@ -93,7 +105,9 @@ async def tag_all(job: Job, state: list[dict], sealed_paths: set[str]) -> None:
     ordered = sorted(open_drafts, key=lambda d: d.id)
     for start in range(0, len(ordered) if state else 0, TAG_BATCH):
         chunk = ordered[start : start + TAG_BATCH]
-        found = await unit(job, "tag", None, lambda c=chunk: tag_items(job.runner, c, state))
+        found = await unit(
+            job, "tag", None, lambda c=chunk: tag_items(job.runner, c, state, job.glossary)
+        )
         tags.update(found or {})
     papers: dict[str, list] = {}
     for draft in sealed_drafts:
@@ -101,7 +115,9 @@ async def tag_all(job: Job, state: list[dict], sealed_paths: set[str]) -> None:
     isolated = job.sealed if job.sealed is not None else job.cache_only
     for path, group in sorted(papers.items()) if state else ():
         # One isolated call per sealed paper: its own items plus the concept list only.
-        found = await unit(job, "tag", path, lambda g=group: tag_items(isolated, g, state))
+        found = await unit(
+            job, "tag", path, lambda g=group: tag_items(isolated, g, state, job.glossary)
+        )
         tags.update(found or {})
     job.harvest.tags = tags
 

@@ -13,6 +13,7 @@ from typing import Literal
 
 from lecturepilot.study.ingest.artifacts import artifact_key
 from lecturepilot.study.ingest.calls import Output, StepRunner, parser, schema
+from lecturepilot.study.ingest.glossary import glossary_lines
 from lecturepilot.study.ingest.join import Draft
 from lecturepilot.study.ingest.model_client import ModelRequest
 from lecturepilot.study.ingest.page_store import read_page_text
@@ -81,13 +82,22 @@ def _check(points: float | None):
     return check
 
 
-def criteria_key(draft: Draft, source: str = "", course: str = "") -> str:
+def criteria_key(draft: Draft, source: str = "", course: str = "", terms: list = ()) -> str:
     if draft.reference:
         return artifact_key(
             "criteria", CRITERIA_PROMPT, draft.id, draft.task, draft.reference, task_points(draft)
         )
+    # Glossary terms join the key only when present, so tasks without any keep their artifact.
+    extra = (list(terms),) if terms else ()
     return artifact_key(
-        "criteria", UNREFERENCED_PROMPT, draft.id, draft.task, task_points(draft), source, course
+        "criteria",
+        UNREFERENCED_PROMPT,
+        draft.id,
+        draft.task,
+        task_points(draft),
+        source,
+        course,
+        *extra,
     )
 
 
@@ -99,7 +109,11 @@ def source_pages(paths: KnowledgePaths, draft: Draft) -> str:
 
 
 async def derive_criteria(
-    runner: StepRunner, draft: Draft, source: str = "", course: str = ""
+    runner: StepRunner,
+    draft: Draft,
+    source: str = "",
+    course: str = "",
+    terms: list[tuple[str, str]] = (),
 ) -> dict:
     points = task_points(draft)
     lines = [f"Task {draft.label}:", draft.task["stem"]]
@@ -114,6 +128,8 @@ async def derive_criteria(
         lines += ["", "No reference solution is available."]
         if source:
             lines += ["", "Source pages of this task:", source]
+        if terms:
+            lines += ["", "Abbreviations as this course defines them:", glossary_lines(terms)]
     request = ModelRequest(
         step="criteria",
         instructions=INSTRUCTIONS,
@@ -124,5 +140,6 @@ async def derive_criteria(
         max_tokens=8_000,
         tier="utility",
     )
-    record = await runner.call(request, criteria_key(draft, source, course))
+    terms = [] if draft.reference else list(terms)
+    record = await runner.call(request, criteria_key(draft, source, course, terms))
     return record["output"]

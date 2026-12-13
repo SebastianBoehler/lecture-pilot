@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from lecturepilot.study.ingest.artifacts import artifact_key, text_digest
 from lecturepilot.study.ingest.calls import Output, StepRunner, parser, schema
+from lecturepilot.study.ingest.glossary import glossary_lines, used_in
 from lecturepilot.study.ingest.join import Draft
 from lecturepilot.study.ingest.model_client import ModelExecutionError, ModelRequest
 
@@ -33,27 +34,43 @@ def concept_listing(concepts: list[dict]) -> list[tuple[str, str, str]]:
     return [(c["id"], c["title"], c["summary"]) for c in concepts]
 
 
-def tag_key(draft: Draft, listing: list) -> str:
-    return artifact_key("tag", TAG_PROMPT, draft.id, text_digest(draft.visible_text), listing)
+def tag_key(draft: Draft, listing: list, glossary: dict[str, str] | None = None) -> str:
+    # Glossary terms join the key only when the task uses one, so other tags stay cached.
+    terms = used_in(draft.visible_text, glossary or {})
+    extra = (terms,) if terms else ()
+    return artifact_key(
+        "tag", TAG_PROMPT, draft.id, text_digest(draft.visible_text), listing, *extra
+    )
+
+
+def _task_text(draft: Draft, glossary: dict[str, str]) -> str:
+    terms = used_in(draft.visible_text, glossary)
+    if not terms:
+        return draft.visible_text
+    return f"{draft.visible_text}\n(Abbreviations in this course: {glossary_lines(terms)})"
 
 
 async def tag_items(
-    runner: StepRunner, drafts: list[Draft], concepts: list[dict]
+    runner: StepRunner,
+    drafts: list[Draft],
+    concepts: list[dict],
+    glossary: dict[str, str] | None = None,
 ) -> dict[str, list[str]]:
+    glossary = glossary or {}
     listing = concept_listing(concepts)
     tags: dict[str, list[str]] = {}
     pending = []
     for draft in sorted(drafts, key=lambda d: d.id):
-        found = await runner.cached("tag", tag_key(draft, listing))
+        found = await runner.cached("tag", tag_key(draft, listing, glossary))
         if found is None:
             pending.append(draft)
         else:
             tags[draft.id] = found["concept_ids"]
 
     async def keep(batch: list[Draft]) -> None:
-        for ref, ids in (await _tag_batch(runner, batch, listing)).items():
+        for ref, ids in (await _tag_batch(runner, batch, listing, glossary)).items():
             draft = next(d for d in batch if d.id == ref)
-            await runner.put("tag", tag_key(draft, listing), {"concept_ids": ids})
+            await runner.put("tag", tag_key(draft, listing, glossary), {"concept_ids": ids})
             tags[ref] = ids
 
     for start in range(0, len(pending), TAG_BATCH):
@@ -76,7 +93,9 @@ async def tag_items(
     return tags
 
 
-async def _tag_batch(runner: StepRunner, batch: list[Draft], listing: list) -> dict[str, list[str]]:
+async def _tag_batch(
+    runner: StepRunner, batch: list[Draft], listing: list, glossary: dict[str, str]
+) -> dict[str, list[str]]:
     known = {cid for cid, _, _ in listing}
     refs = [d.id for d in batch]
 
@@ -89,7 +108,8 @@ async def _tag_batch(runner: StepRunner, batch: list[Draft], listing: list) -> d
             if not any(cid in known for cid in tag.concept_ids):
                 raise ValueError(f"{tag.item_ref}: give 1-3 listed concept ids")
 
-    prompt = "Tasks:\n\n" + "\n\n".join(f"[{d.id}]\n{d.visible_text}" for d in batch)
+    texts = [_task_text(d, glossary) for d in batch]
+    prompt = "Tasks:\n\n" + "\n\n".join(f"[{d.id}]\n{t}" for d, t in zip(batch, texts))
     request = ModelRequest(
         step="tag",
         instructions=INSTRUCTIONS,
@@ -100,9 +120,7 @@ async def _tag_batch(runner: StepRunner, batch: list[Draft], listing: list) -> d
         max_tokens=8_000,
         tier="utility",
     )
-    key = artifact_key(
-        "tag-batch", TAG_PROMPT, refs, [text_digest(d.visible_text) for d in batch], listing
-    )
+    key = artifact_key("tag-batch", TAG_PROMPT, refs, [text_digest(t) for t in texts], listing)
     output = (await runner.call(request, key))["output"]
     return {
         t["item_ref"]: [cid for cid in dict.fromkeys(t["concept_ids"]) if cid in known][:3]
