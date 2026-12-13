@@ -2,30 +2,27 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
+import logging
 import os
 from pathlib import Path, PurePosixPath
 import secrets
-import unicodedata
+import shutil
+from zlib import error as ZlibError
 from zipfile import BadZipFile, LargeZipFile, ZipFile
 
 from fastapi import UploadFile
 
-from lecturepilot.core.durable_files import ensure_durable_directory, fsync_directory
+from lecturepilot.core.durable_files import (
+    assert_single_link_regular,
+    ensure_durable_directory,
+    fsync_directory,
+)
 from lecturepilot.sources.course_material_formats import (
     COURSE_MATERIAL_FORMATS,
     OOXML_REQUIRED_PARTS,
 )
 from lecturepilot.core.workspace import WorkspacePolicy, WorkspacePolicyError
-from lecturepilot.core.workspace_capability import CapabilityRoot, WorkspaceCapability
-from lecturepilot.core.workspace_fs import WorkspaceFS, WorkspaceFSError
-
-
-@dataclass(frozen=True)
-class StoredUpload:
-    path: str
-    kind: str
-    size_bytes: int
-    sha256: str
+from lecturepilot.core.workspace_fs import WorkspaceFS
 
 
 @dataclass(frozen=True)
@@ -36,9 +33,6 @@ class StagedCourseUpload:
     size_bytes: int
     sha256: str
 
-    def discard(self) -> None:
-        self.quarantine_path.unlink(missing_ok=True)
-
 
 def stage_course_upload(
     upload: UploadFile,
@@ -46,7 +40,6 @@ def stage_course_upload(
     quarantine_root: Path,
     requested_path: str,
 ) -> StagedCourseUpload:
-    requested_path = unicodedata.normalize("NFC", requested_path)
     policy = WorkspacePolicy()
     checked = policy.validate_course_material_upload(
         path=requested_path,
@@ -90,44 +83,56 @@ def stage_course_upload(
         raise
 
 
-def promote_course_upload(staged: StagedCourseUpload, *, uploads_root: Path) -> StoredUpload:
-    ensure_durable_directory(uploads_root)
-    try:
-        try:
-            target = _promote_upload(
-                uploads_root,
-                staged.relative_path,
-                staged.quarantine_path,
-            )
-        except (WorkspaceFSError, NotADirectoryError, FileExistsError) as exc:
-            raise WorkspacePolicyError("Course material path is not safe.") from exc
-        return StoredUpload(
-            path=target.relative_to(uploads_root).as_posix(),
-            kind=staged.kind,
-            size_bytes=staged.size_bytes,
-            sha256=staged.sha256,
-        )
-    finally:
-        staged.discard()
+class UploadChanges:
+    """Track changes before promotion so even a failed directory flush can be undone."""
 
+    def __init__(self, staging: Path) -> None:
+        self.staging = staging
+        self.backups: dict[Path, Path | None] = {}
+        self.directories: list[Path] = []
 
-def _promote_upload(root: Path, relative: PurePosixPath, source: Path) -> Path:
-    workspace = WorkspaceFS(WorkspaceCapability((CapabilityRoot("/uploads", root, writable=True),)))
-    logical = f"/uploads/{relative.as_posix()}"
-    resolved = workspace.resolve(logical, for_write=True)
-    ensure_durable_directory(resolved.path.parent)
-    resolved = workspace.resolve(logical, for_write=True)
-    if resolved.path.exists():
-        raise WorkspacePolicyError("A course material file already exists at this path.")
-    try:
-        # Quarantine and uploads share the workspace filesystem. A rename keeps
-        # exactly one directory entry at every crash point, unlike link-then-unlink.
-        os.rename(source, resolved.path)
-        fsync_directory(resolved.path.parent)
-        fsync_directory(source.parent)
-    except (FileExistsError, OSError) as exc:
-        raise WorkspacePolicyError("Course material could not be safely promoted.") from exc
-    return resolved.path
+    def ensure_directory(self, directory: Path) -> None:
+        missing = []
+        while not directory.exists():
+            missing.append(directory)
+            directory = directory.parent
+        if missing:
+            self.directories.extend(reversed(missing))
+            ensure_durable_directory(missing[0])
+
+    def backup(self, target: Path) -> None:
+        backup = None
+        if target.exists():
+            assert_single_link_regular(target)
+            backup = self.staging / f"{len(self.backups)}.previous"
+            shutil.copy2(target, backup)
+        self.backups[target] = backup
+
+    def promote(self, staged: StagedCourseUpload, workspace: WorkspaceFS) -> Path:
+        logical = f"/uploads/{staged.relative_path}"
+        target = workspace.resolve(logical, for_write=True).path
+        self.ensure_directory(target.parent)
+        target = workspace.resolve(logical, for_write=True).path
+        self.backup(target)
+        staged.quarantine_path.replace(target)
+        fsync_directory(target.parent)
+        fsync_directory(self.staging)
+        return target
+
+    def rollback(self) -> None:
+        for target, backup in reversed(self.backups.items()):
+            try:
+                if backup is None:
+                    target.unlink(missing_ok=True)
+                else:
+                    backup.replace(target)
+            except OSError:
+                logging.exception("Could not restore %s", target)
+        for directory in reversed(self.directories):
+            try:
+                directory.rmdir()
+            except OSError:
+                logging.exception("Could not remove upload directory %s", directory)
 
 
 def _validate_content(
@@ -204,7 +209,16 @@ def _matches_ooxml(path: Path, *, family: str) -> bool:
             if content_types_info.file_size > 1024 * 1024:
                 return False
             content_types = archive.read(content_types_info).lower()
-    except (BadZipFile, LargeZipFile, KeyError, OSError):
+    except (
+        BadZipFile,
+        LargeZipFile,
+        KeyError,
+        OSError,
+        RuntimeError,
+        ZlibError,
+        EOFError,
+        ValueError,
+    ):
         return False
     return required_type.encode() in content_types and b"macroenabled" not in content_types
 

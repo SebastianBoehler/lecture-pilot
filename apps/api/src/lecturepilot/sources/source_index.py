@@ -3,9 +3,8 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-from lecturepilot.core.workspace_fs import WorkspaceFSError
-
 from lecturepilot.core.durable_files import atomic_write_text
+from lecturepilot.core.workspace_fs import WorkspaceFSError
 from lecturepilot.sources.source_bundle import SourceBundleFile, scan_source_bundle
 from lecturepilot.sources.source_index_models import CourseSourceIndex, IndexedSourceFile
 from lecturepilot.core.storage_layout import StorageLayout
@@ -18,19 +17,8 @@ def read_course_source_index(layout: StorageLayout, course_id: str) -> CourseSou
     return _read_index(layout.course_source_index_path(course_id), course_id)
 
 
-def indexed_course_files(
-    *,
-    layout: StorageLayout,
-    course_id: str,
-    known_hashes: dict[str, str] | None = None,
-) -> list[SourceBundleFile]:
-    index = refresh_course_source_index(
-        course_id=course_id,
-        uploads_dir=layout.course_uploads_dir(course_id),
-        index_path=layout.course_source_index_path(course_id),
-        known_hashes=known_hashes,
-    )
-    return [item.as_bundle_file() for item in index.files]
+def indexed_course_files(*, layout: StorageLayout, course_id: str) -> list[SourceBundleFile]:
+    return [item.as_bundle_file() for item in read_course_source_index(layout, course_id).files]
 
 
 def refresh_course_source_index(
@@ -38,18 +26,16 @@ def refresh_course_source_index(
     course_id: str,
     uploads_dir: Path,
     index_path: Path,
-    known_hashes: dict[str, str] | None = None,
 ) -> CourseSourceIndex:
     existing = _read_index(index_path, course_id)
     previous = {item.path: item for item in existing.files}
-    known_hashes = known_hashes or {}
     files = [
-        _indexed_file(uploads_dir, item, previous.get(item.path), known_hashes.get(item.path))
+        _indexed_file(uploads_dir, item, previous.get(item.path))
         for item in scan_source_bundle(uploads_dir)
     ]
     index = CourseSourceIndex(course_id=course_id, files=files)
     if existing != index:
-        _write_index(index_path, index)
+        write_course_source_index(index_path, index)
     return index
 
 
@@ -57,7 +43,6 @@ def _indexed_file(
     uploads_dir: Path,
     item: SourceBundleFile,
     previous: IndexedSourceFile | None,
-    known_hash: str | None,
 ) -> IndexedSourceFile:
     path = uploads_dir / item.path
     modified_ns = path.stat().st_mtime_ns
@@ -67,8 +52,7 @@ def _indexed_file(
         and previous.size_bytes == item.size_bytes
         and previous.modified_ns == modified_ns
     )
-    # Uploads supply their one-pass hash; unchanged files reuse the persisted hash.
-    digest = known_hash or (previous.sha256 if unchanged else _sha256(path))
+    digest = previous.sha256 if unchanged else _sha256(path)
     return IndexedSourceFile(
         path=item.path,
         kind=item.kind,
@@ -90,7 +74,7 @@ def _read_index(path: Path, course_id: str) -> CourseSourceIndex:
     return index
 
 
-def _write_index(path: Path, index: CourseSourceIndex) -> None:
+def write_course_source_index(path: Path, index: CourseSourceIndex) -> None:
     atomic_write_text(path, index.model_dump_json(indent=2))
 
 

@@ -1,4 +1,4 @@
-from fastapi import Depends, FastAPI, Request, UploadFile
+from fastapi import Depends, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 
 from lecturepilot.core.local_owner import LocalContext, request_context
@@ -19,8 +19,8 @@ from lecturepilot.courses.materials import (
     Materials,
     delete_material,
     material_list,
-    upload_materials,
 )
+from lecturepilot.courses.material_upload import UploadResponse, upload_materials
 
 
 def register_course_routes(app: FastAPI) -> None:
@@ -53,8 +53,13 @@ def register_course_routes(app: FastAPI) -> None:
             return material_list(layout, course_id)
 
     @app.post("/courses/{course_id}/materials")
-    def upload(course_id: str, files: list[UploadFile]) -> Materials:
-        return upload_materials(layout, course_id, files)
+    def upload(course_id: str, files: list[UploadFile]) -> UploadResponse:
+        try:
+            return upload_materials(layout, course_id, files)
+        except WorkspaceFSError as exc:
+            raise HTTPException(400, f"{files[0].filename}: {exc}") from exc
+        except OSError as exc:
+            raise HTTPException(500, f"{files[0].filename}: Cannot stage upload batch.") from exc
 
     @app.delete("/courses/{course_id}/materials/{path:path}", status_code=204)
     def discard(course_id: str, path: str) -> None:

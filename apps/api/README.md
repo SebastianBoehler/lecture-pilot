@@ -18,20 +18,47 @@ the following paths. Direct Uvicorn requests use the paths as shown.
 | DELETE        | `/me/learning-profile/memory`            | Clear global notes or supply a `course_id` query parameter for course notes |
 
 Use the same scheme, host and port for the request URL and the `Origin` header
-on every write. Only loopback clients with Host `localhost` or `127.0.0.1` are
+on every write and WebSocket handshake. The API rejects `same-site` and
+`cross-site` fetches on all methods. GET handlers do not create workspace
+files. Readiness checks directory permissions without writing a probe file.
+Only loopback clients with Host `localhost` or `127.0.0.1` are
 accepted. The local owner comes from `core.local_owner.request_context`.
 
 Course creation requires a nonempty `title` and `language` (`en` or `de`).
 Optional fields are `exam_date` (YYYY-MM-DD), `daily_minutes` (1–1440) and
 `exam_notes`. PATCH preserves omitted fields and accepts null to clear optional
 fields. A course response adds `id` and `material_count`. GET returns an array.
+An unreadable course appears as `{id, error}` so other courses remain available.
 
-Upload multipart files under repeated `files` fields. Put each relative path
-in the part filename, for example `week-01/notes.md`. Both GET and POST return
-`files` with `path`, `kind`, `size_bytes`, `status` and `error`, and
-`supported_uploads` with `suffix`, `kind` and `max_bytes`. The API rejects
-invalid batches and duplicate paths. Delete a file explicitly to replace it.
-An indexed file has a content hash. Indexing does not extract or grade content.
+## Folder uploads
+
+Send multipart files under repeated `files` fields with a relative filename
+such as `week-01/notes.md`. Split folders into batches of at most 1,000 files
+and keep each request, including multipart headers, below 600 MiB. The parser
+enforces these limits before per-file validation. Compose uses a shared
+768 MiB temporary filesystem for the API. Concurrent large requests can
+exhaust that space. Retry smaller batches one at a time.
+
+Both GET and POST return the stored `files` with `path`, `kind`, `size_bytes`,
+`status` and `error`, and `supported_uploads` with `suffix`, `kind` and
+`max_bytes`. A file is `indexed` when its size and modification time match
+the saved index. A missing, unsafe or changed file reports `error` with the
+path and reason. GET does not rehash files or repair the index.
+
+POST also returns one `results` entry per part in request order. Inspect
+each entry even on HTTP 200. Each contains `path`, `status` and `error`.
+
+- `accepted` adds a file or replaces the file at the same path.
+- `unchanged` preserves an existing file with the same SHA-256 digest.
+- `ignored` skips desktop metadata such as `.DS_Store`, `Thumbs.db` and `__MACOSX/`.
+- `rejected` names the offending file and explains the issue. Valid siblings still upload.
+
+Upload and deletion use NFC paths. Only the first valid occurrence of a
+path in a batch can be accepted. Omitted files stay in place. The API
+stages uploads before taking the course lock and rolls back replacements
+and index changes on write errors. A process crash can interrupt a batch
+and leave a hidden `.upload-*` directory. Back up the workspace before
+recovering files. Indexing does not extract or grade content.
 
 ## Storage
 

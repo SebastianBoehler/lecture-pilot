@@ -61,7 +61,8 @@ def test_folder_upload_index_and_explicit_deletion(client, course, tmp_path):
     uploaded = client.post(url, files=files)
     assert uploaded.is_success, uploaded.text
     listing = client.get(url).json()
-    assert uploaded.json() == listing
+    assert uploaded.json()["files"] == listing["files"]
+    assert [r["status"] for r in uploaded.json()["results"]] == ["accepted", "accepted"]
     assert listing["files"] == [
         dict(path=name, kind="markdown", size_bytes=3, status="indexed", error=None)
         for _, (name, *_) in files
@@ -71,8 +72,8 @@ def test_folder_upload_index_and_explicit_deletion(client, course, tmp_path):
     index = json.loads((source / "source-index.json").read_text())
     assert index["files"][0]["sha256"] == hashlib.sha256(b"One").hexdigest()
     assert client.get("/courses").json()[0]["material_count"] == 2
-    assert client.post(url, files={"files": ("folder/notes.md", b"new")}).is_error
-    assert (source / "uploads/folder/notes.md").read_bytes() == b"One"
+    assert client.post(url, files={"files": ("folder/notes.md", b"new")}).is_success
+    assert (source / "uploads/folder/notes.md").read_bytes() == b"new"
     assert client.delete(url + "/folder/notes.md").status_code == 204
     assert client.get(url).json()["files"] == listing["files"][1:]
     assert client.delete(url + "/folder/notes.md").status_code == 404
@@ -92,23 +93,26 @@ def test_folder_upload_index_and_explicit_deletion(client, course, tmp_path):
         ("a\\x.md", b"x"),
     ],
 )
-def test_bad_files_leave_batch_unmodified(client, course, name, data):
+def test_bad_files_do_not_block_valid_siblings(client, course, name, data):
     url = course + "/materials"
     files = [("files", ("valid.md", b"OK")), ("files", (name, data))]
-    assert client.post(url, files=files).status_code == 400
-    assert client.get(url).json()["files"] == []
+    accepted, rejected = client.post(url, files=files).json()["results"]
+    assert accepted["status"] == "accepted"
+    assert rejected["status"] == "rejected" and rejected["path"] in rejected["error"]
+    assert [f["path"] for f in client.get(url).json()["files"]] == ["valid.md"]
 
 
 def test_limit_and_conflicts(client, course, monkeypatch):
     monkeypatch.setitem(WorkspacePolicy.allowed_course_material_uploads, ".md", ("markdown", 3))
     url = course + "/materials"
-    assert client.post(url, files={"files": ("x.md", b"1234")}).status_code == 400
+    [result] = client.post(url, files={"files": ("x.md", b"1234")}).json()["results"]
+    assert result["status"] == "rejected" and "x.md" in result["error"]
 
     def upload(_):
-        return client.post(url, files={"files": ("x.md", b"123")}).is_success
+        return client.post(url, files={"files": ("x.md", b"123")}).json()["results"][0]["status"]
 
     with ThreadPoolExecutor(2) as pool:
-        assert sum(pool.map(upload, range(2))) == 1
+        assert sorted(pool.map(upload, range(2))) == ["accepted", "unchanged"]
     assert client.get("/courses").json()[0]["material_count"] == 1
 
 
@@ -118,17 +122,20 @@ def test_symlink_parent_cannot_escape(client, course, tmp_path):
     outside = tmp_path / "outside"
     outside.mkdir()
     (root / "link").symlink_to(outside, target_is_directory=True)
-    assert (
-        client.post(course + "/materials", files={"files": ("link/a.md", b"x")}).status_code == 400
-    )
+    files = [("files", ("link/a.md", b"x")), ("files", ("safe.md", b"y"))]
+    rejected, accepted = client.post(course + "/materials", files=files).json()["results"]
+    assert rejected["status"] == "rejected" and "link/a.md" in rejected["error"]
+    assert accepted["status"] == "accepted"
     assert not (outside / "a.md").exists()
 
 
-def test_conflicting_folder_names_roll_back_batch(client, course):
+def test_conflicting_folder_names_reject_only_conflict(client, course):
     url = course + "/materials"
     files = [("files", ("a.md", b"OK")), ("files", ("a.md/b.md", b"conflict"))]
-    assert client.post(url, files=files).status_code == 400
-    assert client.get(url).json()["files"] == []
+    first, second = client.post(url, files=files).json()["results"]
+    assert first["status"] == "accepted" and second["status"] == "rejected"
+    assert "a.md/b.md" in second["error"]
+    assert len(client.get(url).json()["files"]) == 1
 
 
 def test_removing_course_includes_its_learner_data_only(client, course):

@@ -1,21 +1,19 @@
-"""Stage the entire batch before taking the course lock. Never overwrite another upload."""
+"""Read the saved file index and report material problems without rewriting it."""
 
-from pathlib import Path
-from tempfile import TemporaryDirectory
+import unicodedata
 from typing import Literal
 
-from fastapi import HTTPException, UploadFile
+from fastapi import HTTPException
 from pydantic import BaseModel
 
 from lecturepilot.core.durable_files import assert_single_link_regular, fsync_directory
 from lecturepilot.core.models import CourseMaterialUploadType
-from lecturepilot.core.secure_upload import promote_course_upload, stage_course_upload
 from lecturepilot.core.storage_layout import StorageLayout
 from lecturepilot.core.workspace import WorkspacePolicy, WorkspacePolicyError
 from lecturepilot.core.workspace_capability import CapabilityRoot, WorkspaceCapability
 from lecturepilot.core.workspace_fs import WorkspaceFS, WorkspaceFSError
-from lecturepilot.courses.course_store import locked_course_state, read_course
-from lecturepilot.sources.source_index import indexed_course_files, read_course_source_index
+from lecturepilot.courses.course_store import locked_course_state
+from lecturepilot.sources.source_index import read_course_source_index, write_course_source_index
 from lecturepilot.sources.source_index_models import IndexedSourceFile
 
 
@@ -48,14 +46,14 @@ def _material(item: IndexedSourceFile, workspace: WorkspaceFS) -> Material:
     return file
 
 
-def material_list(
-    layout: StorageLayout, course_id: str, hashes: dict[str, str] | None = None
-) -> Materials:
-    if hashes is not None:
-        indexed_course_files(layout=layout, course_id=course_id, known_hashes=hashes)
+def upload_workspace(layout: StorageLayout, course_id: str) -> WorkspaceFS:
+    root = CapabilityRoot("/uploads", layout.course_uploads_dir(course_id), writable=True)
+    return WorkspaceFS(WorkspaceCapability((root,)))
+
+
+def material_list(layout: StorageLayout, course_id: str) -> Materials:
     items = read_course_source_index(layout, course_id).files
-    root = CapabilityRoot("/uploads", layout.course_uploads_dir(course_id))
-    workspace = WorkspaceFS(WorkspaceCapability((root,)))
+    workspace = upload_workspace(layout, course_id)
     return Materials(
         files=[_material(item, workspace) for item in items],
         supported_uploads=[
@@ -67,37 +65,22 @@ def material_list(
     )
 
 
-def upload_materials(layout: StorageLayout, course_id: str, files: list[UploadFile]) -> Materials:
-    read_course(layout, course_id)
-    with TemporaryDirectory(dir=layout.root, prefix=".upload-") as directory:
-        staged = [
-            stage_course_upload(
-                file, quarantine_root=Path(directory), requested_path=file.filename or ""
-            )
-            for file in files
-        ]
-        with locked_course_state(layout, course_id):
-            root = layout.course_uploads_dir(course_id)
-            hashes = {}
-            try:
-                for item in staged:
-                    stored = promote_course_upload(item, uploads_root=root)
-                    hashes[stored.path] = stored.sha256
-                return material_list(layout, course_id, hashes)
-            except Exception:
-                for path in hashes:
-                    (root / path).unlink()
-                raise
-
-
 def delete_material(layout: StorageLayout, course_id: str, path: str) -> None:
-    WorkspacePolicy().validate_course_material_upload(path=path, size_bytes=0)
-    with locked_course_state(layout, course_id):
-        files = indexed_course_files(layout=layout, course_id=course_id)
-        if not any(item.path == path for item in files):
-            raise HTTPException(404, "Material not found.")
-        target = layout.course_uploads_dir(course_id) / path
-        assert_single_link_regular(target)
-        target.unlink()
-        fsync_directory(target.parent)
-        indexed_course_files(layout=layout, course_id=course_id)
+    path = unicodedata.normalize("NFC", path)
+    try:
+        WorkspacePolicy().validate_course_material_upload(path=path, size_bytes=0)
+        with locked_course_state(layout, course_id):
+            index = read_course_source_index(layout, course_id)
+            remaining = [item for item in index.files if item.path != path]
+            if len(remaining) == len(index.files):
+                raise HTTPException(404, f"{path}: Material not found.")
+            target = upload_workspace(layout, course_id).resolve(f"/uploads/{path}").path
+            assert_single_link_regular(target)
+            target.unlink()
+            fsync_directory(target.parent)
+            index.files = remaining
+            write_course_source_index(layout.course_source_index_path(course_id), index)
+    except (WorkspacePolicyError, WorkspaceFSError) as exc:
+        raise HTTPException(400, f"{path}: {exc}") from exc
+    except OSError as exc:
+        raise HTTPException(500, f"{path}: Could not remove material.") from exc

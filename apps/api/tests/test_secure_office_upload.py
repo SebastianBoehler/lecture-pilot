@@ -60,8 +60,10 @@ def test_upload_rejects_generic_zip_disguised_as_powerpoint(client, course) -> N
         files={"files": ("fake.pptx", payload.getvalue(), "application/octet-stream")},
     )
 
-    assert response.status_code == 400
-    assert response.json()["detail"] == "File contents do not match the requested file type."
+    [result] = response.json()["results"]
+    assert result["status"] == "rejected"
+    assert result["error"] == "fake.pptx: File contents do not match the requested file type."
+    assert response.json()["files"] == []
 
 
 def test_upload_rejects_macro_payload_inside_xlsx_container(client, course) -> None:
@@ -76,8 +78,10 @@ def test_upload_rejects_macro_payload_inside_xlsx_container(client, course) -> N
         files={"files": ("unsafe.xlsx", payload, "application/octet-stream")},
     )
 
-    assert response.status_code == 400
-    assert response.json()["detail"] == "File contents do not match the requested file type."
+    [result] = response.json()["results"]
+    assert result["status"] == "rejected"
+    assert result["error"] == "unsafe.xlsx: File contents do not match the requested file type."
+    assert response.json()["files"] == []
 
 
 def _ooxml(*, part: str, content_type: str, extra_part: str | None = None) -> bytes:

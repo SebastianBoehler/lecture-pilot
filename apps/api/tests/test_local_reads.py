@@ -85,3 +85,14 @@ def test_symlinks_are_never_harmless(tmp_path):
     (tmp_path / ".DS_Store").symlink_to(Path("missing"))
     with pytest.raises(RuntimeError, match="empty workspace"):
         initialize_workspace(tmp_path)
+
+
+def test_indexed_course_files_reads_the_saved_snapshot(client, course, tmp_path):
+    from lecturepilot.sources.source_index import indexed_course_files
+
+    client.post(course + "/materials", files={"files": ("test.md", b"test")}).raise_for_status()
+    (tmp_path / course.strip("/") / "source/uploads/test.md").unlink()
+    before = snapshot(tmp_path)
+    [stored] = indexed_course_files(layout=client.app.state.layout, course_id=course.split("/")[-1])
+    assert stored.path == "test.md" and stored.sha256
+    assert snapshot(tmp_path) == before
