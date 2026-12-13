@@ -111,7 +111,7 @@ async def test_a_failed_candidate_window_keeps_existing_concepts(course):
     from lecturepilot.study.ingest import candidates
 
     original = candidates.CANDIDATE_PROMPT
-    candidates.CANDIDATE_PROMPT = "candidates-v2"  # forces new candidate calls
+    candidates.CANDIDATE_PROMPT = original + "-changed"  # forces new candidate calls
     try:
         model = fake_model()
 

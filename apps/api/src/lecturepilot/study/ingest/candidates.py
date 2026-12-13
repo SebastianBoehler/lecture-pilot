@@ -19,13 +19,18 @@ from lecturepilot.study.ingest.windows import (
     window_payload,
 )
 
-CANDIDATE_PROMPT = "candidates-v1"
+CANDIDATE_PROMPT = "candidates-v2"
 CANDIDATE_WINDOW_PAGES = 6
 
 INSTRUCTIONS = """You list the examinable concepts taught on pages of one course document.
-- A concept is one definition, fact, theorem, method/procedure or problem type a student
-  could be examined on. Prefer specific concepts ("Convolution theorem") over chapters
-  ("Chapter 3").
+- A concept is one examinable idea a student studies as a unit, about one textbook subsection:
+  a definition with its properties, a theorem with its use, a method/procedure or a problem
+  type. Prefer specific concepts ("Convolution theorem") over chapters ("Chapter 3"), but fold
+  examples, special cases, notation and side remarks into the concept they illustrate instead
+  of listing them separately.
+- Course organisation teaches nothing: schedules, deadlines, registration, admission, grading
+  or exam rules, people and rooms are not concepts. Neither are pages that only list contents
+  (table of contents, outline, agenda); give such pages a no_item_reason.
 - title: short, in the document's language. summary: one or two sentences in your own words.
   kind: fact, concept, procedure or problem_type. emphasis: 1 (mentioned), 2 (explained),
   3 (central: worked examples, boxed, repeated).

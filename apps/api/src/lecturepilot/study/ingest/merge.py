@@ -20,14 +20,15 @@ from lecturepilot.study.ingest.calls import Output, StepRunner, parser, schema
 from lecturepilot.study.ingest.model_client import ModelRequest
 from lecturepilot.study.ingest.paths import KnowledgePaths
 
-MERGE_PROMPT = "merge-v1"
+MERGE_PROMPT = "merge-v2"
 MERGE_BATCH = 120
 
 INSTRUCTIONS = """You merge concept candidates extracted from different pages of one course into a
 deduplicated list of examinable concepts.
 - Candidates describing the same concept (same idea, synonyms, other language, repeated in
-  another lecture) belong in one group. Distinct concepts stay separate; do not merge a
-  concept into a broader topic.
+  another lecture) belong in one group. So do an example, special case or minor variant and
+  the concept it illustrates. Distinct definitions, theorems and methods stay separate; do not
+  merge them into a broad topic or chapter.
 - If a group is an existing concept, set existing_id to its id (and repeat its title).
   Otherwise existing_id is null and you give a short title, a one-sentence summary and kind.
 - Every new candidate id appears in exactly one group; do not leave any out."""
