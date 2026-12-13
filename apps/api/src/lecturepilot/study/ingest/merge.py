@@ -30,7 +30,7 @@ deduplicated list of examinable concepts.
   concept into a broader topic.
 - If a group is an existing concept, set existing_id to its id (and repeat its title).
   Otherwise existing_id is null and you give a short title, a one-sentence summary and kind.
-- Every new candidate id appears in exactly one group."""
+- Every new candidate id appears in exactly one group; do not leave any out."""
 
 Kind = Literal["fact", "concept", "procedure", "problem_type"]
 
@@ -84,7 +84,13 @@ async def merge_candidates(
     assigned = {cid for c in concepts for cid in c["candidate_ids"]}
     new = [candidates[cid] for cid in sorted(set(candidates) - assigned)]
     for start in range(0, len(new), MERGE_BATCH):
-        concepts = await _merge_batch(runner, concepts, new[start : start + MERGE_BATCH])
+        batch = new[start : start + MERGE_BATCH]
+        concepts = await _merge_batch(runner, concepts, batch)
+        assigned = {cid for c in concepts for cid in c["candidate_ids"]}
+        missed = [c for c in batch if c["id"] not in assigned]
+        if missed:  # one follow-up call for ids the model left out
+            concepts = await _merge_batch(runner, concepts, missed)
+        concepts = _own_concepts(concepts, missed)
         await asyncio.to_thread(save_state, paths, concepts)
     if not new:
         await asyncio.to_thread(save_state, paths, concepts)
@@ -96,15 +102,13 @@ async def _merge_batch(runner: StepRunner, concepts: list[dict], batch: list[dic
     ids = [c["id"] for c in batch]
 
     def check(output: MergeOut) -> None:
-        seen = [cid for g in output.groups for cid in g.candidate_ids]
-        if sorted(seen) != sorted(ids):
-            raise ValueError("every new candidate id must appear in exactly one group")
+        # Ids the model drops, repeats or invents are repaired after the call, not retried.
         known = {c["id"] for c in existing}
         for group in output.groups:
             if group.existing_id is not None and group.existing_id not in known:
                 raise ValueError(f"unknown existing_id {group.existing_id}")
-            if not group.title.strip() or not group.candidate_ids:
-                raise ValueError("groups need a title and candidates")
+            if not group.title.strip():
+                raise ValueError("groups need a title")
 
     context = "Existing concepts:\n" + (
         "\n".join(f"- {c['id']}: {c['title']} — {c['summary']}" for c in existing) or "(none)"
@@ -128,7 +132,13 @@ async def _merge_batch(runner: StepRunner, concepts: list[dict], batch: list[dic
     result = [dict(c) for c in concepts]
     by_id = {c["id"]: c for c in result}
     taken = set(by_id)
+    unclaimed = set(ids)
     for group in output["groups"]:
+        members = [cid for cid in group["candidate_ids"] if cid in unclaimed]
+        unclaimed -= set(members)  # a repeated id stays with its first group
+        if not members:
+            continue
+        group = {**group, "candidate_ids": members}
         target = by_id.get(group["existing_id"] or "")
         if target is None:
             target = {
@@ -142,4 +152,24 @@ async def _merge_batch(runner: StepRunner, concepts: list[dict], batch: list[dic
             by_id[target["id"]] = target
             result.append(target)
         target["candidate_ids"] = sorted({*target["candidate_ids"], *group["candidate_ids"]})
+    return result
+
+
+def _own_concepts(concepts: list[dict], candidates: list[dict]) -> list[dict]:
+    """Candidates no merge call placed become concepts of their own, never silently dropped."""
+    assigned = {cid for c in concepts for cid in c["candidate_ids"]}
+    taken = {c["id"] for c in concepts}
+    result = list(concepts)
+    for candidate in candidates:
+        if candidate["id"] in assigned:
+            continue
+        concept = {
+            "id": concept_id(candidate["title"], taken),
+            "title": candidate["title"].strip(),
+            "summary": candidate["summary"].strip(),
+            "kind": candidate["kind"],
+            "candidate_ids": [candidate["id"]],
+        }
+        taken.add(concept["id"])
+        result.append(concept)
     return result

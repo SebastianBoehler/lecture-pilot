@@ -51,9 +51,10 @@ class Job:
 async def unit(job: Job, step: str, path: str | None, work: Callable[[], Awaitable[T]]) -> T | None:
     """Run one unit of a step; per-unit failures are recorded and the job continues."""
     meter = job.runner.step(step)
+    job.file_step(path, step, "running")
     if meter.state == "pending":
         meter.state = "running"
-    job.file_step(path, step, "running")
+        await job.save()  # show the step as soon as it starts, not after its first call
     try:
         result = await work()
     except MissingArtifact:
