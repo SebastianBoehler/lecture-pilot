@@ -128,7 +128,12 @@ def _set_view(store: StudyStore, record, base: dict, closed: bool) -> SetView:
         item = data.item_of(attempt)
         items.append(
             attempt_item_view(
-                item, attempt.attempt_id, attempt.mode or "mock", attempt.variant, data.materials
+                item,
+                attempt.attempt_id,
+                attempt.mode or "mock",
+                attempt.variant,
+                data.materials,
+                show_sources=closed and attempt.revealed,
             )
         )
         if closed:

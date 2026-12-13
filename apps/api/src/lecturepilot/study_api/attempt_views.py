@@ -238,7 +238,12 @@ def attempt_view(data: CourseData, attempt_id: str) -> AttemptView:
         mode=record.mode or "new",
         variant=record.variant,
         item=attempt_item_view(
-            item, attempt_id, record.mode or "new", record.variant, data.materials
+            item,
+            attempt_id,
+            record.mode or "new",
+            record.variant,
+            data.materials,
+            show_sources=committed and record.revealed,
         ),
         help_used=list(dict.fromkeys([*record.help_before_commit, *levels])),
         help=[HelpView(**h.model_dump()) for h in meta.help],
