@@ -38,8 +38,8 @@ next_due_at, item_count, has_lesson, owner_flags.not_examined`. Weights are frac
 courses`. Each course supplies `course_id, title, ready, exam_date, days_remaining, phase,
 minutes, planned_minutes, spent_today_minutes, entries, pending, messages, displaced,
 uncovered`. An unbuilt course can have null `phase` and `days_remaining`. Its messages
-  follow the requested locale. The projection uses `uncovered[{concept_id,title,weight}]`
-  and `displaced[{entry,reason}]`. Both `weight` and concept `exam_weight` are fractions
+  follow the requested locale. The projection uses `uncovered[{concept_id,title,exam_weight}]`
+  and `displaced[{entry,reason}]`. Both plan and concept `exam_weight` are fractions
   of the course total (0..1), formatted as percentages.
 - Entries carry `entry_id, kind, mode, label, public_reason, hide_method_title, variant,
 item_ids, item_id, attempt_ids, concept_ids, worked_example_item_id, est_minutes, due_on,
@@ -68,6 +68,7 @@ overdue_days`. Show the public label and reason. Hidden entries also suppress th
 
 - An item carries `id, revision, family_id, concept_ids, form, origin, points, est_minutes,
 stem, subparts[{label,stem,points?}], choices[{id,text}], anchors, variant, ordering_steps`.
+  Numeric and multiple-choice forms also accept optional working and photos.
   Ordering uses shuffled `ordering_steps[{id,text}]` with opaque IDs. A move or **Keep this
   order** records a response. An MCQ with `without_choices` uses free response.
 - `GET attempts/{aid}` restores `attempt_id, course_id, stage, mode, variant, item, assisted,
@@ -135,7 +136,7 @@ started_at,ends_at,submitted_at,finished_at,now,gating,exam_conditions_until`.
   and only new `images[]`. The answer lists retained API-relative URLs first, then new URLs
   in upload order. Local ink uses the answer path until attached. Submission waits for all
   saves to settle, lists unsaved questions and uses the last saved drafts.
-- The client locks answers and collects optional confidence before feedback. Browser
+- Review & finish collects optional confidence. Back restores editing. Confirm only at Submit exam. Browser
   `submit` and paper `finish` send `{confidence:{item_id:1..4}}`, including ratings already
   selected at automatic submission. Totals wait for self-mark decisions.
 - **Print today's set** posts `{course_id,timezone}` to `/study/today/worksheet` for
@@ -144,8 +145,7 @@ started_at,ends_at,submitted_at,finished_at,now,gating,exam_conditions_until`.
   GET `/study/worksheets?status=awaiting_review` supplies **Finish reviewing** links for
   finished sheets with outstanding marks or corrections, even on an empty plan.
   GET `/study/worksheets/{wid}` supplies the paper view. Return to the course's Today tab.
-- The paper view links to `pdf`, `pdf?format=html` and `solutions/pdf`. Opening solutions
-  early counts as assisted. Timed paper mocks start with POST `mocks/{mid}/start` after
+- The paper view links to `pdf`, `pdf?format=html` and `solutions/pdf`. Solutions appear only after server-confirmed completion. Both formats reject early access. Timed paper mocks start with POST `mocks/{mid}/start` after
   printing. **I finished** locks the paper before confidence. POST `finish` commits and
   reveals every item. The checklist shows points from checked criteria.
 - POST `items/{id}/self-grade` with `{criteria_met}` and optionally `items/{id}/photo`
@@ -169,3 +169,6 @@ ts,named_error,error_severity,verified,corrected` and link to attempts.
   for repository checks and the production build. The home-page smoke test
   (`npm run test:e2e`) does not exercise integrated study endpoints, PDF rendering, model
   grading or physical camera and pen input.
+- With the API environment active, run `python apps/web/scripts/study_schema.py` to check the
+  generated field inventory against the Pydantic schemas. Regenerate with `--write` after
+  contract changes. The Node-only web build checks projection keys against that inventory.

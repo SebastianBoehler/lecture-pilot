@@ -42,10 +42,15 @@ export function Confidence({
         {c("How confident were you?", "Wie sicher warst du?")}
       </h3>
       <p>
-        {c(
-          "Your answers are locked. Rate each question before feedback or leave it unrated.",
-          "Die Antworten sind gesperrt. Bewerte deine Sicherheit vor der Rückmeldung oder lasse das Feld leer.",
-        )}
+        {paper
+          ? c(
+              "Rate your confidence or leave it blank.",
+              "Gib deine Sicherheit an oder lasse das Feld leer.",
+            )
+          : c(
+              "Confidence is optional. Your exam is still open until you submit.",
+              "Die Einschätzung ist freiwillig. Die Prüfung läuft bis zur Abgabe weiter.",
+            )}
       </p>
       <fieldset className="row" disabled={disabled}>
         {ids.map((id, i) => (
@@ -71,9 +76,7 @@ export function Confidence({
           </label>
         ))}
         <button className="primary-button">
-          {paper
-            ? c("Reveal criteria", "Kriterien anzeigen")
-            : c("Show results", "Ergebnisse anzeigen")}
+          {paper ? c("Reveal criteria", "Kriterien anzeigen") : c("Submit exam", "Klausur abgeben")}
         </button>
       </fieldset>
     </form>

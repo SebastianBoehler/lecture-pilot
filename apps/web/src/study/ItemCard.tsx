@@ -12,7 +12,7 @@ import type { Attempt } from "./attemptTypes";
 import { Tutor } from "./Tutor";
 import { Feedback, Submitted } from "./Feedback";
 import { clearDraft } from "./drafts";
-import { MockGate, useExams } from "./MockGate";
+import { useExams } from "./MockGate";
 
 export default function ItemCard({
   cid,
@@ -101,7 +101,7 @@ export default function ItemCard({
       ) : (
         a.assisted && <strong>{c("Assisted practice", "Unterstützte Übung")}</strong>
       )}
-      {!gate.available && <MockGate cid={cid} go={go} gate={gate} />}
+      <Problem error={gate.query.error} retry={gate.query.refetch} />
       {issued ? (
         <ResponseForm
           attempt={a}

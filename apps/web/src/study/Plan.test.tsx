@@ -20,7 +20,7 @@ const allocation = {
       reason: "SECRET error",
     },
   ],
-  uncovered: [{ concept_id: "t", title: "Time series", weight: 0.2 }],
+  uncovered: [{ concept_id: "t", title: "Time series", exam_weight: 0.2 }],
 };
 it.each(["/", root])("shows the allocation, triage and resume at %s", async (path) => {
   const { click } = open(path, (url) => {

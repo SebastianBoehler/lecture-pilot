@@ -44,7 +44,7 @@ it("keeps confidence at expiry, checks the server, and recovers a lost submit re
     if (reads === 2) return { ...mock, now: mock.ends_at };
     return submitted(mock);
   });
-  await click("Submit exam");
+  await click("Review & finish");
   await user.selectOptions(await screen.findByLabelText(/Confidence · 1/), "3");
   await screen.findByText("Exam results", {}, { timeout: 6500 });
   expect(calls).toEqual(["GET", "GET", { confidence: { i: 3 } }, "GET"]);
@@ -52,7 +52,7 @@ it("keeps confidence at expiry, checks the server, and recovers a lost submit re
 it("refreshes exam conditions at the server gate deadline", async () => {
   const summary = { ...mock, gating: true, exam_conditions_until: "2030-01-01T10:00:01Z" };
   const { fetch } = open(root + "/attempts/a", () => attempt, [summary]);
-  await screen.findByText(/Tutor and lessons are paused/);
+  await screen.findByText("Commit answer");
   summary.gating = false;
   await screen.findByText("Get a hint", {}, { timeout: 3000 });
   expect(fetch.mock.calls.filter(([u]) => u.endsWith("/mocks"))).toHaveLength(2);

@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { Home, Languages, Moon, ShieldCheck, Sun, UserRound } from "lucide-react";
 
 import { useI18n } from "../i18n/i18n";
@@ -20,12 +21,25 @@ export function AppHeader({
   onToggleTheme: () => void;
 }) {
   const { locale, setLocale, t } = useI18n();
+  const header = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const node = header.current!;
+    const style = document.documentElement.style;
+    const measure = () => style.setProperty("--app-header-height", node.offsetHeight + "px");
+    measure();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    observer?.observe(node);
+    return () => {
+      observer?.disconnect();
+      style.removeProperty("--app-header-height");
+    };
+  }, []);
   const nextTheme = theme === "light" ? "dark" : "light";
   const nextThemeLabel = nextTheme === "light" ? t("app.theme.light") : t("app.theme.dark");
   const nextLocale = locale === "en" ? "de" : "en";
   const onCourses = activeView === "courses";
   return (
-    <header className="top-bar">
+    <header ref={header} className="top-bar">
       <div className="top-brand-zone">
         <button className="brand" type="button" onClick={onOpenCourses}>
           <span>LecturePilot</span>

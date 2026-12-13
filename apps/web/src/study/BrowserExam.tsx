@@ -34,7 +34,7 @@ export function BrowserExam({
       mock.items.map((item) => [item.id, hasInk("study:" + answerPath(path, item.id))]),
     ),
   );
-  const [locked, lock] = useState(false);
+  const [reviewing, review] = useState(false);
   const dirty = Object.values(ink).some(Boolean);
   const [ratings, setRatings] = useState<Record<string, number>>({});
   const left = useSeconds(mock);
@@ -57,7 +57,7 @@ export function BrowserExam({
     },
     onError: () => {
       if (expired) waitForSubmission();
-      else lock(false);
+      else review(false);
     },
     onSuccess: (m) => {
       client.setQueryData([path], m);
@@ -86,7 +86,7 @@ export function BrowserExam({
             path={path}
             answer={mock.answers[item.id]}
             item={item}
-            locked={expired || isPending || locked}
+            locked={expired || isPending || reviewing}
             onInk={(value) => setInk((prev) => ({ ...prev, [item.id]: value }))}
             track={(p) => setSaving((s) => ({ ...s, [item.id]: p }))}
           />
@@ -100,34 +100,36 @@ export function BrowserExam({
           )}
         </p>
       )}
-      {locked && !expired ? (
-        <Confidence
-          ids={mock.items.map((item) => item.id)}
-          disabled={isPending}
-          ratings={ratings}
-          setRatings={setRatings}
-          submit={() => mutate(false)}
-        />
+      {reviewing && !expired ? (
+        <>
+          <button disabled={isPending} onClick={() => review(false)}>
+            {c("Back to answers", "Zurück zu den Antworten")}
+          </button>
+          <Confidence
+            ids={mock.items.map((item) => item.id)}
+            disabled={isPending}
+            ratings={ratings}
+            setRatings={setRatings}
+            submit={() => {
+              if (
+                window.confirm(
+                  c(
+                    "Submit exam? You can no longer change your answers after submitting.",
+                    "Klausur abgeben? Danach kannst du deine Antworten nicht mehr ändern.",
+                  ),
+                )
+              )
+                mutate(false);
+            }}
+          />
+        </>
       ) : (
         <button
           className="primary-button"
-          disabled={isPending || (!expired && dirty)}
-          onClick={() => {
-            if (
-              expired ||
-              window.confirm(
-                c(
-                  "Submit now? Answers can no longer be changed.",
-                  "Jetzt abgeben? Antworten können danach nicht mehr geändert werden.",
-                ),
-              )
-            ) {
-              if (expired) mutate(true);
-              else lock(true);
-            }
-          }}
+          disabled={isPending || dirty || expired}
+          onClick={() => review(true)}
         >
-          {c("Submit exam", "Klausur abgeben")}
+          {c("Review & finish", "Prüfen und abschließen")}
         </button>
       )}
       <Problem error={send.error} />

@@ -130,7 +130,7 @@ export type Allocation = {
   pending: Entry[];
   messages: string[];
   displaced: { entry: Entry; reason: string }[];
-  uncovered: { concept_id: string; title: string; weight: number }[];
+  uncovered: { concept_id: string; title: string; exam_weight: number }[];
 };
 export type Plan = {
   date: string;

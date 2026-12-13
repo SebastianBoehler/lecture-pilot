@@ -121,10 +121,10 @@ it.each(["mock", "sealed"] as const)(
     const radio = await screen.findByRole("radio", { name: "Increasing" });
     expect(screen.getByRole("timer")).toHaveTextContent("Remaining");
     await user.click(radio);
-    await click("Submit exam");
+    await click("Review & finish");
     expect(radio).toBeDisabled();
     await user.selectOptions(await screen.findByLabelText(/Confidence · 1/), "2");
-    await click("Show results");
+    await click("Submit exam");
     expect(await screen.findByText("Slopes")).toBeVisible();
     expect(screen.getAllByText(/Sign inversion/)).toHaveLength(2);
     expect(requests).toEqual(["a", "saved", "submit"]);

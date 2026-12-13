@@ -1,4 +1,6 @@
 .course-screen {
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   gap: 18px;
   width: min(960px, calc(100% - 32px));

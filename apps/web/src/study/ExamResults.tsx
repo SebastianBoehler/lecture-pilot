@@ -19,6 +19,12 @@ export function Results({
   const c = useCopy();
   const withheld =
     summary?.withheld || results.some((a) => a.self_mark === "pending" || a.grade?.withheld);
+  const incomplete = results.some(
+    ({ grade }) =>
+      !grade ||
+      grade.status !== "done" ||
+      (!grade.withheld && (grade.uncertain || grade.disputed || grade.score == null)),
+  );
   return (
     <>
       <h2>{c("Exam results", "Prüfungsergebnis")}</h2>
@@ -31,13 +37,22 @@ export function Results({
           )}
         </p>
       )}
-      {!withheld && summary && (
+      {!withheld && incomplete && (
+        <p role="status">
+          {c(
+            "Result incomplete. Review the outstanding answers.",
+            "Ergebnis unvollständig. Prüfe die offenen Antworten.",
+          )}
+        </p>
+      )}
+      {!withheld && !incomplete && summary && (
         <p>
           {c("Total", "Gesamt")} · {summary.score} / {summary.max_score} ·{" "}
           {c("Verified", "Bestätigt")} {summary.verified_score}
         </p>
       )}
       {!withheld &&
+        !incomplete &&
         summary?.by_concept.map((row) => (
           <p key={row.concept_id}>
             <strong>{row.title}</strong> · {row.score}/{row.max_score} ·{" "}

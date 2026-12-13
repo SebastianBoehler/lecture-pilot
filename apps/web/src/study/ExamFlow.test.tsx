@@ -14,7 +14,8 @@ it.each([
   expect(lesson.fetch.mock.calls.some(([s]) => s.includes("/lessons/"))).toBe(false);
   lesson.unmount();
   const card = open(root + "/attempts/a", () => attempt, [m]);
-  await screen.findByText(/Tutor and lessons are paused/);
+  await screen.findByText("Commit answer");
+  expect(screen.queryByText(/Tutor and lessons are paused/)).toBeNull();
   expect(screen.getByText("Tutor")).not.toBeVisible();
   expect(screen.queryByText("Get a hint")).toBeNull();
   card.unmount();
@@ -83,7 +84,7 @@ it.each(["worksheet", "mock"])(
         static revokeObjectURL() {}
       },
     );
-    const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+    const confirm = vi.fn().mockReturnValue(true);
     vi.stubGlobal("confirm", confirm);
     let finished = false,
       marked = false,
@@ -175,8 +176,7 @@ it.each(["worksheet", "mock"])(
       "href",
       "/api" + (worksheet ? "" : root) + base + "/pdf?format=html",
     );
-    await user.click(screen.getByText("Print solutions"));
-    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/assisted/));
+    expect(screen.queryByText("Print solutions")).toBeNull();
 
     await click("I finished");
     expect(screen.queryByText("Secret solution")).toBeNull();

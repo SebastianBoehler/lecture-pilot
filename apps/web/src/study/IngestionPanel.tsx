@@ -1,3 +1,4 @@
+import { materialName } from "../courses/materialName";
 import { useQueryClient, useMutation } from "@tanstack/react-query";
 import { knowledge, write, id } from "./api";
 import { useJob } from "./query";
@@ -40,6 +41,12 @@ export function IngestionPanel({ cid, uploading }: { cid: string; uploading: boo
     formula_sheet: c("Formula sheet", "Formelsammlung"),
     other: c("Other", "Sonstiges"),
   };
+  const name = (file: Material) =>
+    materialName(
+      file.path,
+      data.files.indexOf(file),
+      file.role ? labels[file.role] : c("File", "Datei"),
+    );
   const states = {
     interrupted: c("Build was interrupted", "Verarbeitung wurde unterbrochen"),
     idle: c("Not started", "Nicht gestartet"),
@@ -101,10 +108,10 @@ export function IngestionPanel({ cid, uploading }: { cid: string; uploading: boo
         const change = (patch: Edit["change"]) => action.mutate({ path: f.path, change: patch });
         return (
           <fieldset className="line" key={f.path} disabled={busy}>
-            <legend>{f.path}</legend>
+            <legend title={f.path}>{name(f)}</legend>
             <div className="row">
               <select
-                aria-label={c("Role", "Rolle") + " · " + f.path}
+                aria-label={c("Role", "Rolle") + " · " + name(f)}
                 value={f.role ?? ""}
                 disabled={f.status !== "ready" || f.role == null}
                 onChange={(e) => change({ role: e.target.value as Material["role"] })}
@@ -121,7 +128,7 @@ export function IngestionPanel({ cid, uploading }: { cid: string; uploading: boo
                 ))}
               </select>
               <select
-                aria-label={c("Pair with", "Verknüpfen mit") + " · " + f.path}
+                aria-label={c("Pair with", "Verknüpfen mit") + " · " + name(f)}
                 value={f.pairs_with ?? ""}
                 onChange={(e) => change({ pairs_with: e.target.value || null })}
               >
@@ -129,7 +136,9 @@ export function IngestionPanel({ cid, uploading }: { cid: string; uploading: boo
                 {data.files
                   .filter((g) => g.path !== f.path)
                   .map((g) => (
-                    <option key={g.path}>{g.path}</option>
+                    <option key={g.path} value={g.path}>
+                      {name(g)}
+                    </option>
                   ))}
               </select>
               <small>

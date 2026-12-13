@@ -36,7 +36,7 @@ export function Paper({ paper, path, refresh, error, worksheet, go }: Props) {
     mutationFn: () => write(path + "/start"),
     onSuccess: () => refresh(),
   });
-  const [opened, setOpened] = useState(false);
+
   return (
     <section className="study item">
       <h2>
@@ -105,43 +105,18 @@ export function Paper({ paper, path, refresh, error, worksheet, go }: Props) {
         <a target="_blank" rel="noopener" href={apiUrl(path + "/pdf?format=html")}>
           {c("View questions on screen", "Aufgaben am Bildschirm ansehen")}
         </a>
-        {(!locked || finished) && (
-          <a
-            target="_blank"
-            rel="noopener"
-            href={apiUrl(path + "/solutions/pdf")}
-            onClick={(e) => {
-              if (finished) return;
-              if (
-                !window.confirm(
-                  c(
-                    "Opening solutions before you finish marks these attempts as assisted. Continue?",
-                    "Wenn du die Lösungen vor Abschluss öffnest, zählen diese Versuche als unterstützt. Fortfahren?",
-                  ),
-                )
-              )
-                e.preventDefault();
-              else setOpened(true);
-            }}
-          >
+        {finished && (
+          <a target="_blank" rel="noopener" href={apiUrl(path + "/solutions/pdf")}>
             {c("Print solutions", "Lösungen drucken")}
           </a>
         )}
       </div>
-      {opened && (
-        <p role="status">
-          {c(
-            "Early solution access counts as assisted practice.",
-            "Vorzeitiger Lösungszugriff zählt als unterstützte Übung.",
-          )}
-        </p>
-      )}
       {!finished ? (
         <>
           <p>
             {c(
-              "Finish all answers before opening solutions. Early access counts as assisted practice.",
-              "Schließe alle Antworten vor dem Öffnen der Lösungen ab. Früher Zugriff zählt als unterstützte Übung.",
+              "Finish all answers before opening solutions.",
+              "Schließe alle Antworten vor dem Öffnen der Lösungen ab.",
             )}
           </p>
           <Problem error={start.error} />
