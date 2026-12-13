@@ -209,3 +209,17 @@ def test_the_item_wire_says_which_answer_field_to_show_and_whether_working_count
     for view in (issued, bank_item_view(task, materials)):
         assert view.asks_working and view.final_answer == "number"
         assert "criteria" not in view.model_dump()  # the flag, never the rubric
+
+
+def test_one_number_never_settles_two_result_criteria():
+    """A velocity and a time criterion: the single numeric key cannot say which it proves."""
+    private = ItemPrivate(
+        reference="REF",
+        criteria=[crit("c-velocity", "result", "apply"), crit("c-time", "result", "apply")],
+        criteria_source="reference",
+        numeric_answer=12.5,
+        answer_unit="m/s",
+    )
+    task = make("two", ["kin"], "numeric", private)
+    assert settle(task, "a", "standard", StoredAnswer(numeric="12.5 m/s")) is None
+    assert deterministic(task, "a", "standard", StoredAnswer(numeric="12.5 m/s")) is None
