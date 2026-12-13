@@ -6,6 +6,7 @@ export type AppRoute =
   | { view: "course-new" }
   | { view: "course"; courseId: string; tab: CourseTab }
   | { view: "course-settings"; courseId: string }
+  | { view: "proposal"; courseId: string }
   | { view: "materials"; courseId: string }
   | {
       view: "lesson";
@@ -57,6 +58,7 @@ export function readAppRoute(location: Pick<Location, "pathname">): AppRoute {
   if (section === "lessons" && conceptId && segments.length === 4) {
     return { view: "lesson", courseId, conceptId };
   }
+  if (segments.length === 3 && section === "proposal") return { view: "proposal", courseId };
   if (segments.length === 3 && section === "materials") return { view: "materials", courseId };
   if (segments.length === 3 && section === "settings") return { view: "course-settings", courseId };
   const tab = COURSE_TABS.find((candidate) => candidate === section);
@@ -84,6 +86,8 @@ export function routePath(route: AppRoute): string {
         : `${coursePath(route.courseId)}/${route.tab}`;
     case "course-settings":
       return `${coursePath(route.courseId)}/settings`;
+    case "proposal":
+      return coursePath(route.courseId) + "/proposal";
     case "materials":
       return `${coursePath(route.courseId)}/materials`;
     case "attempt":

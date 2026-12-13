@@ -7,6 +7,9 @@ projections. The server owns scheduling, permissions, time limits and evidence.
 
 ## Navigation and personal data
 
+- The header shares the same theme and language settings across courses, study sessions
+  and exams. Theme tokens cover light and dark palettes, typography, focus and reduced
+  motion. The primary course tabs are Today, Topics, Progress and Exams.
 - Home shows Today alongside the course directory. Unknown paths and missing courses
   offer an explicit return to the directory. Read failures offer retry.
 - Profile edits the tutor's examples and manages saved notes. Saving preserves prior
@@ -52,6 +55,13 @@ next_due_at, item_count, has_lesson, owner_flags.not_examined, delayed_passes, f
   topic and its direct neighbours. Search covers all groups, even beyond the displayed ten.
   Lessons put ready lessons first. Only the explicit lesson action opens the generation route.
 
+- Topics polls `GET /courses/{cid}/knowledge/areas` with `useJob` on 202. On a nonempty
+  result, refresh concepts to read their new `area_id`. Search and mastery filtering still
+  work during generation, on empty data and on failure. The map splits space by positive
+  exam weight. A tile filters the list, as does the area selector, which includes zero
+  weights. Area colours follow `order`. Evidence uses a separate monochrome scale and text.
+  Edit topic can PATCH `areas/{id}` with `{title}` or `concepts/{id}` with `{area_id}`.
+
 ## Today
 
 - `GET /study/today?timezone=` uses the browser's IANA zone; the server plans in the saved
@@ -65,6 +75,16 @@ next_due_at, item_count, has_lesson, owner_flags.not_examined, delayed_passes, f
   overnight limit, missing problems, exam day, a past exam date, completion and a paused
   course (0 minutes a day, with a link to its settings). Review entries append "ready early"
   or "overdue by n days" from `pulled_forward` and `overdue_days`.
+- Course Today reserves a row for the start action and minutes studied against
+  `time_available`. The queue excludes the current step. The exam aside shows a single
+  risk sentence and a link to `/courses/{cid}/proposal`. That page names affected topics,
+  explains any remaining shortfall and checks that all affected IDs resolve before applying.
+- Only a visible teaching entry (`learn` or `lesson`) requests
+  `GET /courses/{cid}/posters/{concept_id}`. Poll on 202. Use type alone while waiting,
+  on failure or for a typographic poster. Draw steps, bars, flows, timelines, formulas
+  and function plots locally. The latter use the lesson evaluator. Checks and resumes
+  never request or display posters. `hide_method_title` also suppresses the title and
+  area colour. Home keeps a compact text summary across courses.
 - When `beyond_today` is true, **Keep going** reads `POST /study/today/more` with
   `{course_id,timezone,minutes:30}`. Show the first returned entry. Reading this list
   never issues an attempt. A re-entry warm-up does not name its topic.
@@ -85,8 +105,10 @@ next_due_at, item_count, has_lesson, owner_flags.not_examined, delayed_passes, f
 - `SessionProvider` lives above the routes. The dock uses the active course and exactly
   one server-issued lesson or attempt scope. Replies retain the server's `history_id`
   in memory per scope. The service has no cross-scope conversation identifier.
-- The dock collapses to a bottom sheet below 1100 px. No composer while a mock gates,
-  while checking restrictions or between commitment and reveal. Before commitment
+- Below 1100 px the dock and reading pane occupy separate rows. Canvas commands
+  scroll the pane and restore its position on return. A visible lock covers both tutor and
+  voice during exam restrictions and from commitment until self-marking and grading
+  finish. A self-marked paper can have grade status `none`. Before commitment
   assistance requires explicit consent. Show citations only for a normal lesson or
   after reveal. All tutor requests remain subject to server gating.
 - `canvasTargets.ts` registers only mounted lesson, block, item and source elements.
@@ -175,7 +197,7 @@ outcome, error, dispute_allowed`. Only `dispute_allowed: true` offers **Dispute 
   `history_id` and `assisted`. A concept consent conflict (409 with `detail,attempt_id`)
   asks for permission. Show the server's 409 detail and retain the draft on rejection. The
   mounted tutor retains its conversation during mutations and stays hidden between
-  commit and reveal. Stream events include `activity`, `delta.text`, `canvas.command`, `error.message`
+  commit and completed grading. Stream events include `activity`, `delta.text`, `canvas.command`, `error.message`
   and final `result.{message,citations,history_id}`. In-app citations use
   `material_digest,page,page_end?,path?,excerpt?`.
 
@@ -227,6 +249,10 @@ started_at,ends_at,submitted_at,finished_at,now,gating,exam_conditions_until`.
 
 ## Reports and checks
 
+- Progress uses the plan date and exam date, both inclusive. With over 14 days left,
+  group whole weeks first and keep at least seven individual days before the exam.
+  Count topics in `demonstrated_after_delay`, distinct concepts in today's teaching
+  entries, and reviews due by today, excluding early reviews. The mock action opens Exams.
 - `progress` supplies `coverage.{touched_weight,demonstrated_weight}` as fractions,
   `self_graded.{passes,verified_passes,unverified_passes}`, `calibration[{confidence,rated,
 verified,unverified,full_credit}]` and `offloading.{attempts_committed,assisted_attempts,

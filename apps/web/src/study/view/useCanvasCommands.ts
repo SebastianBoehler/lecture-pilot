@@ -9,7 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import type { Go } from "../../shell/appRoute";
 import type { CanvasCommand } from "../voice/voiceTypes";
 import { findQuote, isVisible, lessonRoot, mark, ownScroll, painted } from "./canvasDom";
-import { resolveTarget, reveal, ring } from "./canvasDom";
+import { readingPane, resolveTarget, reveal, ring } from "./canvasDom";
 
 export type ViewStatus = "pending" | "shown" | "paused" | "unavailable" | "failed" | "ack_failed";
 export type ViewEntry = { command: CanvasCommand; status: ViewStatus; at: number };
@@ -85,7 +85,7 @@ export function useCanvasCommands(cid: string | undefined, go: Go | undefined) {
   const present = useCallback(async (command: CanvasCommand, gen: number): Promise<Outcome> => {
     const stale = () => gen !== generation.current;
     if (stale()) return "stale";
-    origin.current ??= window.scrollY;
+    origin.current ??= readingPane()?.scrollTop ?? window.scrollY;
     if (command.type === "open_page" || command.type === "show_plot") {
       clearAnnotation();
       return new Promise((resolve) => {
@@ -222,7 +222,8 @@ export function useCanvasCommands(cid: string | undefined, go: Go | undefined) {
     clearAnnotation();
     setViewer(null);
     setFollowing(false);
-    if (origin.current !== null) window.scrollTo({ top: origin.current, behavior: "instant" });
+    if (origin.current !== null)
+      (readingPane() ?? window).scrollTo({ top: origin.current, behavior: "instant" });
     origin.current = null;
   }, [setFollowing]);
 

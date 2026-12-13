@@ -5,7 +5,8 @@ import type { Go } from "../shell/appRoute";
 import { write } from "./api";
 import { IssueProblem } from "./IssueProblem";
 import { PlanSets, setMode } from "./PlanSets";
-import { PlanDetails } from "./PlanDetails";
+import { PlanHero, StartBar } from "./PlanHero";
+import { PlanDetails, useEntryText } from "./PlanDetails";
 import { usePlan, useIssue, zone } from "./query";
 import type { Allocation, Entry } from "./types";
 import { Loading, Problem, useCopy } from "./ui";
@@ -18,17 +19,17 @@ export function Today({ cid, go }: { cid?: string; go: Go }) {
   const courses = plan.data.courses.filter((x) => !cid || x.course_id === cid);
   return (
     <section className="study today">
-      <h2>{c("Today", "Heute")}</h2>
+      <h2 className={cid ? "visually-hidden" : undefined}>{c("Today", "Heute")}</h2>
       {courses.map((day) => (
-        <section className="study line" key={day.course_id}>
+        <section className="study plan-day" key={day.course_id}>
           <Next
             key={JSON.stringify(day.next_action)}
             day={day}
             global={!cid}
             go={go}
             refresh={plan.refetch}
+            date={plan.data.date}
           />
-          <PlanDetails day={day} refresh={plan.refetch} />
         </section>
       ))}
       {!courses.length && cid && (
@@ -36,7 +37,9 @@ export function Today({ cid, go }: { cid?: string; go: Go }) {
           {c("Open materials", "Materialien öffnen")}
         </button>
       )}
-      <PlanSets date={plan.data.date} courses={courses} cid={cid} go={go} />
+      {(!cid || !courses.length) && (
+        <PlanSets date={plan.data.date} courses={courses} cid={cid} go={go} />
+      )}
     </section>
   );
 }
@@ -46,15 +49,18 @@ function Next({
   global,
   go,
   refresh,
+  date,
 }: {
   day: Allocation;
   global: boolean;
   go: Go;
   refresh: () => unknown;
+  date: string;
 }) {
   const c = useCopy(),
     text = usePlanText();
   const { course_id: cid, next_action: action, waiting } = day;
+  const describe = useEntryText();
   const issue = useIssue(cid, go);
   const [example, show] = useState(false);
   const more = useMutation({
@@ -95,7 +101,7 @@ function Next({
     if (e.mode && !setMode(e.mode))
       issue.mutate({ item_id: e.item_id ?? undefined, mode: e.mode, entry_id: e.entry_id });
   }
-  const [heading, reason] = entry ? text(entry.text) : [];
+  const [heading, reason] = entry ? describe(entry) : [];
   const resume = action?.kind === "attempt" || action?.kind === "set";
   const label =
     action?.kind === "set"
@@ -123,109 +129,124 @@ function Next({
     if (entry?.worked_example_item_id) return show(true);
     if (entry) start(entry);
   }
-  const context = global ? <span>{day.title}</span> : null;
+  const below = (
+    <>
+      <PlanDetails day={day} go={go} entries={more.data?.entries} />
+      {!global && <PlanSets date={date} courses={[day]} cid={cid} go={go} />}
+    </>
+  );
   if (!action && waiting)
     return (
-      <div className="study placement">
-        <h3>{global ? day.title : c("No practice due", "Keine Übung fällig")}</h3>
-        <p>
-          {
-            text({
-              code: waiting.code,
-              params: { until: waiting.until ?? "", on: waiting.on ?? "" },
-            })[0]
-          }
-        </p>
-        {waiting.code === "needs_problems" && (
-          <button onClick={materials}>{c("Open materials", "Materialien öffnen")}</button>
-        )}
-        {waiting.code === "paused" && (
-          <button onClick={() => go({ view: "course-settings", courseId: cid })}>
-            {c("Change daily time", "Tägliche Zeit ändern")}
-          </button>
-        )}
-      </div>
+      <>
+        <div className="study placement">
+          <h3>{global ? day.title : c("No practice due", "Keine Übung fällig")}</h3>
+          <p>
+            {
+              text({
+                code: waiting.code,
+                params: { until: waiting.until ?? "", on: waiting.on ?? "" },
+              })[0]
+            }
+          </p>
+          {waiting.code === "needs_problems" && (
+            <button onClick={materials}>{c("Open materials", "Materialien öffnen")}</button>
+          )}
+          {waiting.code === "paused" && (
+            <button onClick={() => go({ view: "course-settings", courseId: cid })}>
+              {c("Change daily time", "Tägliche Zeit ändern")}
+            </button>
+          )}
+        </div>
+        {below}
+      </>
     );
   if (action?.kind === "setup")
     return (
-      <div className="study placement">
-        <h3>{global ? day.title : c("Prepare your course", "Kurs vorbereiten")}</h3>
-        <p>
-          {c(
-            "Add your materials so LecturePilot can choose the first question.",
-            "Füge deine Materialien hinzu, damit LecturePilot die erste Aufgabe auswählen kann.",
-          )}
-        </p>
-        <button className="primary-button" onClick={materials}>
-          {c("Open materials", "Materialien öffnen")}
-        </button>
-      </div>
+      <>
+        <div className="study placement">
+          <h3>{global ? day.title : c("Prepare your course", "Kurs vorbereiten")}</h3>
+          <p>
+            {c(
+              "Add your materials so LecturePilot can choose the first question.",
+              "Füge deine Materialien hinzu, damit LecturePilot die erste Aufgabe auswählen kann.",
+            )}
+          </p>
+          <button className="primary-button" onClick={materials}>
+            {c("Open materials", "Materialien öffnen")}
+          </button>
+        </div>
+        {below}
+      </>
     );
   if (action?.beyond_today && !entry)
     return (
-      <div className="study placement">
-        <h3>
-          {global ? day.title : c("Today’s work is complete", "Das heutige Pensum ist geschafft")}
-        </h3>
-        <p>
-          {c(
-            "You can stop here. Another question is ready if you want to continue.",
-            "Du kannst hier aufhören. Eine weitere Aufgabe ist bereit.",
-          )}
-        </p>
-        <button className="primary-button" disabled={more.isPending} onClick={() => more.mutate()}>
-          {c("Keep going", "Weitermachen")}
-        </button>
-        <Problem error={more.error} />
-      </div>
+      <>
+        <div className="study placement">
+          <h3>
+            {global ? day.title : c("Today’s work is complete", "Das heutige Pensum ist geschafft")}
+          </h3>
+          <p>
+            {c(
+              "You can stop here. Another question is ready if you want to continue.",
+              "Du kannst hier aufhören. Eine weitere Aufgabe ist bereit.",
+            )}
+          </p>
+          <button
+            className="primary-button"
+            disabled={more.isPending}
+            onClick={() => more.mutate()}
+          >
+            {c("Keep going", "Weitermachen")}
+          </button>
+          <Problem error={more.error} />
+        </div>
+        {below}
+      </>
     );
   if (!action || (!resume && !entry))
     return (
-      <div role="alert">
-        {c("The plan changed.", "Der Plan hat sich geändert.")}{" "}
-        <button onClick={() => refresh()}>{c("Refresh", "Aktualisieren")}</button>
-      </div>
+      <>
+        <div role="alert">
+          {c("The plan changed.", "Der Plan hat sich geändert.")}{" "}
+          <button onClick={() => refresh()}>{c("Refresh", "Aktualisieren")}</button>
+        </div>
+        {below}
+      </>
     );
   return (
-    <div className="study placement">
-      <h3>{heading ?? label}</h3>
-      <div className="row plan-context">
-        {context}
-        {!!entry?.est_minutes && (
-          <span>
-            {c("About", "Etwa")} {entry.est_minutes} min
-          </span>
-        )}
-      </div>
-      {day.reentry && entry?.kind === "reentry" ? (
-        <p>
-          {c(
-            "Welcome back. Start with a short recall after " +
-              day.reentry.days_away +
-              " days away.",
-            "Willkommen zurück. Nach " +
-              day.reentry.days_away +
-              " Tagen Pause geht es mit einer kurzen Wiederholung los.",
+    <>
+      <div className="study plan-content">
+        {global && <h3>{day.title}</h3>}
+        <PlanHero day={day} global={global} entry={entry} title={heading ?? label}>
+          {day.reentry && entry?.kind === "reentry" ? (
+            <p>
+              {c(
+                "Welcome back. Start with a short recall after " +
+                  day.reentry.days_away +
+                  " days away.",
+                "Willkommen zurück. Nach " +
+                  day.reentry.days_away +
+                  " Tagen Pause geht es mit einer kurzen Wiederholung los.",
+              )}
+            </p>
+          ) : (
+            reason && <p>{reason}</p>
           )}
-        </p>
-      ) : (
-        reason && <p>{reason}</p>
-      )}
-      {example && entry?.worked_example_item_id ? (
-        <Suspense>
-          <WorkedExample
-            cid={cid}
-            itemId={entry.worked_example_item_id}
-            start={() => start(entry)}
-            disabled={issue.isPending}
-          />
-        </Suspense>
-      ) : (
-        <button className="primary-button" disabled={issue.isPending} onClick={launch}>
-          {label}
-        </button>
-      )}
-      <IssueProblem error={issue.error} cid={cid} go={go} />
-    </div>
+        </PlanHero>
+        {example && entry?.worked_example_item_id && (
+          <Suspense>
+            <WorkedExample
+              cid={cid}
+              itemId={entry.worked_example_item_id}
+              start={() => start(entry)}
+              disabled={issue.isPending}
+            />
+          </Suspense>
+        )}
+        <IssueProblem error={issue.error} cid={cid} go={go} />
+        {below}
+      </div>
+      {!example && <StartBar day={day} disabled={issue.isPending} start={launch} label={label} />}
+    </>
   );
 }

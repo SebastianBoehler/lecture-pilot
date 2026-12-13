@@ -1,109 +1,134 @@
-import { useMutation } from "@tanstack/react-query";
+import { useState } from "react";
+import { useI18n } from "../i18n/i18n";
 import { usePlanText } from "../i18n/planNotes";
-import { knowledge, study, write } from "./api";
-import { Loading, Problem, useCopy } from "./ui";
-import { useRead } from "./query";
-import type { Allocation, Graph } from "./types";
+import { formatLectureDate } from "../shared/lectureDate";
+import { routePath, type Go } from "../shell/appRoute";
+import type { Allocation, Entry } from "./types";
 
-export function PlanDetails({ day, refresh }: { day: Allocation; refresh: () => unknown }) {
-  const c = useCopy(),
-    text = usePlanText();
-  const { deadline_risk: risk, course_id: cid } = day;
-  const proposal = risk?.proposal;
-  const dropping = proposal?.kind === "deprioritise";
-  const topics = useRead<Graph>(knowledge(cid) + "/concepts", dropping);
-  const accept = useMutation({
-    mutationFn: async () => {
-      if (
-        !proposal ||
-        proposal.accept.path !== study(cid) + "/overrides" ||
-        proposal.accept.method !== "POST"
-      )
-        throw Error(
-          c(
-            "The plan changed. Reload this page.",
-            "Der Plan hat sich geändert. Lade die Seite neu.",
-          ),
-        );
-      await write(proposal.accept.path, proposal.accept.body, proposal.accept.method);
-    },
-    onSuccess: async () => {
-      await refresh();
-    },
-  });
-  const messages = day.messages.filter(
-    (n) => n.code !== day.waiting?.code && !(risk && n.code === "topics_at_risk"),
+export function useEntryText() {
+  const text = usePlanText();
+  const { t } = useI18n();
+  return (entry: Entry) => {
+    const { code, params } = entry.text;
+    if (entry.hide_method_title && ["learn", "learn_lesson", "lesson", "probe"].includes(code))
+      return [t("study.neutral")];
+    return text({
+      code,
+      params: {
+        ...params,
+        pulled_forward: entry.pulled_forward || params.pulled_forward,
+        overdue_days: entry.overdue_days ?? params.overdue_days,
+      },
+    });
+  };
+}
+export function PlanDetails({
+  day,
+  go,
+  entries = day.entries,
+}: {
+  day: Allocation;
+  go: Go;
+  entries?: Entry[];
+}) {
+  const { locale, t } = useI18n();
+  const text = usePlanText(),
+    describe = useEntryText();
+  const [all, show] = useState(false);
+  const { deadline_risk: risk, days_remaining: days, exam_date: date, next_action: action } = day;
+  const proposal = { view: "proposal", courseId: day.course_id } as const;
+  const allEntries = [...entries, ...day.pending];
+  const hidden = allEntries.filter((entry) => entry.hide_method_title);
+  const hiddenIds = new Set(hidden.flatMap((entry) => entry.concept_ids ?? []));
+  const later = entries.filter(
+    (e, i) =>
+      action?.kind !== "set" &&
+      e.entry_id !== action?.entry_id &&
+      !e.worksheet_id &&
+      !e.mock_id &&
+      !(e.item_ids?.length && e.item_id === null && e.kind !== "resume") &&
+      (!action?.beyond_today || i > 0),
   );
+  const messages = day.messages.filter(
+    (n) =>
+      n.code !== day.waiting?.code &&
+      !(risk && n.code === "topics_at_risk") &&
+      !(action && n.code === "spent_today") &&
+      !(
+        (action?.kind === "set" || hidden.length > 0) &&
+        ("title" in n.params || "titles" in n.params || "prerequisite" in n.params)
+      ),
+  );
+  if (!date && !risk && !messages.length && !later.length && days == null) return null;
   return (
-    <>
-      {risk && proposal && (
-        <div className="study line">
-          <h3>{c("Before the exam", "Bis zur Prüfung")}</h3>
-          <p>
-            {c(
-              "The remaining work needs about " +
-                risk.needed_minutes +
-                " min. At this pace there are " +
-                risk.capacity_minutes +
-                " min available.",
-              "Die restlichen Aufgaben brauchen etwa " +
-                risk.needed_minutes +
-                " Min. Bei diesem Tempo bleiben " +
-                risk.capacity_minutes +
-                " Min.",
-            )}
-          </p>
-          {risk.unavoidable && (
-            <p>
-              {c(
-                "Even with this change, not everything fits before the exam.",
-                "Auch damit passt nicht alles bis zur Prüfung.",
-              )}
-            </p>
+    <div className="plan-below">
+      {!!later.length && (
+        <section>
+          <div className="row">
+            <h2>{t("study.after")}</h2>
+            <strong>
+              {t("study.minutes", { n: later.reduce((v, e) => v + e.est_minutes, 0) })}
+            </strong>
+          </div>
+          <ol start={2}>
+            {later.slice(0, all ? undefined : 3).map((e, i) => {
+              const [title, reason] = describe(
+                e.concept_ids?.some((id) => hiddenIds.has(id))
+                  ? { ...e, hide_method_title: true }
+                  : e,
+              );
+              const check = e.text.code === "placement";
+              return (
+                <li key={e.entry_id}>
+                  <span aria-hidden="true">{String(i + 2).padStart(2, "0")}</span>
+                  <div>
+                    <strong>{check ? t("study.check") : title}</strong>
+                    {!check && reason && <small>{reason}</small>}
+                  </div>
+                  <b>{t("study.minutes", { n: e.est_minutes })}</b>
+                </li>
+              );
+            })}
+          </ol>
+          {!all && later.length > 3 && (
+            <button className="text-action" onClick={() => show(true)}>
+              {t("study.more", { n: later.length })}
+            </button>
           )}
-          {dropping &&
-            (topics.data ? (
-              <details>
-                <summary>
-                  {c("Topics to set aside", "Vorgeschlagene Themen")} ({proposal.concept_ids.length}
-                  )
-                </summary>
-                <ul className="proposal-topics">
-                  {topics.data.concepts
-                    .filter((x) => proposal.concept_ids.includes(x.id))
-                    .map((x) => (
-                      <li key={x.id}>{x.title}</li>
-                    ))}
-                </ul>
-              </details>
-            ) : (
-              <Loading query={topics} />
-            ))}
-          <button
-            disabled={accept.isPending || (dropping && !topics.data)}
-            onClick={() => accept.mutate()}
-          >
-            {dropping
-              ? c(
-                  "Set aside " + proposal.concept_ids.length + " topics",
-                  proposal.concept_ids.length + " Themen zurückstellen",
-                )
-              : c(
-                  "Add " + proposal.minutes_per_day + " min per day",
-                  "Täglich " + proposal.minutes_per_day + " Min. ergänzen",
-                )}
-          </button>
-          <Problem error={accept.error} />
-        </div>
+        </section>
       )}
-      {day.ready && messages.length > 0 && (
-        <details>
-          <summary>{c("About today’s plan", "Zum heutigen Plan")}</summary>
-          {messages.map((note, index) => (
-            <p key={index}>{text(note)[0]}</p>
-          ))}
-        </details>
-      )}
-    </>
+      <aside>
+        {(date || days != null) && (
+          <h2>
+            {days === 0
+              ? t("study.examToday")
+              : days === 1
+                ? t("study.examTomorrow")
+                : days && days > 1
+                  ? t("study.examDays", { days })
+                  : t("study.exam")}
+          </h2>
+        )}
+        {date && <strong>{formatLectureDate(date, locale)}</strong>}
+        {risk && (
+          <>
+            <p>{t("study.gap")}</p>
+            <a
+              href={routePath(proposal)}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                go(proposal);
+              }}
+            >
+              {t("study.view")}
+            </a>
+          </>
+        )}
+        {messages.map((n, i) => (
+          <p key={i}>{text(n)[0]}</p>
+        ))}
+      </aside>
+    </div>
   );
 }

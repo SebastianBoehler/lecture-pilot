@@ -125,10 +125,15 @@ export function ring(element: HTMLElement, reduced: boolean) {
   window.setTimeout(() => element.classList.remove("canvas-ring", "canvas-ring-static"), 4_000);
 }
 
+export function readingPane() {
+  const pane = document.querySelector<HTMLElement>(".session-layout > main");
+  return pane && getComputedStyle(pane).overflowY === "auto" ? pane : null;
+}
+
 export function unobscured() {
   const header = document.querySelector("header")?.getBoundingClientRect().bottom ?? 0;
   const dock = document.querySelector<HTMLElement>(".conversation");
-  const docked = dock && getComputedStyle(dock).position === "fixed";
+  const docked = dock && (readingPane() || getComputedStyle(dock).position === "fixed");
   const bottom = docked ? dock.getBoundingClientRect().top : window.innerHeight;
   return { top: Math.max(0, header) + 16, bottom: bottom - 16 };
 }
@@ -145,7 +150,7 @@ export function reveal(rect: DOMRect) {
   const tall = rect.height > view.bottom - view.top;
   const delta = tall || rect.top < view.top ? rect.top - view.top : rect.bottom - view.bottom;
   owned = performance.now();
-  window.scrollBy({ top: delta, behavior: "instant" as ScrollBehavior });
+  (readingPane() ?? window).scrollBy({ top: delta, behavior: "instant" as ScrollBehavior });
 }
 
 /** True while a scroll is the one we just caused (it must not pause following). */

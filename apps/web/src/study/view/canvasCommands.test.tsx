@@ -201,3 +201,32 @@ it("fails the acknowledgement when the page cannot load", async () => {
   const ack = send(command("open_page", page));
   await waitFor(() => expect(ack).toHaveBeenCalledWith("failed"));
 });
+
+it("moves and restores the reading pane above the mobile tutor", async () => {
+  renderWithI18n(
+    <div className="session-layout">
+      <main style={{ overflowY: "auto" }}>
+        <Harness />
+      </main>
+      <aside className="conversation" />
+    </div>,
+  );
+  const pane = screen.getByRole("main");
+  pane.scrollTop = 320;
+  pane.scrollBy = vi.fn();
+  pane.scrollTo = vi.fn();
+  screen.getByRole("complementary").getBoundingClientRect = () => ({
+    ...visible,
+    top: 460,
+  });
+  const heading = screen.getByRole("heading", { name: "Rule" });
+  heading.getBoundingClientRect = vi
+    .fn()
+    .mockReturnValueOnce({ ...visible, top: 490, bottom: 530 })
+    .mockReturnValue(visible);
+  const ack = send(command("focus", { ...lesson, target: "section-2" }));
+  await waitFor(() => expect(ack).toHaveBeenCalledWith("shown"));
+  expect(pane.scrollBy).toHaveBeenCalledWith({ top: 86, behavior: "instant" });
+  act(() => canvas.returnToWork());
+  expect(pane.scrollTo).toHaveBeenCalledWith({ top: 320, behavior: "instant" });
+});

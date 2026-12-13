@@ -15,6 +15,16 @@
       "changes": [
         {
           "title": {
+            "en": "A clearer path to the exam",
+            "de": "Ein klarer Weg zur Prüfung"
+          },
+          "description": {
+            "en": "Today shows the next task and keeps the start button in reach. Illustrations appear only when learning. Explore areas by exam weight, filter topics by mastery, follow the days until the exam and review proposed plan changes on a separate page.",
+            "de": "Heute zeigt die nächste Aufgabe und hält den Startknopf in Reichweite. Schaubilder erscheinen nur beim Lernen. Filtere Themen nach Bereich und Lernstand, verfolge die Tage bis zur Prüfung und prüfe Planänderungen auf einer eigenen Seite."
+          }
+        },
+        {
+          "title": {
             "en": "Independent LecturePilot accounts",
             "de": "Eigene LecturePilot-Konten"
           },

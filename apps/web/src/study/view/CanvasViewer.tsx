@@ -1,3 +1,4 @@
+import { X, Undo2 } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { apiUrl } from "../../shared/api";
 import { materialName } from "../../courses/materialName";
@@ -79,8 +80,14 @@ export function CanvasViewer({ cid, canvas }: { cid: string; canvas: CanvasContr
   return (
     <section className="study canvas-viewer" aria-label={c("Tutor view", "Tutor-Ansicht")}>
       <div className="row canvas-viewer-actions">
-        <button onClick={canvas.close}>{c("Close view", "Ansicht schließen")}</button>
-        <button onClick={canvas.undo}>{c("Undo view", "Ansicht zurücknehmen")}</button>
+        <button onClick={canvas.close} title={c("Close view", "Ansicht schließen")}>
+          <X size={18} aria-hidden="true" />
+          <span>{c("Close view", "Ansicht schließen")}</span>
+        </button>
+        <button onClick={canvas.undo} title={c("Undo view", "Ansicht zurücknehmen")}>
+          <Undo2 size={18} aria-hidden="true" />
+          <span>{c("Undo view", "Ansicht zurücknehmen")}</span>
+        </button>
         <button onClick={canvas.returnToWork}>
           {c("Return to my work", "Zurück zu meiner Aufgabe")}
         </button>

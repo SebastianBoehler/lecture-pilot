@@ -10,7 +10,7 @@
   overflow-wrap: anywhere;
 }
 .study.item {
-  width: min(100%, 680px);
+  width: min(100%, 840px);
   margin-inline: auto;
   font-size: 1rem;
 }
@@ -18,13 +18,10 @@
   margin: 0;
 }
 .study h2 {
-  font-size: 21px;
-  letter-spacing: -0.02em;
+  font-size: clamp(1.55rem, 2.4vw, 2rem);
 }
 .study h3 {
-  font-size: 1.2rem;
-  letter-spacing: -0.015em;
-  font-weight: 640;
+  font-size: clamp(1.22rem, 1.9vw, 1.55rem);
 }
 .study :where(p + p, p + ul, p + ol, details[open] > summary) {
   margin-block: 8px;
@@ -74,11 +71,11 @@
   color: var(--color-text-primary);
   background: transparent;
   min-height: var(--control-height);
-  border: 1px solid var(--color-border-primary);
-  border-radius: var(--control-radius);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--pill);
   padding: 6px 12px;
   font-size: 0.94rem;
-  font-weight: 550;
+  font-weight: 650;
 }
 .study button {
   justify-self: start;
@@ -129,7 +126,7 @@
 .study summary {
   cursor: pointer;
   color: var(--color-accent-primary);
-  font-weight: 550;
+  font-weight: 650;
 }
 .study table {
   width: 100%;
@@ -221,19 +218,6 @@
   .report.study-spread {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-
-.study.placement {
-  gap: 16px;
-  max-width: 620px;
-  padding: 8px 0 16px;
-}
-.study.placement h3 {
-  font: 530 clamp(1.6rem, 3vw, 2rem)/1.32 var(--reading);
-}
-.placement p {
-  max-width: 54ch;
-  font-size: 1.07rem;
 }
 
 .proposal-topics {

@@ -12,6 +12,7 @@ Course creation now uses bounded generation steps, preserves saved work, and sho
 
 ### What changed
 
+- **A clearer path to the exam** — Today shows the next task and keeps the start button in reach. Illustrations appear only when learning. Explore areas by exam weight, filter topics by mastery, follow the days until the exam and review proposed plan changes on a separate page.
 - **Independent LecturePilot accounts** — Create an account with your verified university email and a separate LecturePilot password. ZDV credential login and automatic Alma/ILIAS synchronization have been removed. Existing accounts can retain their course access; new students use lecturer-issued join links. The PPI exam-protocol import has been removed.
 - **Bounded generation with review notes** _(From feedback)_ — Learning goals, teaching tasks and lecture sections use fixed generation steps with targeted repairs. Remaining model review findings appear as warnings; structural checks still protect the draft.
 - **Draft and publish lectures independently** _(From feedback)_ — Draft generation starts when a lecture’s learning goals are approved. Approved drafts can be published while other lectures are still being prepared. Interrupted generation shows a resume action.
@@ -24,6 +25,7 @@ Course creation now uses bounded generation steps, preserves saved work, and sho
 
 Die Kurserstellung nutzt begrenzte Generierungsschritte, erhält gespeicherte Arbeit und zeigt Prüfhinweise für die Entscheidung der Lehrenden. Kurslinks erleichtern das Teilen.
 
+- **Ein klarer Weg zur Prüfung** — Heute zeigt die nächste Aufgabe und hält den Startknopf in Reichweite. Schaubilder erscheinen nur beim Lernen. Filtere Themen nach Bereich und Lernstand, verfolge die Tage bis zur Prüfung und prüfe Planänderungen auf einer eigenen Seite.
 - **Eigene LecturePilot-Konten** — Erstelle ein Konto mit bestätigter Uni-E-Mail und einem eigenen LecturePilot-Passwort. ZDV-Passwortanmeldung und automatische Alma/ILIAS-Synchronisierung wurden entfernt. Bestehende Konten können ihren Kurszugang behalten; neue Studierende nutzen Beitrittslinks der Lehrenden. Der PPI-Import von Prüfungsprotokollen wurde entfernt.
 - **Begrenzte Generierung mit Prüfhinweisen** _(Aus Feedback)_ — Lernziele, Übungsaufgaben und Vorlesungsabschnitte entstehen in festen Schritten mit gezielten Reparaturen. Verbleibende Modellhinweise erscheinen als Warnungen; strukturelle Prüfungen schützen weiterhin den Entwurf.
 - **Vorlesungen einzeln erstellen und veröffentlichen** _(Aus Feedback)_ — Die Entwurfserstellung startet nach der Freigabe der Lernziele einer Vorlesung. Freigegebene Entwürfe können veröffentlicht werden, während andere Vorlesungen noch entstehen. Unterbrochene Generierungen zeigen eine Aktion zum Fortsetzen.

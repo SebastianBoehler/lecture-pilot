@@ -3,7 +3,7 @@ import type { KeyboardEvent } from "react";
 import { useI18n } from "../i18n/i18n";
 import type { CourseTab } from "../shell/appRoute";
 
-const TABS: CourseTab[] = ["today", "map", "exam", "progress"];
+const TABS: CourseTab[] = ["today", "map", "progress", "exam"];
 
 export function CourseTabs({
   activeTab,

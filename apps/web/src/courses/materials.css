@@ -3,10 +3,11 @@
   display: grid;
   justify-items: center;
   gap: 8px;
-  border: 1px dashed var(--color-border-strong);
-  border-radius: 10px;
+  border: var(--line);
+  border-radius: var(--card-radius);
+  box-shadow: var(--shadow);
   padding: 24px 18px;
-  background: color-mix(in srgb, var(--color-bg-secondary) 76%, transparent);
+  background: var(--sky);
   color: var(--color-text-secondary);
   text-align: center;
 }
@@ -39,7 +40,7 @@
 
 .material-drop-button {
   border: 1px solid var(--color-border-primary);
-  border-radius: 6px;
+  border-radius: var(--pill);
   padding: 7px 12px;
   color: var(--color-text-primary);
   background: var(--color-bg-primary);

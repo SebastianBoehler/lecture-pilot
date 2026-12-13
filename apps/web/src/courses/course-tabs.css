@@ -6,22 +6,20 @@
   max-width: 100%;
 }
 .workspace-tabs button {
-  color: var(--color-text-secondary);
+  color: inherit;
   background: transparent;
   border: none;
-  border-bottom: 2px solid transparent;
+  border-radius: var(--pill);
   padding: 0 clamp(6px, 1vw, 14px);
   min-height: var(--control-height);
-  font-weight: 570;
+  font-weight: 700;
   line-height: 1.25;
 }
 .workspace-tabs button:hover {
   background: var(--color-bg-tertiary);
 }
 .workspace-tabs button.is-active {
-  color: var(--color-accent-primary);
-  border-bottom-color: currentColor;
-  font-weight: 650;
+  background: var(--lavender);
 }
 @media (max-width: 940px) {
   .workspace-tabs button {
@@ -36,6 +34,6 @@
 }
 @media (max-width: 365px) {
   :lang(de) .workspace-tabs button {
-    flex-basis: 45%;
+    font-size: 0.84rem;
   }
 }

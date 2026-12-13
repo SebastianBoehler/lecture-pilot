@@ -28,7 +28,7 @@ export function ExamSetup({ cid, go }: { cid: string; go: Go }) {
     d === "browser" ? c("Browser", "Browser") : c("Paper", "Papier");
   return (
     <section className="study exam-setup">
-      <h2>{c("Practice exam", "Probeklausur")}</h2>
+      <h2 className="page-heading">{c("Practice exam", "Probeklausur")}</h2>
       {open?.length ? (
         open.map((m) => (
           <div className="study" key={m.mock_id}>
@@ -240,7 +240,7 @@ function Launcher({
           />
         )}
       </fieldset>
-      <aside className="study study-margin" aria-live="polite">
+      <aside className="study study-margin sheet" aria-live="polite">
         {preview.isFetching && (
           <p>{c("Checking available questions…", "Verfügbare Aufgaben werden geprüft…")}</p>
         )}

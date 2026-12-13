@@ -4,9 +4,9 @@ import { useI18n } from "../i18n/i18n";
 import type { SpeechLanguage, SpeechState } from "../speech/whistleTypes";
 
 const MAX_RECORDING_SECONDS = 30;
-const LANGUAGES: { value: SpeechLanguage; short: string; name: string }[] = [
-  { value: "en", short: "EN", name: "English" },
-  { value: "de", short: "DE", name: "Deutsch" },
+const LANGUAGES: { value: SpeechLanguage; name: string }[] = [
+  { value: "en", name: "English" },
+  { value: "de", name: "Deutsch" },
 ];
 
 export function SpeechInputControls({
@@ -52,7 +52,7 @@ export function SpeechInputControls({
               disabled={disabled || state !== "idle"}
               onChange={() => onLanguage(option.value)}
             />
-            <span aria-hidden="true">{option.short}</span>
+            <span aria-hidden="true">{option.name}</span>
           </label>
         ))}
       </div>

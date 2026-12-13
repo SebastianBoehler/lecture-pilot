@@ -1,3 +1,4 @@
+import { LockKeyhole } from "lucide-react";
 import { registerTarget } from "./canvasTargets";
 import { materialName } from "../courses/materialName";
 import { useEffect, useId, useRef, useState } from "react";
@@ -174,10 +175,16 @@ export function Tutor({
   };
   return (
     <>
-      <div className="scope">{title}</div>
-      {blocked && <small role="status">{blocked}</small>}
+      <div
+        className={blocked || assisted ? "scope" : "visually-hidden"}
+        role={blocked ? "status" : undefined}
+      >
+        {(blocked || (assisted && !accepted)) && <LockKeyhole size={18} aria-hidden="true" />}
+        {blocked ?? (assisted && accepted ? c("Assisted practice", "Unterstützte Übung") : title)}
+      </div>
       <div className="row dock-entry" hidden={!!blocked}>
         <button
+          disabled={!!blocked}
           aria-expanded={open}
           aria-controls={region}
           aria-label={
@@ -189,7 +196,7 @@ export function Tutor({
         </button>
         <button
           aria-pressed={calling}
-          disabled={!!voiceReason || calling || voiceBlocked || disabled}
+          disabled={!!blocked || !!voiceReason || calling || voiceBlocked || disabled}
           aria-describedby={voiceReason ? region + "-voice" : undefined}
           onClick={() => {
             setOpen(true);

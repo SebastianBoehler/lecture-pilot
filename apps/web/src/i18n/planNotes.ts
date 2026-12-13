@@ -218,7 +218,7 @@ export function usePlanText() {
     if (!template) return [locale === "de" ? "Plantext nicht verfügbar" : "Plan text unavailable"];
     const lang = locale === "de" ? 1 : 0;
     const suffix = [
-      params.pulled_forward === true ? extras.pulled_forward[lang] : "",
+      String(params.pulled_forward) === "true" ? extras.pulled_forward[lang] : "",
       Number(params.overdue_days) > 0
         ? extras.overdue_days[lang].replace("{n}", String(params.overdue_days))
         : "",
