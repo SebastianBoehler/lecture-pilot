@@ -189,7 +189,11 @@ it.each([
   });
   await click(/Read lesson|Open exams|Start practice/);
   expect(window.location.pathname).toBe(root + destination);
-  expect(fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+  // The exam page may already ask for its read-only mock preview; nothing is issued.
+  const issued = fetch.mock.calls.filter(
+    ([url, init]) => init?.method === "POST" && !String(url).endsWith("/mocks/preview"),
+  );
+  expect(issued).toEqual([]);
 });
 it("collapses set resumes and never issues their questions as practice", async () => {
   const { click, fetch } = open(
