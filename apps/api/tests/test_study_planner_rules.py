@@ -1,0 +1,191 @@
+from __future__ import annotations
+
+from datetime import date, timedelta
+
+from lecturepilot.study.events import ItemIssued, PlanOverridden
+from lecturepilot.study.knowledge import McqChoice
+from study_test_helpers import T0, Stream, concept, course, item, knowledge, plan_one, standard_kb
+
+DAY = timedelta(days=1)
+EXAM = date(2026, 12, 21)  # T0 is 2026-12-01 09:00 UTC
+
+
+def _skip_placement(s: Stream) -> Stream:
+    s.add(PlanOverridden, T0 - DAY, action="skip_placement")
+    return s
+
+
+def _kinds(plan) -> list[str]:
+    return [e.kind for e in plan.entries]
+
+
+def _schedule(plan, family):
+    return next(s for s in plan.schedule if s.family_id == family)
+
+
+def test_success_gap_is_a_fifth_of_days_remaining_with_min_one() -> None:
+    s = Stream()
+    s.attempt("t1", "a1", T0)  # 20 study days left on 2026-12-01 -> gap 4
+    sched = _schedule(plan_one(s, standard_kb(), course(EXAM), T0 + DAY), "fa1")
+    assert (sched.rule, sched.intended_gap_days, sched.due_on) == ("success", 4, date(2026, 12, 5))
+    near = course(date(2026, 12, 3))  # 2 days left -> max(1, round(0.4)) = 1
+    later = T0 + timedelta(hours=1)
+    assert _schedule(plan_one(s, standard_kb(), near, later), "fa1").intended_gap_days == 1
+
+
+def test_failure_and_high_confidence_error_come_back_next_day() -> None:
+    s = Stream()
+    s.attempt("t1", "a1", T0, met=(), unmet=("k1",), confidence=4)
+    s.attempt("t2", "c1", T0, met=(), unmet=("k1",), confidence=1)
+    plan = plan_one(s, standard_kb(), course(EXAM), T0 + DAY)
+    assert _schedule(plan, "fa1").rule == "high_confidence_error"
+    assert _schedule(plan, "fc1").rule == "failure"
+    assert {_schedule(plan, f).due_on for f in ("fa1", "fc1")} == {date(2026, 12, 2)}
+
+
+def test_due_review_prefers_a_fresh_sibling_and_hides_the_method() -> None:
+    s = Stream()
+    s.attempt("t1", "a1", T0, met=(), unmet=("k1",))
+    review = next(
+        e for e in plan_one(s, standard_kb(), course(EXAM), T0 + DAY).entries if e.kind == "review"
+    )
+    assert review.item_ids == ["a2"] and review.hide_method_title
+    assert "fresh sibling" in review.reason
+
+
+def test_low_confidence_correct_mcq_is_revisited_without_choices() -> None:
+    choices = [McqChoice(id="x", text="X"), McqChoice(id="y", text="Y")]
+    kb = knowledge(
+        [concept("a")],
+        [
+            item("m1", ["a"], family="fm", form="mcq", choices=choices, private={"mcq_key": "x"}),
+            item("m2", ["a"], family="fm", form="mcq", choices=choices, private={"mcq_key": "y"}),
+            item("m3", ["a"], family="fm", form="recall"),
+        ],
+    )
+    s = Stream()
+    s.attempt("t1", "m1", T0, confidence=2, grader="deterministic")
+    plan = plan_one(s, kb, course(EXAM), T0 + DAY)
+    assert _schedule(plan, "fm").rule == "low_confidence_mcq"
+    review = next(e for e in plan.entries if e.kind == "review")
+    assert review.item_ids == ["m3"]  # free-recall sibling preferred over another MCQ
+
+
+def test_resume_open_attempt_first_and_estimates_include_correction() -> None:
+    s = _skip_placement(Stream())
+    s.attempt("t1", "a1", T0)
+    s.add(ItemIssued, T0 + DAY, "c1", 1, attempt_id="t2", mode="new")
+    plan = plan_one(s, standard_kb(), course(EXAM), T0 + DAY + timedelta(hours=1))
+    first = plan.entries[0]
+    assert (first.kind, first.attempt_ids, first.item_ids) == ("resume", ["t2"], ["c1"])
+    assert first.est_minutes == 4 + 2  # answer + correction
+
+
+def test_due_and_new_work_alternate() -> None:
+    names = "pqrstu"
+    kb = knowledge(
+        [concept(c, 1.0) for c in names],
+        [item(f"{c}{n}", [c], family=f"f{c}", est=4) for c in names for n in (1, 2)],
+    )
+    s = Stream()
+    for n, cid in enumerate("pqr"):
+        s.attempt(f"t{n}", f"{cid}1", T0, met=(), unmet=("k1",))
+    plan = plan_one(s, kb, course(EXAM), T0 + DAY, minutes=200)
+    assert _kinds(plan) == ["review", "learn"] * 3
+
+
+def test_new_work_priority_follows_weight_and_prerequisites() -> None:
+    s = _skip_placement(Stream())
+    plan = plan_one(s, standard_kb(), course(EXAM), T0, minutes=200)
+    learned = [e.concept_ids[0] for e in plan.entries if e.kind == "learn"]
+    assert learned == ["a", "d", "c"]  # b waits for its prerequisite a
+    blocked = next(u for u in plan.uncovered_topics if u.concept_id == "b")
+    assert "prerequisite" in blocked.reason
+
+
+def test_prerequisite_inherits_dependent_weight() -> None:
+    kb = knowledge(
+        [concept("base", 0.5), concept("top", 5.0, prerequisites=["base"]), concept("mid", 2.0)],
+        [item(f"{c}{n}", [c], family=f"f{c}") for c in ("base", "top", "mid") for n in (1, 2)],
+    )
+    plan = plan_one(_skip_placement(Stream()), kb, course(EXAM), T0, minutes=200)
+    assert [e.concept_ids[0] for e in plan.entries if e.kind == "learn"][0] == "base"
+
+
+def test_first_acquisition_is_a_worked_example_then_attempt_block() -> None:
+    plan = plan_one(_skip_placement(Stream()), standard_kb(), course(EXAM), T0)
+    learn = next(e for e in plan.entries if e.kind == "learn")
+    assert learn.worked_example_item_id and learn.worked_example_item_id not in learn.item_ids
+    assert learn.est_minutes == 3 + 4 + 2
+
+
+def test_two_failures_trigger_one_prerequisite_probe_before_more_teaching() -> None:
+    s = Stream()
+    s.attempt("t0", "a1", T0 - 3 * DAY, help_level="cue")  # a supported, b unlocked
+    s.attempt("t1", "b1", T0, met=(), unmet=("k1",))
+    s.attempt("t2", "b3", T0 + timedelta(hours=2), met=(), unmet=("k1",))
+    plan = plan_one(s, standard_kb(), course(EXAM), T0 + DAY, minutes=200)
+    probes = [e for e in plan.entries if e.kind == "probe"]
+    assert len(probes) == 1 and probes[0].concept_ids == ["a"] and probes[0].mode == "probe"
+    assert not any(e.kind == "review" and "b" in e.concept_ids for e in plan.entries)
+    assert any("waits for the prerequisite" in m for m in plan.messages)
+
+
+def test_reviews_interleave_confusable_concepts() -> None:
+    s = Stream()
+    for n, iid in enumerate(["a1", "a3", "c1", "d1"]):
+        s.attempt(f"t{n}", iid, T0, met=(), unmet=("k1",))
+    plan = plan_one(s, standard_kb(), course(EXAM), T0 + DAY, minutes=200)
+    reviews = [e.concept_ids[0] for e in plan.entries if e.kind == "review"]
+    assert sorted(reviews) == ["a", "a", "c", "d"]
+    assert all(x != y for x, y in zip(reviews, reviews[1:]))
+    assert "ad" in "".join(reviews) or "da" in "".join(reviews)
+
+
+def test_mixed_share_rises_and_endgame_adds_mock_and_sealed_paper() -> None:
+    kb = standard_kb()
+    s = Stream()
+    s.attempt("t0", "a1", T0 - 20 * DAY)
+    early = plan_one(s, kb, course(EXAM), T0 - 15 * DAY)
+    late = plan_one(s, kb, course(EXAM), T0 + 10 * DAY)
+    assert early.mixed_share < late.mixed_share
+    sealed_kb = knowledge(
+        kb.concepts,
+        [*kb.items, item("x1", ["a"], family="fx", origin="past_exam", est=30, status="sealed")],
+    )
+    for n, iid in enumerate(["b1", "c1", "d1"]):
+        s.attempt(f"p{n}", iid, T0 - 19 * DAY)
+    endgame = plan_one(s, sealed_kb, course(EXAM), T0 + 15 * DAY, minutes=120)  # exam - 5 d
+    assert endgame.phase == "endgame"
+    sealed = next(e for e in endgame.entries if e.kind == "sealed_mock")
+    assert sealed.item_ids == ["x1"] and sealed.est_minutes == 30 + 8
+    mock_day = plan_one(s, kb, course(EXAM), T0 + 16 * DAY, minutes=120)
+    mock = next(e for e in mock_day.entries if e.kind == "mock")
+    assert len(mock.item_ids) >= 2 and mock.mode == "mock"
+
+
+def test_final_window_retrieval_for_every_passed_concept() -> None:
+    s = Stream()
+    s.attempt("t0", "c1", T0, help_level="cue")
+    s.attempt("t1", "a1", T0 + 2 * DAY)
+    plan = plan_one(s, standard_kb(), course(EXAM), T0 + 18 * DAY)  # exam - 2 d
+    final = [x for x in plan.schedule if x.rule == "final_window"]
+    reviewed = {e.concept_ids[0] for e in plan.entries if e.kind == "review"}
+    assert {"a", "c"} <= reviewed
+    assert all(x.due_on == date(2026, 12, 19) for x in final)
+
+
+def test_placement_when_course_has_no_attempts_until_skipped() -> None:
+    plan = plan_one(Stream(), standard_kb(), course(EXAM), T0)
+    assert plan.phase == "placement" and set(_kinds(plan)) == {"placement"}
+    assert [e.concept_ids[0] for e in plan.entries] == ["a", "b", "d"]  # high-weight half
+    assert all(e.mode == "placement" for e in plan.entries)
+    skipped = plan_one(_skip_placement(Stream()), standard_kb(), course(EXAM), T0)
+    assert skipped.phase == "acquisition"
+
+
+def test_every_entry_has_a_reason() -> None:
+    s = Stream()
+    s.attempt("t1", "a1", T0, met=(), unmet=("k1",))
+    plan = plan_one(s, standard_kb(), course(EXAM), T0 + DAY, minutes=200)
+    assert plan.entries and all(e.reason.strip() for e in plan.entries)
