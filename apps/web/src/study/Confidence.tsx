@@ -18,7 +18,9 @@ export function Confidence({
   submit,
   ratings,
   setRatings,
+  worksheet,
 }: {
+  worksheet?: boolean;
   items: Item[];
   disabled: boolean;
   submit?: () => void;
@@ -50,8 +52,12 @@ export function Confidence({
               "Gib deine Sicherheit an oder lasse das Feld leer.",
             )
           : c(
-              "Confidence is optional. Your exam is still open until you submit.",
-              "Die Einschätzung ist freiwillig. Die Prüfung läuft bis zur Abgabe weiter.",
+              worksheet
+                ? "Confidence is optional. You can still change answers until you hand in."
+                : "Confidence is optional. Your exam is still open until you submit.",
+              worksheet
+                ? "Die Einschätzung ist freiwillig. Bis zur Abgabe kannst du Antworten ändern."
+                : "Die Einschätzung ist freiwillig. Die Prüfung läuft bis zur Abgabe weiter.",
             )}
       </p>
       <fieldset className="ratings" disabled={disabled}>
@@ -82,7 +88,11 @@ export function Confidence({
           </label>
         ))}
         {submit && (
-          <button className="primary-button">{c("Submit exam", "Klausur abgeben")}</button>
+          <button className="primary-button">
+            {worksheet
+              ? c("Hand in worksheet", "Aufgabenblatt abgeben")
+              : c("Submit exam", "Klausur abgeben")}
+          </button>
         )}
       </fieldset>
     </form>

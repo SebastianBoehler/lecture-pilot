@@ -189,6 +189,7 @@ export function BrowserExam({
                 ratings={ratings}
                 setRatings={setRatings}
                 submit={() => mutate(false)}
+                worksheet={worksheet}
               />
             </>
           ) : (

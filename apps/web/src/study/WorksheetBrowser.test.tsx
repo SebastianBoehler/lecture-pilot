@@ -61,6 +61,6 @@ it("answers today's worksheet on screen when there is no printer", async () => {
   await user.click(screen.getByRole("radio", { name: item.choices[1].text }));
   await waitFor(() => expect(puts[0]?.get("choice")).toBe("b"));
   await click("Review & finish");
-  await click(/Submit/);
+  await click("Hand in worksheet");
   expect(await screen.findByRole("heading", { name: "Worksheet results" })).toBeVisible();
 });
