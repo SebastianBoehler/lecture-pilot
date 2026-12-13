@@ -13,7 +13,16 @@ import type { Allocation, Entry } from "./types";
 import { Loading, Problem, useCopy } from "./ui";
 
 const WorkedExample = lazy(() => import("./WorkedExample"));
-export function Today({ cid, go, lang }: { cid?: string; go: Go; lang?: string }) {
+/** `languages`: course id -> course language, so topic titles hyphenate by their own rules. */
+export function Today({
+  cid,
+  go,
+  languages,
+}: {
+  cid?: string;
+  go: Go;
+  languages?: Record<string, string>;
+}) {
   const c = useCopy();
   const plan = usePlan();
   if (!plan.data || plan.error) return <Loading query={plan} />;
@@ -31,7 +40,7 @@ export function Today({ cid, go, lang }: { cid?: string; go: Go; lang?: string }
             refresh={plan.refetch}
             date={plan.data.date}
             fresh={!plan.isFetching}
-            lang={lang}
+            lang={languages?.[day.course_id]}
           />
         </section>
       ))}

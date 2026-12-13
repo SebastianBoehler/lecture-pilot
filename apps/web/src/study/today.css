@@ -163,8 +163,9 @@
 .start-bar progress::-moz-progress-bar {
   background: currentColor;
 }
-.course-home .plan-hero h2 {
-  font-size: clamp(2rem, 4vw, 3rem);
+.course-home .plan-hero h2,
+.course-home .plan-hero[data-teach] h2 {
+  font-size: clamp(2rem, 3.4vw, 3rem);
 }
 .course-home .plan-day + .plan-day {
   margin-top: 24px;

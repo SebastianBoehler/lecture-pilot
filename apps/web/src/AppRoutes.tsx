@@ -55,7 +55,12 @@ export function AppRoutes({ courses, learnerProfile, route, go }: AppRoutesProps
     case "courses":
       return (
         <CourseList
-          today={<Today go={go} />}
+          today={
+            <Today
+              go={go}
+              languages={Object.fromEntries((courses.courses ?? []).map((x) => [x.id, x.language]))}
+            />
+          }
           courses={courses.courses}
           error={courses.error}
           onCreate={() => go({ view: "course-new" })}
