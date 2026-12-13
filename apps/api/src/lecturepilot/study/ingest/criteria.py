@@ -1,0 +1,89 @@
+"""Step 4c: grading criteria (idea units) per item, one isolated call per item.
+
+Each call sees only its own task and reference, never another item's private data. Criteria
+come from the authentic reference when one exists (`reference`); otherwise they are written
+from the task alone and marked `generated` for owner review.
+"""
+
+from __future__ import annotations
+
+from lecturepilot.study.ingest.artifacts import artifact_key
+from lecturepilot.study.ingest.calls import Output, StepRunner, parser, schema
+from lecturepilot.study.ingest.join import Draft
+from lecturepilot.study.ingest.model_client import ModelRequest
+
+CRITERIA_PROMPT = "criteria-v1"
+
+INSTRUCTIONS = """You write grading criteria (idea units) for one exam-style task.
+- With a reference solution: every criterion is one checkable idea, step or result that the
+  reference contains and a correct answer must show. Do not add requirements the reference
+  does not contain.
+- Without a reference: write the criteria a careful grader would use for this task.
+- Phrase each criterion so a grader can verify it in a learner's answer. 1 to 10 criteria,
+  in solution order, covering every subpart.
+- If total points are given, criterion points must sum exactly to them, split by importance.
+  Otherwise give each criterion 1 point."""
+
+
+class CriterionOut(Output):
+    text: str
+    points: float
+
+
+class CriteriaOut(Output):
+    criteria: list[CriterionOut]
+
+
+def task_points(draft: Draft) -> float | None:
+    task = draft.task
+    if task["points"] is not None:
+        return float(task["points"])
+    parts = [s["points"] for s in task["subparts"]]
+    if parts and all(p is not None for p in parts):
+        return float(sum(parts))
+    return None
+
+
+def _check(points: float | None):
+    def check(output: CriteriaOut) -> None:
+        if not 1 <= len(output.criteria) <= 10:
+            raise ValueError("give between 1 and 10 criteria")
+        if any(not c.text.strip() or c.points < 0 for c in output.criteria):
+            raise ValueError("criteria need text and non-negative points")
+        total = sum(c.points for c in output.criteria)
+        if points is not None and abs(total - points) > 0.01:
+            raise ValueError(f"criterion points sum to {total}, expected {points}")
+
+    return check
+
+
+def criteria_key(draft: Draft) -> str:
+    return artifact_key(
+        "criteria", CRITERIA_PROMPT, draft.id, draft.task, draft.reference, task_points(draft)
+    )
+
+
+async def derive_criteria(runner: StepRunner, draft: Draft) -> dict:
+    points = task_points(draft)
+    lines = [f"Task {draft.label}:", draft.task["stem"]]
+    for subpart in draft.task["subparts"]:
+        lines.append(f"({subpart['label']}) [{subpart['points']} points] {subpart['stem']}")
+    for choice in draft.task["choices"]:
+        lines.append(f"{choice['id']}) {choice['text']}")
+    lines.append(f"Total points: {points if points is not None else 'not stated'}")
+    if draft.reference:
+        lines += ["", "Reference solution:", draft.reference]
+    else:
+        lines += ["", "No reference solution is available."]
+    request = ModelRequest(
+        step="criteria",
+        instructions=INSTRUCTIONS,
+        context="",
+        prompt="\n".join(lines),
+        schema=schema(CriteriaOut),
+        validate=parser(CriteriaOut, _check(points)),
+        max_tokens=4_000,
+        tier="utility",
+    )
+    record = await runner.call(request, criteria_key(draft))
+    return record["output"]

@@ -1,0 +1,164 @@
+"""Pipeline step 5-6: concept graph, item tagging and generated gap items."""
+
+from __future__ import annotations
+
+import asyncio
+
+from lecturepilot.study.ingest.assemble import authentic_items
+from lecturepilot.study.ingest.assemble_concepts import (
+    ResolvedConcept,
+    apply_edges,
+    resolve_concepts,
+)
+from lecturepilot.study.ingest.assemble_items import is_applied
+from lecturepilot.study.ingest.candidates import extract_candidates
+from lecturepilot.study.ingest.edges import propose_edges
+from lecturepilot.study.ingest.gap_checks import needed_forms
+from lecturepilot.study.ingest.gaps import fill_gap
+from lecturepilot.study.ingest.jobs import Job, bounded, unit
+from lecturepilot.study.ingest.merge import merge_candidates
+from lecturepilot.study.ingest.page_store import read_page_text
+from lecturepilot.study.ingest.records import FileCoverage, Overrides, PageCoverage
+from lecturepilot.study.ingest.tagging import TAG_BATCH, tag_items
+from lecturepilot.study.knowledge import Item, Material
+
+TEACHING_ROLES = {"slides", "script", "notes", "formula_sheet"}
+FALLBACK_ROLES = {"exercise_sheet", "past_exam", "other"}
+MAX_EXCERPTS = 4
+
+
+def concept_sources(materials: list[Material]) -> list[Material]:
+    """Teaching material; without any, the open task material. Never solutions or sealed."""
+    ready = [m for m in materials if m.status == "ready" and not m.sealed]
+    teaching = [m for m in ready if m.role in TEACHING_ROLES]
+    return teaching or [m for m in ready if m.role in FALLBACK_ROLES]
+
+
+async def build_concepts(job: Job, materials: list[Material]) -> tuple[list[dict], dict, dict]:
+    candidates: dict[str, dict] = {}
+    incomplete: list[str] = []
+
+    async def one(material: Material) -> None:
+        manifest = job.manifests[material.path]
+        windows = await unit(
+            job,
+            "candidates",
+            material.path,
+            lambda: extract_candidates(job.runner, job.paths, manifest),
+        )
+        if windows is None:
+            incomplete.append(material.path)
+            return
+        pages = []
+        for record in windows:
+            ids = {c["title"]: c["id"] for c in record["output"]["candidates"]}
+            for found in record["output"]["candidates"]:
+                candidates[found["id"]] = found
+            for entry in record["output"]["pages"]:
+                hits = [ids[t] for t in entry["labels"] if t in ids]
+                pages.append(
+                    PageCoverage(
+                        page=entry["page"],
+                        item_ids=hits,
+                        no_item_reason=None if hits else entry["no_item_reason"] or "no concept",
+                    )
+                )
+        job.coverage.setdefault(material.path, []).append(
+            FileCoverage(step="concepts", pages=pages, pages_total=manifest.page_count)
+        )
+
+    await bounded([one(m) for m in concept_sources(materials)])
+    state = await unit(
+        job,
+        "merge",
+        None,
+        lambda: merge_candidates(job.runner, job.paths, candidates, prune=not incomplete),
+    )
+    if state is None:
+        return [], candidates, {}
+    edges = None
+    if state:
+        edges = await unit(job, "edges", None, lambda: propose_edges(job.runner, state))
+    return state, candidates, edges or {}
+
+
+async def tag_all(job: Job, state: list[dict], sealed_paths: set[str]) -> None:
+    drafts = job.harvest.drafts
+    open_drafts = [d for d in drafts if d.path not in sealed_paths]
+    sealed_drafts = [d for d in drafts if d.path in sealed_paths]
+    tags: dict[str, list[str]] = {}
+    ordered = sorted(open_drafts, key=lambda d: d.id)
+    for start in range(0, len(ordered) if state else 0, TAG_BATCH):
+        chunk = ordered[start : start + TAG_BATCH]
+        found = await unit(job, "tag", None, lambda c=chunk: tag_items(job.runner, c, state))
+        tags.update(found or {})
+    if state and sealed_drafts:
+        for draft in sealed_drafts:  # saved tags only; sealed text is never sent again
+            found = await unit(
+                job, "tag", draft.path, lambda d=draft: tag_items(job.cache_only, [d], state)
+            )
+            tags.update(found or {})
+    job.harvest.tags = tags
+
+
+async def resolve(
+    job: Job,
+    state: list[dict],
+    candidates: dict,
+    edges: dict,
+    overrides: Overrides,
+    materials: list[Material],
+) -> tuple[list[ResolvedConcept], list[Item]]:
+    sealed_digests = {m.digest for m in materials if m.sealed}
+    sealed_paths = {m.path for m in materials if m.sealed}
+
+    def page_text(digest: str, page: int) -> str | None:
+        manifest = next((m for m in job.manifests.values() if m.digest == digest), None)
+        if manifest is None or not 1 <= page <= manifest.pages_extracted:
+            return None
+        return read_page_text(job.paths, digest, page)
+
+    def work():
+        concepts, remap = resolve_concepts(
+            state, candidates, overrides, sealed_digests, page_text, job.harvest.report
+        )
+        apply_edges(concepts, edges, remap, job.harvest.report)
+        items = authentic_items(job.harvest, overrides, sealed_paths, lambda c: remap.get(c, c))
+        return concepts, items
+
+    return await asyncio.to_thread(work)
+
+
+async def fill_gaps(job: Job, concepts: list[ResolvedConcept], items: list[Item]) -> None:
+    active = [i for i in items if i.status == "active"]
+
+    async def one(concept: ResolvedConcept) -> None:
+        mine = [i for i in active if concept.id in i.concept_ids]
+        slots = needed_forms(len(mine), sum(1 for i in mine if is_applied(i)))
+        if not slots:
+            return
+        anchors = {
+            f"E{n}": [a.material_digest, a.page]
+            for n, a in enumerate(concept.anchors[:MAX_EXCERPTS], start=1)
+        }
+        if not anchors:
+            job.harvest.report["gap_skipped"].append(
+                {"concept_id": concept.id, "reason": "no anchored excerpt"}
+            )
+            return
+        excerpts = await asyncio.to_thread(
+            lambda: {ref: read_page_text(job.paths, *spot) for ref, spot in anchors.items()}
+        )
+        summary = {"title": concept.title, "summary": concept.summary, "kind": concept.kind}
+        result = await unit(
+            job, "gaps", None, lambda: fill_gap(job.runner, summary, excerpts, slots)
+        )
+        if result is None:
+            return
+        job.harvest.gaps[concept.id] = {"result": result, "anchors": anchors}
+        for _, reasons in result["hidden"]:
+            job.harvest.report["hidden_gap_items"].append(
+                {"concept_id": concept.id, "reason": "; ".join(reasons)}
+            )
+
+    await bounded([one(c) for c in concepts])

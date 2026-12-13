@@ -1,0 +1,169 @@
+"""Service API for course ingestion. HTTP routes and UI wire to these functions later.
+
+`start_ingestion` schedules one background job per course inside a shared generation slot and
+returns at once; `ingestion_status` reports per-step and per-file progress with call and token
+counts. Owner edits write overrides and immediately rebuild the snapshot from saved artifacts
+(no model calls); work that needs the model is done by the next `start_ingestion`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Callable
+from datetime import UTC, datetime
+from types import SimpleNamespace
+from uuid import uuid4
+
+from lecturepilot.core.storage_layout import StorageLayout
+from lecturepilot.courses.course_store import read_course
+from lecturepilot.llm.generation_slots import background_generation_slot
+from lecturepilot.study.ingest.artifacts import ArtifactStore
+from lecturepilot.study.ingest.calls import OfflineModel, StepRunner
+from lecturepilot.study.ingest.jobs import Job
+from lecturepilot.study.ingest.model_client import IngestModel
+from lecturepilot.study.ingest.overrides import read_overrides, update_overrides
+from lecturepilot.study.ingest.paths import KnowledgePaths
+from lecturepilot.study.ingest.pipeline import run_pipeline
+from lecturepilot.study.ingest.records import IngestStatus, Overrides, RoleOverride
+from lecturepilot.study.ingest.snapshot_store import read_materials, read_snapshot
+from lecturepilot.study.ingest.status_store import read_status, write_status
+from lecturepilot.study.ingest.visibility import PublicKnowledge, public_knowledge
+from lecturepilot.study.knowledge import KnowledgeSnapshot, MaterialRole
+
+
+class NothingBuilt(RuntimeError):
+    pass
+
+
+class IngestionService:
+    def __init__(
+        self, layout: StorageLayout, model_factory: Callable[[], IngestModel], *, app=None
+    ) -> None:
+        self.layout = layout
+        self.model_factory = model_factory
+        self.app = app if app is not None else SimpleNamespace(state=SimpleNamespace())
+        self._jobs: dict[str, asyncio.Task] = {}
+        self._locks: dict[str, asyncio.Lock] = {}
+
+    def _paths(self, course_id: str) -> KnowledgePaths:
+        read_course(self.layout, course_id)
+        return KnowledgePaths(self.layout, course_id)
+
+    async def start_ingestion(self, course_id: str) -> IngestStatus:
+        paths = await asyncio.to_thread(self._paths, course_id)
+        running = self._jobs.get(course_id)
+        if running is None or running.done():
+            status = IngestStatus(
+                course_id=course_id,
+                state="running",
+                job_id=uuid4().hex,
+                started_at=datetime.now(UTC).isoformat(),
+                revision=(await asyncio.to_thread(read_status, paths)).revision,
+            )
+            await asyncio.to_thread(write_status, paths, status)
+            self._jobs[course_id] = asyncio.create_task(self._full_run(paths, status))
+        return await asyncio.to_thread(read_status, paths)
+
+    async def wait(self, course_id: str) -> IngestStatus:
+        task = self._jobs.get(course_id)
+        if task is not None:
+            await asyncio.shield(task)
+        return await self.ingestion_status(course_id)
+
+    async def ingestion_status(self, course_id: str) -> IngestStatus:
+        return await asyncio.to_thread(read_status, await asyncio.to_thread(self._paths, course_id))
+
+    async def knowledge_snapshot(self, course_id: str) -> KnowledgeSnapshot | None:
+        """Server-side snapshot including private item data. Never send it to a browser."""
+        paths = await asyncio.to_thread(self._paths, course_id)
+        return await asyncio.to_thread(read_snapshot, paths)
+
+    async def public_knowledge(self, course_id: str) -> PublicKnowledge:
+        paths = await asyncio.to_thread(self._paths, course_id)
+        snapshot, materials = await asyncio.gather(
+            asyncio.to_thread(read_snapshot, paths), asyncio.to_thread(read_materials, paths)
+        )
+        return public_knowledge(course_id, snapshot, materials)
+
+    async def set_material_role(
+        self, course_id: str, path: str, role: MaterialRole, pairs_with: str | None = None
+    ) -> IngestStatus:
+        def change(o: Overrides) -> None:
+            o.roles[path] = RoleOverride(role=role, pairs_with=pairs_with)
+
+        return await self._owner_edit(course_id, change)
+
+    async def set_seal(self, course_id: str, path: str, sealed: bool) -> IngestStatus:
+        return await self._owner_edit(course_id, lambda o: o.seals.__setitem__(path, sealed))
+
+    async def flag_item(self, course_id: str, item_id: str, reason: str) -> IngestStatus:
+        return await self._owner_edit(
+            course_id, lambda o: o.item_flags.__setitem__(item_id, reason[:200] or "flagged")
+        )
+
+    async def rename_concept(self, course_id: str, concept_id: str, title: str) -> IngestStatus:
+        if not title.strip():
+            raise ValueError("A concept title cannot be empty.")
+        return await self._owner_edit(
+            course_id, lambda o: o.concept_titles.__setitem__(concept_id, title.strip()[:200])
+        )
+
+    async def merge_concepts(self, course_id: str, source_id: str, into_id: str) -> IngestStatus:
+        if source_id == into_id:
+            raise ValueError("A concept cannot be merged into itself.")
+        return await self._owner_edit(
+            course_id, lambda o: o.concept_merges.__setitem__(source_id, into_id)
+        )
+
+    async def _owner_edit(self, course_id: str, change) -> IngestStatus:
+        paths = await asyncio.to_thread(self._paths, course_id)
+        await asyncio.to_thread(update_overrides, paths, change)
+        running = self._jobs.get(course_id)
+        if running is None or running.done():
+            await self._rebuild(paths)
+        status = await asyncio.to_thread(read_status, paths)
+        status.stale = True
+        await asyncio.to_thread(write_status, paths, status)
+        return status
+
+    def _lock(self, course_id: str) -> asyncio.Lock:
+        return self._locks.setdefault(course_id, asyncio.Lock())
+
+    async def _full_run(self, paths: KnowledgePaths, status: IngestStatus) -> None:
+        start_overrides = await asyncio.to_thread(read_overrides, paths)
+        async with background_generation_slot(self.app), self._lock(paths.course_id):
+            job = self._job(paths, status, self.model_factory(), offline=False)
+            try:
+                revision = await run_pipeline(job)
+                if revision is None:
+                    raise NothingBuilt(
+                        "No concepts or items could be built yet; see the per-file errors."
+                    )
+                status.revision, status.state, status.stale = revision, "succeeded", False
+            except Exception as exc:  # recorded for the owner; the task never raises
+                status.state, status.error = "failed", str(exc)[:500] or type(exc).__name__
+            status.finished_at = datetime.now(UTC).isoformat()
+            await asyncio.to_thread(write_status, paths, status)
+        if await asyncio.to_thread(read_overrides, paths) != start_overrides:
+            await self._rebuild(paths)
+
+    async def _rebuild(self, paths: KnowledgePaths) -> None:
+        """Apply owner overrides from saved artifacts only; never calls a model."""
+        async with self._lock(paths.course_id):
+            status = await asyncio.to_thread(read_status, paths)
+            scratch = IngestStatus(course_id=paths.course_id, files={})
+            job = self._job(paths, scratch, OfflineModel(), offline=True)
+            revision = await run_pipeline(job)
+            status.revision = revision or status.revision
+            status.seal_decision_pending = scratch.seal_decision_pending
+            await asyncio.to_thread(write_status, paths, status)
+
+    def _job(self, paths, status: IngestStatus, model, *, offline: bool) -> Job:
+        store = ArtifactStore(paths)
+
+        async def save() -> None:
+            await asyncio.to_thread(write_status, paths, status)
+
+        runner = StepRunner(model, store, status.steps, on_change=save)
+        cache_only = StepRunner(OfflineModel(), store, {})
+        return Job(paths, runner, cache_only, status, save, offline=offline)

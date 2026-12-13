@@ -1,0 +1,98 @@
+"""Shared plumbing for structured ingestion calls: schemas, validation and step metering."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+
+from pydantic import BaseModel, ConfigDict, ValidationError
+
+from lecturepilot.llm.provider_json_schema import provider_json_schema
+from lecturepilot.study.ingest.artifacts import ArtifactStore
+from lecturepilot.study.ingest.model_client import IngestModel, ModelRequest
+from lecturepilot.study.ingest.records import StepStatus
+
+
+class Output(BaseModel):
+    """Closed provider output model; semantic checks run in each step's validator."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+def schema(model: type[Output]) -> dict:
+    return provider_json_schema(model)
+
+
+def parser(model: type[Output], check: Callable[[Output], None] | None = None):
+    """A validator for ModelRequest: parse, run semantic checks, return the JSON dict."""
+
+    def validate(output: dict) -> dict:
+        try:
+            parsed = model.model_validate(output)
+        except ValidationError as exc:
+            raise ValueError(f"output does not match the schema: {exc.errors()[:3]}") from exc
+        if check is not None:
+            check(parsed)
+        return parsed.model_dump(mode="json")
+
+    return validate
+
+
+class SealedLeak(RuntimeError):
+    """A request would have carried sealed material to a model. Never sent."""
+
+
+class MissingArtifact(RuntimeError):
+    """Offline rebuilds use saved artifacts only; this call has none yet."""
+
+
+class OfflineModel:
+    async def complete(self, request: ModelRequest):
+        raise MissingArtifact(f"{request.step} has no saved result yet; run ingestion again.")
+
+
+@dataclass
+class StepRunner:
+    """Run cached structured calls for one step and meter calls and tokens."""
+
+    model: IngestModel
+    store: ArtifactStore
+    status: dict[str, StepStatus]
+    guard: Callable[[ModelRequest], None] | None = None
+    on_change: Callable[[], Awaitable[None]] | None = None
+
+    def step(self, name: str) -> StepStatus:
+        return self.status.setdefault(name, StepStatus())
+
+    async def cached(self, step: str, key: str) -> dict | None:
+        found = await asyncio.to_thread(self.store.get, step, key)
+        if found is not None:
+            self.step(step).cached += 1
+        return found
+
+    async def call(self, request: ModelRequest, key: str, *, extra: dict | None = None) -> dict:
+        """Return the saved artifact for `key`, or make the call and save it as a resume point."""
+        found = await self.cached(request.step, key)
+        if found is not None:
+            return found
+        if self.guard is not None:
+            self.guard(request)
+        reply = await self.model.complete(request)
+        meter = self.step(request.step)
+        meter.calls += 1
+        if reply.input_tokens is None or reply.output_tokens is None:
+            meter.tokens_unknown += 1
+        else:
+            meter.input_tokens += reply.input_tokens
+            meter.output_tokens += reply.output_tokens
+        output = request.validate(reply.output) if request.validate else reply.output
+        record = await asyncio.to_thread(
+            self.store.put, request.step, key, {"output": output, **(extra or {})}
+        )
+        if self.on_change is not None:
+            await self.on_change()
+        return record
+
+    async def put(self, step: str, key: str, value: dict) -> dict:
+        return await asyncio.to_thread(self.store.put, step, key, value)

@@ -1,0 +1,127 @@
+"""Resumability and incremental ingestion: re-runs only do missing work."""
+
+import pytest
+
+from lecturepilot.study.ingest.service import IngestionService
+
+from ingest_course import SHEET2, fake_model, write_course
+from ingest_helpers import add_file, make_course, make_pdf
+
+
+@pytest.fixture
+def course(tmp_path, monkeypatch):
+    monkeypatch.setenv("LECTUREPILOT_BOUNDED_PROCESSING", "0")
+    layout, course_id = make_course(tmp_path)
+    write_course(layout, course_id)
+    return layout, course_id
+
+
+async def ingest(layout, course_id, model):
+    service = IngestionService(layout, lambda: model)
+    await service.start_ingestion(course_id)
+    return service, await service.wait(course_id)
+
+
+def fingerprints(model):
+    return [(r.step, r.prompt, r.context) for r in model.requests]
+
+
+@pytest.mark.parametrize("fraction", [0.1, 0.5, 0.9])
+async def test_crash_then_rerun_does_only_missing_work(course, fraction):
+    reference = fake_model()
+    await ingest(*course, reference)
+    total = len(reference.requests)
+
+    layout, course_id = make_course(course[0].root.parent / "second")
+    write_course(layout, course_id)
+    crash_after = max(1, int(total * fraction))
+    crashed = fake_model(fail_after=crash_after)
+    _, status = await ingest(layout, course_id, crashed)
+    assert status.state == "failed" and "simulated crash" in status.error
+    resumed = fake_model()
+    _, status = await ingest(layout, course_id, resumed)
+    assert status.state == "succeeded", status.error
+    assert len(resumed.requests) == total - crash_after
+    assert not set(fingerprints(resumed)) & set(fingerprints(crashed))
+
+    again = fake_model()
+    _, status = await ingest(layout, course_id, again)
+    assert again.requests == [] and status.steps["tasks"].cached > 0
+
+
+async def test_adding_a_sheet_runs_only_affected_steps(course):
+    layout, course_id = course
+    service, _ = await ingest(layout, course_id, fake_model())
+    before = await service.knowledge_snapshot(course_id)
+    add_file(layout, course_id, "sheets/sheet2.pdf", make_pdf(SHEET2))
+    model = fake_model()
+    _, status = await ingest(layout, course_id, model)
+    assert status.state == "succeeded", status.error
+    assert sorted(set(model.steps())) == ["criteria", "role", "tag", "tasks"]
+    assert model.steps().count("role") == 1 and model.steps().count("tasks") == 1
+    after = await service.knowledge_snapshot(course_id)
+    assert after.revision != before.revision
+    assert {c.id for c in after.concepts} == {c.id for c in before.concepts}
+    assert len(after.items) == len(before.items) + 1
+
+
+async def test_new_teaching_material_merges_incrementally_with_stable_ids(course):
+    layout, course_id = course
+    service, _ = await ingest(layout, course_id, fake_model())
+    before = {c.title: c.id for c in (await service.knowledge_snapshot(course_id)).concepts}
+    add_file(
+        layout,
+        course_id,
+        "slides/lecture2.pdf",
+        make_pdf(
+            [
+                "CONCEPT: Sampling theorem. A band-limited signal is fixed by samples above 2B.",
+                "CONCEPT: Fourier transform. The Fourier transform of a sum is the sum of transforms.",
+            ]
+        ),
+    )
+    model = fake_model()
+    _, status = await ingest(layout, course_id, model)
+    assert status.state == "succeeded", status.error
+    merges = [r for r in model.requests if r.step == "merge"]
+    assert len(merges) == 1 and before["Fourier transform"] in merges[0].context
+    assert "Convolution in time" not in merges[0].prompt  # old candidates are not re-sent
+    after = {c.title: c.id for c in (await service.knowledge_snapshot(course_id)).concepts}
+    assert {k: after[k] for k in before} == before and "Sampling theorem" in after
+    assert model.steps().count("candidates") == 1
+
+
+async def test_failed_role_classification_blocks_every_later_call(course):
+    layout, course_id = course
+    model = fake_model()
+
+    def broken(request):
+        raise ValueError("unparseable")
+
+    model.handlers["role"] = broken
+    _, status = await ingest(layout, course_id, model)
+    assert status.state == "failed" and "sealing cannot be decided" in status.error
+    assert set(model.steps()) == {"role"}
+
+
+async def test_a_failed_candidate_window_keeps_existing_concepts(course):
+    layout, course_id = course
+    service, _ = await ingest(layout, course_id, fake_model())
+    before = {c.id for c in (await service.knowledge_snapshot(course_id)).concepts}
+    from lecturepilot.study.ingest import candidates
+
+    original = candidates.CANDIDATE_PROMPT
+    candidates.CANDIDATE_PROMPT = "candidates-v2"  # forces new candidate calls
+    try:
+        model = fake_model()
+
+        def broken(request):
+            raise ValueError("provider hiccup")
+
+        model.handlers["candidates"] = broken
+        _, status = await ingest(layout, course_id, model)
+    finally:
+        candidates.CANDIDATE_PROMPT = original
+    assert status.steps["candidates"].errors and "merge" not in model.steps()
+    after = await service.knowledge_snapshot(course_id)
+    assert {c.id for c in after.concepts} == before
