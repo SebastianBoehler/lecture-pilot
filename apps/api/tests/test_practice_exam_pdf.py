@@ -181,3 +181,29 @@ def _pdf_bytes(text: str) -> bytes:
     payload = document.tobytes()
     document.close()
     return payload
+
+
+def test_exam_pdf_sends_private_answers_only_to_solution_sheet(tmp_path, monkeypatch):
+    from lecturepilot.exams.practice_exam_models import PracticeExam
+    from lecturepilot.exams.practice_exam_pdf import render_practice_exam_pdf
+
+    data = _public_exam().model_dump()
+    for question in data["questions"]:
+        question.update(difficulty="standard", source_ids=["source"])
+        if question["kind"] == "multiple_choice":
+            question.update(answer_index=0)
+        else:
+            question.update(rubric=["Reasoning"], reference_answer="Private solution")
+    exam = PracticeExam(**data, source_ids=["source"], source_revision="a" * 64)
+    sources = {}
+
+    def capture(*, source, output):
+        sources[output.name] = source
+        return output
+
+    monkeypatch.setattr("lecturepilot.exams.practice_exam_pdf.compile_latex_document", capture)
+    render_practice_exam_pdf(exam, tmp_path / "exam.pdf")
+    render_practice_exam_pdf(exam, tmp_path / "key.pdf", solutions=True)
+    for answer in ["Private solution", "Correct answer: A."]:
+        assert answer not in sources["exam.pdf"]
+        assert answer in sources["key.pdf"]

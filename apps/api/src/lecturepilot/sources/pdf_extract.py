@@ -41,10 +41,6 @@ def pdf_page_count(path: str) -> int:
     return run_bounded(_pdf_page_count, path)
 
 
-def pdf_requires_ocr(path: str, *, max_pages: int = 20) -> bool:
-    return run_bounded(_pdf_requires_ocr, path, max_pages)
-
-
 def _assemble(
     records: list[PdfPageRecord], max_chars: int, ocr_cache_dir: Path | None
 ) -> PdfTextExtraction:
@@ -112,20 +108,6 @@ def _pdf_page_count(path: str) -> int:
     document = fitz.open(path)
     try:
         return len(document)
-    finally:
-        document.close()
-
-
-def _pdf_requires_ocr(path: str, max_pages: int) -> bool:
-    import fitz
-
-    document = fitz.open(path)
-    try:
-        return any(
-            _ocr_candidate(page.get_text("text"), _raster_ratio(page))
-            for index in evenly_sampled_indexes(len(document), max_pages)
-            if (page := document.load_page(index))
-        )
     finally:
         document.close()
 

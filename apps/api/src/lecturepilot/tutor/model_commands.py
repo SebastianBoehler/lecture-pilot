@@ -1,10 +1,6 @@
 from __future__ import annotations
 
-from lecturepilot.core.models import (
-    AgentTurnInput,
-    CanvasCommand,
-)
-from lecturepilot.llm.providers import ProviderConfigurationError
+from lecturepilot.core.models import AgentTurnInput
 
 
 def canvas_outline_stable(turn: AgentTurnInput) -> str:
@@ -78,54 +74,6 @@ def _section_lines(section, *, block_limit: int | None) -> list[str]:
         if excerpt:
             lines.append(f"  span_id={block.id}; type={block.type}; text={excerpt}")
     return lines
-
-
-def resolve_provider_canvas_commands(
-    commands: list[CanvasCommand], turn: AgentTurnInput
-) -> list[CanvasCommand]:
-    focus = [command for command in commands if command.type == "focus_section"]
-    highlights = [command for command in commands if command.type == "highlight_span"]
-    if len(focus) != 1 or len(highlights) != 1:
-        raise ProviderConfigurationError(
-            "Model response requires exactly one focus and one highlight command."
-        )
-    allowed_sections = _allowed_section_ids(turn)
-    allowed_spans = _allowed_span_ids(turn)
-    if not allowed_sections or not allowed_spans:
-        raise ProviderConfigurationError("Canvas navigation cannot be validated without context.")
-    if focus[0].section_id not in allowed_sections:
-        raise ProviderConfigurationError("Model focus target is not in the canvas context.")
-    highlight = highlights[0]
-    if highlight.span_id not in allowed_spans:
-        raise ProviderConfigurationError("Model highlight target is not in the canvas context.")
-    expected_section = _section_for_span(turn, highlight.span_id or "")
-    return [
-        command.model_copy(update={"section_id": expected_section})
-        if command is highlight
-        else command
-        for command in commands
-    ]
-
-
-def _allowed_section_ids(turn: AgentTurnInput) -> set[str]:
-    if turn.canvas_context is None:
-        return set()
-    return {section.id for section in turn.canvas_context.sections}
-
-
-def _allowed_span_ids(turn: AgentTurnInput) -> set[str]:
-    if turn.canvas_context is None:
-        return set()
-    return {block.id for section in turn.canvas_context.sections for block in section.blocks}
-
-
-def _section_for_span(turn: AgentTurnInput, span_id: str) -> str | None:
-    if turn.canvas_context is None:
-        return None
-    for section in turn.canvas_context.sections:
-        if any(block.id == span_id for block in section.blocks):
-            return section.id
-    return None
 
 
 def _block_excerpt(
