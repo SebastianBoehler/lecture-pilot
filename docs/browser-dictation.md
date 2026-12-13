@@ -27,8 +27,8 @@ authority for model requests.
 On first use the worker requests `/api/speech/<version>/<file>`. The API
 accepts only entries from `apps/web/src/speech/whistleAssets.json`.
 It downloads each file from its pinned Hugging Face revision, verifies SHA-256
-and stores the original bytes under `cache/<version>/` in the workspace.
-The API checks cached bytes before serving them. It adds the pinned ES module
+and caches the verified bytes in memory until the API exits. The browser
+can reuse immutable responses across restarts. The API adds the pinned ES module
 export to JavaScript only. The same endpoint serves the upstream license.
 Download and checksum failures return HTTP 503. Unknown assets return 404.
 Development and production builds need no speech downloads.

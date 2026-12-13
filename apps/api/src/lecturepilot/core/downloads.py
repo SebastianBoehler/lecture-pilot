@@ -21,19 +21,7 @@ def pinned_bytes(path: Path, url: str, digest: str) -> bytes:
             data = path.read_bytes()
             _verify(data, digest, path.name)
             return data
-        try:
-            with httpx.stream(
-                "GET", url, follow_redirects=True, timeout=90, trust_env=False
-            ) as response:
-                response.raise_for_status()
-                data = bytearray()
-                for chunk in response.iter_bytes():
-                    if len(data) + len(chunk) > MAX_BYTES:
-                        raise DownloadError(f"{path.name} exceeds the download limit.")
-                    data.extend(chunk)
-        except httpx.HTTPError as error:
-            raise DownloadError(f"Cannot download {path.name}. Check internet access.") from error
-        _verify(data, digest, path.name)
+        data = download_verified(path.name, url, digest)
         with NamedTemporaryFile(dir=path.parent, delete=False) as handle:
             temporary = Path(handle.name)
             try:
@@ -42,7 +30,24 @@ def pinned_bytes(path: Path, url: str, digest: str) -> bytes:
                 temporary.replace(path)
             finally:
                 temporary.unlink(missing_ok=True)
-        return bytes(data)
+        return data
+
+
+def download_verified(name: str, url: str, digest: str) -> bytes:
+    try:
+        with httpx.stream(
+            "GET", url, follow_redirects=True, timeout=90, trust_env=False
+        ) as response:
+            response.raise_for_status()
+            data = bytearray()
+            for chunk in response.iter_bytes():
+                if len(data) + len(chunk) > MAX_BYTES:
+                    raise DownloadError(f"{name} exceeds the download limit.")
+                data.extend(chunk)
+    except httpx.HTTPError as error:
+        raise DownloadError(f"Cannot download {name}. Check internet access.") from error
+    _verify(data, digest, name)
+    return bytes(data)
 
 
 def _verify(data: bytes, digest: str, name: str) -> None:

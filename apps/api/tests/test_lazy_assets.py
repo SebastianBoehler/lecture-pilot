@@ -25,6 +25,7 @@ def test_speech_downloads_only_requested_pinned_asset(client, tmp_path, monkeypa
         )
     )
     monkeypatch.setattr("lecturepilot.core.speech.MANIFEST", manifest)
+    before = set(tmp_path.rglob("*"))
     calls = []
 
     def respond(request):
@@ -41,6 +42,7 @@ def test_speech_downloads_only_requested_pinned_asset(client, tmp_path, monkeypa
             assert result.text == "source export default needle;"
             assert result.headers["content-type"] == "application/javascript"
         assert len(calls) == 1
+        assert set(tmp_path.rglob("*")) == before
 
 
 def test_wrong_digest_on_disk_is_rejected(tmp_path):

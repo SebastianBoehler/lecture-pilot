@@ -20,9 +20,9 @@ def allowed_hosts() -> set[str]:
 
 
 class LocalGuard:
-    def __init__(self, app: ASGIApp, allowed: set[str]) -> None:
+    def __init__(self, app: ASGIApp, allowed: set[str] | None = None) -> None:
         self.app = app
-        self.allowed = allowed
+        self.allowed = allowed_hosts() if allowed is None else allowed
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] in {"http", "websocket"}:

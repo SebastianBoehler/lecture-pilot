@@ -96,3 +96,15 @@ def test_indexed_course_files_reads_the_saved_snapshot(client, course, tmp_path)
     [stored] = indexed_course_files(layout=client.app.state.layout, course_id=course.split("/")[-1])
     assert stored.path == "test.md" and stored.sha256
     assert snapshot(tmp_path) == before
+
+
+def test_usage_read_after_restoring_log_does_not_create_lock(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from lecturepilot.app import create_app
+
+    (tmp_path / "model-usage.jsonl").write_text("{}\n")
+    monkeypatch.setenv("LECTUREPILOT_WORKSPACE_ROOT", str(tmp_path))
+    with TestClient(create_app(), base_url="http://localhost", client=("127.0.0.1", 123)) as client:
+        before = snapshot(tmp_path)
+        assert client.get("/usage").json()["unreadable_rows"] == 1
+        assert snapshot(tmp_path) == before

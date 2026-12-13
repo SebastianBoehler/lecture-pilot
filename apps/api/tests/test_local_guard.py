@@ -101,13 +101,15 @@ def test_read_navigation_and_ambiguous_fetch_metadata(client):
 
 
 def test_websocket_requires_local_peer_host_and_exact_http_origin(client):
-    from fastapi import WebSocket, WebSocketDisconnect
+    from starlette.routing import WebSocketRoute
+    from starlette.websockets import WebSocket, WebSocketDisconnect
 
-    @client.app.websocket("/ws")
     async def ws(socket: WebSocket):
         await socket.accept()
         await socket.close()
 
+    # Exercise the ASGI guard without FastAPI's HTTP-only usage dependency.
+    client.app.router.routes.append(WebSocketRoute("/ws", ws))
     url = "ws://127.0.0.1:5173/ws"
     with client.websocket_connect(url, headers={"Sec-Fetch-Site": "same-origin"}):
         pass

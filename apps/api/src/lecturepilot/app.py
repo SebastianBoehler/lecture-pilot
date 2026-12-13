@@ -54,7 +54,7 @@ def create_app() -> FastAPI:
     def usage() -> UsageReport:
         return usage_report(app.state.model_usage.path)
 
-    register_speech_routes(app, root)
+    register_speech_routes(app)
     register_course_routes(app)
     register_learner_profile_routes(app)
     return app

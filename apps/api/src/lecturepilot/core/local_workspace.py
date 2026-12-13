@@ -3,7 +3,11 @@ from pathlib import Path
 
 import httpx
 
-from lecturepilot.core.durable_files import atomic_write_text, ensure_durable_directory
+from lecturepilot.core.durable_files import (
+    atomic_write_text,
+    ensure_durable_directory,
+    exclusive_file_lock,
+)
 from lecturepilot.llm.providers import ProviderConfigurationError, ProviderRegistry
 
 
@@ -28,6 +32,15 @@ def _has_data(root: Path, directory: Path) -> bool:
 
 def initialize_workspace(root: Path) -> None:
     ensure_durable_directory(root)
+    _initialize_marker(root)
+    # A restored log may have no companion lock. Create it before /usage can be read.
+    log = root / "model-usage.jsonl"
+    if log.is_file():
+        with exclusive_file_lock(log):
+            pass
+
+
+def _initialize_marker(root: Path) -> None:
     marker = root / ".standalone"
     if marker.is_file() and not marker.is_symlink() and marker.read_text() == "LecturePilot\n":
         return
