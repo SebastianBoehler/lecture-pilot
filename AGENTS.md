@@ -35,6 +35,8 @@ to model providers; all model calls go through `lecturepilot.llm`.
   `apps/api/.venv`. Run `uv lock --project apps/api` after dependency changes.
 - `lecturepilot serve` serves the built web app and the API on one loopback origin. In
   development, Vite proxies `/api` to the API and preserves the Host header.
+  Run one API process per workspace: grading claims, set recovery and lesson jobs are
+  process-local. Stored answers are checked against their committed digest before use.
 - TeX compiles only in the bounded local Tectonic worker or the isolated compiler service.
   MarkItDown reads Office documents locally. Whistle dictation assets download on first use.
 - `npm run test:e2e` runs the Playwright smoke test (install Chromium first); it is not part
