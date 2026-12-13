@@ -10,6 +10,8 @@
 @import "./canvas/canvas-visual-artifact.css";
 @import "./canvas/canvas-process.css";
 
+@import "./study/study.css";
+
 .route-loading {
   display: grid;
   min-height: 40vh;

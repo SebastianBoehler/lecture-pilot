@@ -24,7 +24,7 @@ export function Sources({ sources }: { sources: Anchor[] }) {
     </details>
   );
 }
-export function Consent({ accept }: { accept: () => void }) {
+export function Consent({ accept, tutor = false }: { accept: () => void; tutor?: boolean }) {
   const c = useCopy();
   return (
     <div className="row">
@@ -34,7 +34,11 @@ export function Consent({ accept }: { accept: () => void }) {
           "Hilfe vor der Abgabe zählt als unterstützte Übung. Du erhältst keinen Nachweis für selbstständiges Lösen.",
         )}
       </span>
-      <button onClick={accept}>{c("Continue with assistance", "Mit Hilfe fortfahren")}</button>
+      <button onClick={accept}>
+        {tutor
+          ? c("Open assisted tutor", "Tutor mit Hilfe öffnen")
+          : c("Continue with assistance", "Mit Hilfe fortfahren")}
+      </button>
     </div>
   );
 }
@@ -88,7 +92,7 @@ export function Tutor({
     <details className="line">
       <summary>{t("chat.title")}</summary>
       {assisted && !accepted ? (
-        <Consent accept={() => setAccepted(true)} />
+        <Consent tutor accept={() => setAccepted(true)} />
       ) : (
         <>
           {turns.map(({ question, reply }, i) => (

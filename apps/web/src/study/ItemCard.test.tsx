@@ -86,7 +86,7 @@ it("confirms assistance before opening a hint or streaming tutor help", async ()
   expect(await screen.findByText("Draw a line")).toBeVisible();
   await user.click(screen.getByText("Tutor"));
   expect(screen.queryByLabelText("Tutor message")).toBeNull();
-  await click("Continue with assistance");
+  await click("Open assisted tutor");
   await user.type(screen.getByLabelText("Tutor message"), "Why?{Enter}");
   expect(await screen.findByText("See page")).toBeVisible();
   await user.click(screen.getByText(/Sources/));
