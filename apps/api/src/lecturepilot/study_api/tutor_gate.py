@@ -31,7 +31,7 @@ from lecturepilot.study_api.attempts import require_confidence
 from lecturepilot.study_api.errors import Conflict
 from lecturepilot.study_api.mock_store import require_no_exam_conditions
 from lecturepilot.study_api.set_guard import require_released
-from lecturepilot.study_api.learner_brief import learner_notes
+from lecturepilot.study_api.learner_brief import attempt_evidence, learner_brief, learner_notes
 from lecturepilot.study_api.store import StudyStore, new_id, now, read_json, write_json
 
 MAX_TURNS = 20
@@ -85,9 +85,7 @@ def _attempt_context(data, attempt_id: str) -> tuple[str, str]:
         ]
     lines += ["", "Criteria:", *(f"- {c.text}" for c in view.reveal.criteria)]
     mine = ["The learner's answer:", describe_answer(item, attempt_id, view.answer)]
-    if view.grade is not None and not view.grade.withheld and view.grade.named_error:
-        mine.append(f"Named error: {view.grade.named_error}")
-    return "\n".join(lines), "\n".join(mine)
+    return "\n".join(lines), "\n".join([*mine, *attempt_evidence(view)])
 
 
 def _history(
@@ -180,9 +178,17 @@ def open_scope(
             parts.append(f"Topic: {concept.title}\n{concept.summary}")
         course = store.course(course_id)
         header = f"Course: {course.title} (language: {course.language})"
-        notes = learner_notes(store, course_id)
-        if notes:  # learner-specific: after the cache boundary, with the answer and grade
-            private = "\n\n".join(p for p in (private, "About the learner:\n" + notes) if p)
+        topic = concept or (
+            data.snapshot.concept(data.record(attempt_id).concept_ids[0])
+            if attempt_id is not None and data.record(attempt_id).concept_ids
+            else None
+        )
+        if topic is not None:  # learner-specific: after the cache boundary
+            about = learner_brief(store, course_id, topic)
+        else:
+            notes = learner_notes(store, course_id)
+            about = "About the learner (in their own words):\n" + notes if notes else ""
+        private = "\n\n".join(p for p in (private, about) if p)
         return TutorScope(history_id, history, "\n\n".join([header, *parts]), private)
 
 

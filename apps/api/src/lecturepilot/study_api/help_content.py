@@ -1,11 +1,12 @@
 """Content of the help ladder: prompt → cue → sibling worked example → worked step.
 
-Prompt and cue are written once per item revision by one structured call and cached at
-course level; they are checked so that no reference line, numeric answer or MCQ key text
-leaks. A worked step before the commit is only a distinct first step of a solution with at
-least three steps that names no answer; otherwise it is refused. A sibling worked example
-prefers an authentic item of the same family whose solution is already exposed, and never
-spends a family's last fresh item (the planner keeps it for the delayed check).
+Prompt and cue are written by one structured call per item revision and learner context
+(notes, shaky prerequisites, failed skills: after the cache boundary) and cached; they are
+checked so that no reference line, numeric answer or MCQ key text leaks. A worked step before
+the commit is only a distinct first step of a solution with at least three steps that names no
+answer; otherwise it is refused. A sibling worked example prefers an authentic item of the
+same family that shows the skills the learner missed, whose solution is already exposed, and
+never spends a family's last fresh item (the planner keeps it for the delayed check).
 """
 
 from __future__ import annotations
@@ -36,7 +37,9 @@ HINT_INSTRUCTIONS = """You write two graded hints for one exam task, in the task
   idea applies, without naming the method or any intermediate result.
 - cue: names the relevant principle or the first move in one or two sentences, but does not
   carry it out and gives no intermediate or final result.
-- Never copy any part of the reference solution. Markdown with $...$ math is allowed."""
+- Never copy any part of the reference solution. Markdown with $...$ math is allowed.
+- When a note about the learner follows, pitch both hints to it: the cue may name a shaky
+  prerequisite to recall first, in plain words; the limits above still hold."""
 
 
 def private_lines(item: Item) -> set[str]:
@@ -65,7 +68,9 @@ def leaks(text: str, item: Item) -> bool:
     return False
 
 
-def hint_call(item: Item) -> StudyCall:
+def hint_call(item: Item, learner: str = "") -> StudyCall:
+    """`learner` (learner-specific, after the cache boundary) pitches the hints to them."""
+
     def check(output: dict) -> dict:
         parsed = HintOut.model_validate(output)
         for name in ("prompt", "cue"):
@@ -82,7 +87,7 @@ def hint_call(item: Item) -> StudyCall:
         stage="study.hint",
         instructions=HINT_INSTRUCTIONS,
         context=f"Task:\n{task}\n\nReference (private, never copy):\n{reference}",
-        prompt="Write the prompt and the cue.",
+        prompt="\n\n".join(p for p in (learner, "Write the prompt and the cue.") if p),
         schema=provider_json_schema(HintOut),
         validate=check,
         max_tokens=1_500,
@@ -159,9 +164,11 @@ def worked_example_markdown(item: Item, heading: str) -> str:
     return f"**{heading}**\n\n{task}\n\n**Solution**\n\n{solution_text(item)}"
 
 
-def choose_sibling(data: CourseData, item: Item) -> Item | None:
+def choose_sibling(data: CourseData, item: Item, weak: frozenset[str] = frozenset()) -> Item | None:
     """Same rule as the planner's `spare_fresh`: a fresh sibling is shown only when its family
-    keeps another fresh item; the open target and items open elsewhere are not fresh."""
+    keeps another fresh item; the open target and items open elsewhere are not fresh. Among
+    equally close authentic siblings, one that demonstrates more of the `weak` facets (skills
+    the learner missed) comes first."""
     open_items = {a.item_id for a in data.state.open_attempts()}
     seen = set(data.state.exposed_items) | {a.item_id for a in data.state.committed()}
 
@@ -189,6 +196,13 @@ def choose_sibling(data: CourseData, item: Item) -> Item | None:
     ]
 
     def rank(other: Item) -> tuple:
-        return (other.family_id != item.family_id, not other.authentic, fresh(other), other.id)
+        shows = len(other.facets & weak)
+        return (
+            other.family_id != item.family_id,
+            not other.authentic,
+            -shows,
+            fresh(other),
+            other.id,
+        )
 
     return min(candidates, key=rank) if candidates else None

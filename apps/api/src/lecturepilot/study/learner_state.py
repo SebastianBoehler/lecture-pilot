@@ -30,6 +30,7 @@ EVIDENCE_VALUE: dict[str, float] = {
     "demonstrated_after_delay": 1.0,
 }
 PASSED_STATES = frozenset({"supported", "independent_once", "demonstrated_after_delay"})
+WEAK_STATES = frozenset({"needs_work", "relearning"})  # the last verified evidence failed
 
 
 class EvidenceObservation(StrictRecord):
@@ -184,6 +185,16 @@ class LearnerState(StrictRecord):
     def evidence_value(self, concept_id: str) -> float:
         track = self.concepts.get(concept_id)
         return EVIDENCE_VALUE[track.state if track else "untested"]
+
+    def weak_facets(self, concept_ids) -> set[str]:
+        """Facets (recall, explain, apply, ...) whose verified evidence on these concepts is a
+        failure (`needs_work`, `relearning`). Legacy evidence without facets says nothing."""
+        return {
+            facet
+            for c in concept_ids
+            for facet, track in self.facets.get(c, {}).items()
+            if facet != "unknown" and track.state in WEAK_STATES
+        }
 
     def is_flagged(self, item_id: str, revision: int) -> bool:
         return (item_id, revision) in self.flagged_items

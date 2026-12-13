@@ -101,8 +101,12 @@ class StudyPaths:
     def areas(self) -> Path:
         return self.course_root / "areas.json"
 
-    def hint_cache(self, item_id: str, revision: int) -> Path:
-        name = f"{require_id(item_id, 'item id')}@{int(revision)}.json"
+    def hint_cache(self, item_id: str, revision: int, variant: str = "") -> Path:
+        """`variant`: a hex digest of the learner context the hints were pitched to."""
+        if variant and not re.fullmatch(r"[0-9a-f]{8,64}", variant):
+            raise ValueError("A hint variant is a hex digest.")
+        suffix = f"~{variant}" if variant else ""
+        name = f"{require_id(item_id, 'item id')}@{int(revision)}{suffix}.json"
         return self.course_root / "study-cache" / "hints" / name
 
 

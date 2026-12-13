@@ -10,7 +10,10 @@ the prompt-cache boundary, and it is never logged.
 from __future__ import annotations
 
 from lecturepilot.learner.user_memory import UserMemoryStore
+from lecturepilot.study.items import Item
 from lecturepilot.study.knowledge import Concept
+from lecturepilot.study.learner_state import WEAK_STATES
+from lecturepilot.study_api.attempt_models import AttemptView
 from lecturepilot.study_api.store import StudyStore
 
 NOTES_CHARS = 1_200  # notes only; background and interests have their own room
@@ -25,6 +28,12 @@ STATE_WORDS = {
     "demonstrated_after_delay": "solid (solved alone on separate days)",
     "relearning": "was solid, then failed again",
 }
+CONFIDENCE = {1: "guessing", 2: "unsure", 3: "fairly sure", 4: "sure"}
+OUTCOMES = (
+    ("unmet", "Missed"),
+    ("unclear", "Unclear in the answer"),
+    ("not_elicited", "Not shown in the answer"),
+)
 
 
 def learner_notes(store: StudyStore, course_id: str) -> str:
@@ -91,3 +100,64 @@ def learner_brief(store: StudyStore, course_id: str, concept: Concept) -> str:
     if stuck:
         lines.append(f"Could not start {stuck} problem(s) on this topic.")
     return "\n".join(lines)
+
+
+def attempt_evidence(view: AttemptView) -> list[str]:
+    """How this attempt went, as far as the learner has seen it (after the reveal only)."""
+    lines: list[str] = []
+    if view.help_used:
+        lines.append("Help used before answering: " + ", ".join(view.help_used) + ".")
+    if view.confidence is not None:
+        word = CONFIDENCE.get(view.confidence, "")
+        lines.append(f"Confidence before feedback: {view.confidence}/4 ({word}).")
+    grade = view.grade
+    if view.reveal is None or grade is None or grade.withheld or grade.status != "done":
+        return lines
+    if not grade.verified:
+        lines.append(
+            "The grade is not settled (uncertain or disputed): do not say the answer was wrong;"
+            " compare it with the reference together."
+        )
+    texts = {c.id: c.text for c in view.reveal.criteria}
+    for outcome, label in OUTCOMES:
+        hits = [
+            texts.get(v.criterion_id, v.criterion_id)
+            for v in grade.verdicts
+            if v.outcome == outcome
+        ]
+        if hits:
+            lines.append(f"{label}: " + "; ".join(hits) + ".")
+    if grade.named_error:
+        severity = f" ({grade.error_severity})" if grade.error_severity else ""
+        lines.append(f"Named error: {grade.named_error}{severity}")
+    if view.correction is not None and view.correction.success is not None:
+        fixed = "fixed it" if view.correction.success else "did not fix it yet"
+        lines.append(f"Their correction attempt {fixed}.")
+    return lines
+
+
+def hint_brief(store: StudyStore, course_id: str, item: Item) -> str:
+    """What hints for this item should be pitched to: the learner's notes, prerequisites whose
+    last verified evidence failed and the item's skills they recently failed. Empty: none."""
+    state = store.state(course_id)
+    concepts = {c.id: c for c in store.require_snapshot(course_id).concepts}
+    shaky = sorted(
+        {
+            concepts[ref].title
+            for cid in item.concept_ids
+            for ref in (concepts[cid].prerequisites if cid in concepts else [])
+            if ref in concepts and (t := state.concepts.get(ref)) and t.state in WEAK_STATES
+        }
+    )
+    facets = sorted(item.facets & state.weak_facets(item.concept_ids))
+    lines = []
+    notes = learner_notes(store, course_id)
+    if notes:
+        lines.append("In their own words:\n" + notes)
+    if shaky:
+        lines.append("Shaky prerequisites: " + ", ".join(shaky) + ".")
+    if facets:
+        lines.append("Skills they recently failed here: " + ", ".join(facets) + ".")
+    if not lines:
+        return ""
+    return "\n".join(["About this learner (pitch the hints to this; never mention it):", *lines])

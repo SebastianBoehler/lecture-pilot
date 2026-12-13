@@ -97,7 +97,7 @@ courses/<course-id>/
              overrides.json, ingest/}
   areas.json
   lessons/<concept-id>.{md,json}
-  study-cache/hints/<item-id>@<revision>.json, study-cache/posters/<concept-id>.json
+  study-cache/hints/<item-id>@<revision>[~<context>].json, study-cache/posters/<concept-id>.json
 users/<user-key>/
   profile.json, memories/
   study/worksheets/<worksheet-id>.json

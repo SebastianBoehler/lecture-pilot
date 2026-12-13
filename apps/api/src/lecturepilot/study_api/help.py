@@ -8,6 +8,8 @@ committed evidence. The `help_opened` event is appended before the text is retur
 
 from __future__ import annotations
 
+import hashlib
+
 from fastapi import HTTPException
 from fastapi.concurrency import run_in_threadpool
 
@@ -15,7 +17,7 @@ from lecturepilot.study.events import HelpOpened
 from lecturepilot.study.items import Item
 from lecturepilot.study_api.attempt_meta import ServedHelp, update_meta
 from lecturepilot.study_api.attempt_models import HelpView
-from lecturepilot.study_api.attempt_views import load
+from lecturepilot.study_api.attempt_views import load, self_mark_state
 from lecturepilot.study_api.help_content import (
     choose_sibling,
     first_step,
@@ -24,6 +26,7 @@ from lecturepilot.study_api.help_content import (
     worked_example_markdown,
 )
 from lecturepilot.study_api.attempts import require_confidence
+from lecturepilot.study_api.learner_brief import hint_brief
 from lecturepilot.study_api.mock_store import require_no_exam_conditions
 from lecturepilot.study_api.model_seam import StudyModels
 from lecturepilot.study_api.store import StudyStore, now, read_json, write_json
@@ -51,7 +54,7 @@ def _plan(store: StudyStore, course_id: str, attempt_id: str, level: str):
     served = [h for h in data.state.help if h.attempt_id == attempt_id]
     sibling = None
     if level == "sibling_worked_example" or (level == "worked_step" and not before):
-        sibling = choose_sibling(data, item)
+        sibling = choose_sibling(data, item, _missed(data, record, item))
         if sibling is None:
             raise HTTPException(404, "No similar worked problem is available for this item.")
     elif level == "worked_step" and safe_first_step(item) is None:
@@ -59,14 +62,34 @@ def _plan(store: StudyStore, course_id: str, attempt_id: str, level: str):
     return item, before, sibling, served
 
 
+def _missed(data, record, item: Item) -> frozenset[str]:
+    """Skills to demonstrate: the item's concepts' weak facets, and after a released grade the
+    facets of this attempt's criteria that were not met."""
+    weak = set(data.state.weak_facets(item.concept_ids))
+    if record.revealed and record.verified and self_mark_state(record) != "pending":
+        facet = {c.id: c.facet for c in item.private.criteria}
+        weak |= {
+            f
+            for cid, outcome in record.criterion_outcomes.items()
+            if outcome != "met" and (f := facet.get(cid))
+        }
+    return frozenset(weak)
+
+
+def _hint_path(store: StudyStore, course_id: str, item: Item) -> tuple:
+    learner = hint_brief(store, course_id, item)
+    variant = hashlib.sha256(learner.encode()).hexdigest()[:16] if learner else ""
+    return learner, store.paths(course_id).hint_cache(item.id, item.revision, variant)
+
+
 async def _hints(store: StudyStore, models: StudyModels, course_id: str, item: Item) -> dict:
-    path = await run_in_threadpool(
-        lambda: store.paths(course_id).hint_cache(item.id, item.revision)
-    )
+    """Prompt and cue, cached per item revision and learner context (notes, shaky
+    prerequisites, failed skills): a changed context writes new hints."""
+    learner, path = await run_in_threadpool(_hint_path, store, course_id, item)
     cached = await run_in_threadpool(read_json, path)
     if isinstance(cached, dict) and {"prompt", "cue"} <= set(cached):
         return cached
-    reply = await models.structured.complete(hint_call(item))
+    reply = await models.structured.complete(hint_call(item, learner))
     await run_in_threadpool(write_json, path, reply.output)
     return reply.output
 

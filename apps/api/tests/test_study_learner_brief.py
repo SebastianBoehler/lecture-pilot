@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from lecturepilot.study_api.learner_brief import learner_brief
+from lecturepilot.study_api.learner_brief import attempt_evidence, learner_brief
 from lecturepilot.study_api.store import StudyStore
 
 from study_api_support import FakeStructured, FakeTutor, seed, use_models
@@ -86,7 +86,7 @@ def test_the_tutor_saves_what_the_learner_says_and_sees_it_next_time(client):
     assert "Has not done integrals" not in tutor.calls[0].private_context
     client.post(f"/courses/{course_id}/study/tutor/stream", json=ask)
     second = tutor.calls[1]
-    assert "About the learner:\n- Has not done integrals" in second.private_context
+    assert "In their own words:\n- Has not done integrals" in second.private_context
     assert "Has not done integrals" not in second.context  # learner text stays uncached
 
 
@@ -112,3 +112,38 @@ def test_the_brief_names_only_verified_mistakes_the_learner_has_seen(client, mon
     assert "Recent mistakes on this topic: Forgot the weights (major)." in brief
     assert "Disputed slip" not in brief and "Not yet shown" not in brief
     assert "Could not start 1 problem(s) on this topic." in brief
+
+
+def _view(**grade):
+    criteria = [SimpleNamespace(id=c, text=f"Criterion {c}") for c in ("a", "b", "c", "d")]
+    verdicts = [
+        SimpleNamespace(criterion_id=c, outcome=o)
+        for c, o in zip("abcd", ("met", "unmet", "unclear", "not_elicited"), strict=True)
+    ]
+    base = {"withheld": False, "status": "done", "verified": True, "verdicts": verdicts}
+    return SimpleNamespace(
+        help_used=["hint"],
+        confidence=4,
+        reveal=SimpleNamespace(criteria=criteria),
+        grade=SimpleNamespace(
+            **{**base, "named_error": "sign slip", "error_severity": "minor", **grade}
+        ),
+        correction=SimpleNamespace(success=False),
+    )
+
+
+def test_attempt_evidence_separates_missed_unclear_and_unshown_criteria():
+    lines = attempt_evidence(_view())
+    assert lines == [
+        "Help used before answering: hint.",
+        "Confidence before feedback: 4/4 (sure).",
+        "Missed: Criterion b.",
+        "Unclear in the answer: Criterion c.",
+        "Not shown in the answer: Criterion d.",
+        "Named error: sign slip (minor)",
+        "Their correction attempt did not fix it yet.",
+    ]
+    unsettled = attempt_evidence(_view(verified=False))
+    assert any("not settled" in line for line in unsettled)
+    withheld = attempt_evidence(_view(withheld=True))
+    assert not any("Criterion" in line or "sign slip" in line for line in withheld)

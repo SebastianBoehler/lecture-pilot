@@ -26,7 +26,8 @@ browser ──SDP offer──▶ POST /courses/{cid}/study/voice/calls ──▶
   push-to-talk, deadlines), `routes_voice.py` (HTTP).
 - `study_api/tutor_tools.py` + `tutor_specs.py`: the shared registry (`remember_learner`
   saves one sentence the learner said about themselves as a course note; both tutors see the
-  notes after the cache boundary, via `learner_brief.py`); `canvas_lesson.py`
+  notes, the topic's evidence and how the attempt went after the cache boundary, via
+  `learner_brief.py`, and pick their opening move from it); `canvas_lesson.py`
   resolves lesson targets; `canvas_channel.py` delivers commands (text: in the NDJSON
   stream, no ack; voice: on the SSE stream, waits up to 3 s for the ack).
 

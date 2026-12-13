@@ -112,6 +112,10 @@ assisted, paper, mock_id?, worksheet_id?, issued_at, committed_at?}`.
   `AttemptView.help`. Before commit it marks the attempt assisted; after commit only
   `sibling_worked_example` and `worked_step` (409 `confidence_required` until rated). 404
   when no spare sibling exists or a first step would give the answer away; 502 model failure.
+  Prompt and cue are pitched to the learner (notes, prerequisites whose last evidence failed,
+  the item's failed facets) and cached per item revision and that context; a sibling worked
+  example prefers one whose criteria check the facets the learner failed (on the topic, and
+  after a released grade the facets of this attempt's unmet criteria).
 - `POST /attempts/{aid}/answer` multipart: `idempotency_key`, `markdown` (may be empty),
   `could_not_start` (`"true"|"false"`), `choice?`, `numeric?`, `ordering?` (JSON array of
   step ids), `images[]` (complete PNG/JPEG, ≤ 8 × 10 MB; else 415/413) → `AttemptView`. The
@@ -223,7 +227,11 @@ on the scope's concepts (the attempt's and `concept_id`'s; the whole course when
 is sent), set attempts included, gates the same way. `history_id` is bound to its attempt
 and concept (409 otherwise); the last 20 turns are replayed. Request order: shared problem
 or topic context (after the reveal with reference and criteria), cache point, history, the
-learner's answer and named error, the message. Sealed and solution files stay unreadable.
+learner's part, the message. The learner's part: after the reveal their answer, help used,
+confidence, missed / unclear / unshown criteria, named error (flagged while unsettled) and
+correction outcome; then the learner brief for the topic (the concept, else the attempt's
+first concept: notes, evidence states of the topic and its prerequisites, recent verified
+errors), or only the notes for an unscoped chat. Sealed and solution files stay unreadable.
 
 ## Worked examples
 
