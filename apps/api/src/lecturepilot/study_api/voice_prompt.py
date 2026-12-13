@@ -8,7 +8,7 @@ so far. The browser never sees or changes any of it.
 from __future__ import annotations
 
 from lecturepilot.llm.realtime import TRANSCRIBE_MODEL
-from lecturepilot.study_api.voice_gate import LISTEN, VoiceScope
+from lecturepilot.study_api.voice_gate import VoiceScope
 
 VOICE_POLICY = """You are the learner's voice tutor for one course. You lead a spoken study session.
 - Keep every spoken turn short: one to three sentences, then ask exactly one question and wait.
@@ -23,34 +23,14 @@ VOICE_POLICY = """You are the learner's voice tutor for one course. You lead a s
 - Speak the learner's language: the course language unless the learner speaks another.
 - Open the session: greet in one short sentence and ask where to start or one first question."""
 
-LISTEN_POLICY = """You are listening while the learner works on a problem on their own.
-You do not know the problem and must not teach, hint, explain, solve, confirm or correct.
-Speak only when asked to respond, and then say exactly one of these questions (translated into
-the learner's language), nothing else:
-- "What exactly is the problem asking for?"
-- "What do you already know that could help here?"
-- "Where exactly are you stuck right now?"
-- "Can you say your current idea in one sentence?"
-- "How could you check your result?"
-"""
-
-LISTEN_RESPONSE = {
-    "instructions": "Ask exactly one of the listed questions, nothing else.",
-    "tools": [],
-    "max_output_tokens": 300,
-}
-
 
 def instructions(scope: VoiceScope, outline: str | None) -> str:
     tutor = scope.tutor
-    if scope.mode == LISTEN:
-        parts = [LISTEN_POLICY, tutor.context]
-    else:
-        parts = [VOICE_POLICY, tutor.context]
-        if outline:
-            parts.append(outline)
-        if tutor.private_context:
-            parts.append(tutor.private_context)
+    parts = [VOICE_POLICY, tutor.context]
+    if outline:
+        parts.append(outline)
+    if tutor.private_context:
+        parts.append(tutor.private_context)
     if tutor.history:
         said = [
             f"{'Learner' if role == 'user' else 'Tutor'}: {text}" for role, text in tutor.history
@@ -80,9 +60,8 @@ def session_config(
         },
         "max_output_tokens": 1200,
         "truncation": "auto",
+        "reasoning": {"effort": "low"},
     }
-    if scope.mode != LISTEN:
-        config["reasoning"] = {"effort": "low"}
     if tools:
         config["tools"] = tools
         config["tool_choice"] = "auto"

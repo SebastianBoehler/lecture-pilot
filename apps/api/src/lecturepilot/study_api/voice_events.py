@@ -4,9 +4,11 @@ Captions carry the conversation item id, the speaker and an `order` (item creati
 the web merges a late learner transcript into the right place. Tool calls run once per
 `call_id`, server-side, in a worker thread; their outputs go back only to the provider. After
 a completed response whose tool outputs were sent, the tutor continues (`response.create`)
-unless the learner is talking. A barge-in marks the reply interrupted; the heard prefix is
-unknown, so its caption text is dropped. Turns join the tutor history (`modality: voice`)
-once played in full, at the learner's next turn, or when the call ends.
+unless the learner talked or stopped it meanwhile (`epoch`). Turns join the tutor history
+(`modality: voice`) in order: a learner turn once its transcript is final, a tutor turn once
+its audio played in full (`output_audio_buffer.stopped`). A tutor turn that was cut, cancelled
+or never confirmed as played is saved as "[interrupted]" without text: the heard prefix is
+unknown, and unheard or provisional text never reaches a later session's instructions.
 """
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ import asyncio
 import json
 import logging
 
-from lecturepilot.llm.realtime_usage import estimate_usd, record_response
+from lecturepilot.llm.realtime_usage import estimate_usd, record_response, record_transcription
 from lecturepilot.study_api.tutor_gate import append_turns
 
 log = logging.getLogger(__name__)
@@ -33,11 +35,20 @@ class VoiceEvents:
         self.saved: set[str] = set()
         self.handled_calls: set[str] = set()
         self.tool_tasks: dict[str, list[asyncio.Task]] = {}
+        self.epoch = 0  # bumped by every barge-in, stop and hang-up
         self.cost = 0.0
+        self.cost_known = True  # False once any usage could not be priced
         self.tokens = {"input_tokens": 0, "output_tokens": 0, "responses": 0}
 
     def usage(self) -> dict:
-        return {"cost_usd": round(self.cost, 6), **self.tokens}
+        cost = round(self.cost, 6) if self.cost_known else None
+        return {"cost_usd": cost, **self.tokens}
+
+    def _add_cost(self, cost: float | None) -> None:
+        if cost is None:
+            self.cost_known = False
+        else:
+            self.cost += cost
 
     # -- captions -----------------------------------------------------------------------
     def _turn(self, item_id: str, role: str) -> dict:
@@ -82,6 +93,12 @@ class VoiceEvents:
             turn.update(text=(event.get("transcript") or "").strip(), final=True)
             self._caption(event["item_id"])
             self.heard()
+            cost = await asyncio.to_thread(
+                record_transcription, self.recorder, self.call_id, event["item_id"],
+                event.get("usage"),
+            )  # fmt: skip
+            self._add_cost(cost)
+            self.publish({"type": "usage", **self.usage()})
             await self._flush()
         elif kind == "conversation.item.input_audio_transcription.failed":
             turn = self._turn(event["item_id"], "user")
@@ -92,18 +109,20 @@ class VoiceEvents:
             self.publish({"type": "state", "state": "thinking"})
         elif kind == "response.output_audio_transcript.delta":
             turn = self._turn(event["item_id"], "assistant")
+            turn.setdefault("response", event.get("response_id"))
             if not turn.get("interrupted"):
                 turn["text"] += event.get("delta") or ""
                 self._caption(event["item_id"])
         elif kind == "response.output_audio_transcript.done":
             turn = self._turn(event["item_id"], "assistant")
+            turn.setdefault("response", event.get("response_id"))
             if not turn.get("interrupted"):
                 turn.update(text=(event.get("transcript") or "").strip(), final=True)
                 self._caption(event["item_id"])
+                await self._flush()
         elif kind == "conversation.item.truncated":
             if (item_id := event.get("item_id")) in self.turns:
-                self.turns[item_id].update(text="", final=True, interrupted=True)
-                self._caption(item_id, interrupted=True)
+                self._cut(item_id)
         elif kind == "output_audio_buffer.started":
             self.speaking = True
             self.publish({"type": "state", "state": "speaking"})
@@ -112,6 +131,7 @@ class VoiceEvents:
             if self.response_id is None:
                 self.publish({"type": "state", "state": "ready"})
             if kind == "output_audio_buffer.stopped":  # played in full: safe to save
+                self._played(event.get("response_id"))
                 await self._flush()
         elif kind == "response.function_call_arguments.done":
             self._tool_call(event)
@@ -123,6 +143,20 @@ class VoiceEvents:
                 await self.respond()
         elif kind == "error":
             self._error(event.get("error") or {})
+
+    def _cut(self, item_id: str) -> None:
+        turn = self.turns[item_id]
+        if turn.get("interrupted") or turn.get("played"):
+            return
+        turn.update(text="", final=True, interrupted=True)
+        self._caption(item_id, interrupted=True)
+
+    def _played(self, response_id: str | None) -> None:
+        for turn in self.turns.values():
+            if turn["role"] != "assistant" or turn.get("interrupted"):
+                continue
+            if response_id is None or turn.get("response") in (None, response_id):
+                turn["played"] = True
 
     def _error(self, error: dict) -> None:
         code = str(error.get("code") or "")
@@ -171,27 +205,36 @@ class VoiceEvents:
         if response_id == self.response_id:
             self.response_id = None
         status = response.get("status")
+        if status != "completed" or response_id in self.cancelled:
+            outputs = {o.get("id") for o in response.get("output") or [] if isinstance(o, dict)}
+            for item_id, turn in self.turns.items():
+                if turn["role"] == "assistant" and (
+                    item_id in outputs or (response_id and turn.get("response") == response_id)
+                ):
+                    self._cut(item_id)
         fields = await asyncio.to_thread(
             record_response, self.recorder, self.model, self.call_id, response
         )
-        if fields is not None:
-            self.cost += estimate_usd(self.model, fields) or 0.0
+        if fields is None:
+            self.cost_known = False
+        else:
+            self._add_cost(estimate_usd(self.model, fields))
             self.tokens["input_tokens"] += fields["input_tokens"]
             self.tokens["output_tokens"] += fields["output_tokens"]
         self.tokens["responses"] += 1
         self.publish({"type": "usage", **self.usage()})
         tasks = self.tool_tasks.pop(str(response_id or ""), [])
         if tasks:
-            self._spawn(self._continue(tasks, status))
+            self._spawn(self._continue(tasks, status, self.epoch))
         elif not self.speaking:
             self.publish({"type": "state", "state": "ready"})
         if not self.speaking:  # audio still playing may yet be cut: save after playback
             await self._flush()
 
-    async def _continue(self, tasks: list[asyncio.Task], status: str | None) -> None:
+    async def _continue(self, tasks: list[asyncio.Task], status: str | None, epoch: int) -> None:
         await asyncio.gather(*tasks, return_exceptions=True)
         if status == "completed" and not self.ptt_down and self.response_id is None:
-            await self.send({"type": "response.create"})
+            await self.respond(epoch)
 
     # -- history ------------------------------------------------------------------------
     async def _flush(self, final: bool = False) -> None:
@@ -199,16 +242,23 @@ class VoiceEvents:
             await asyncio.to_thread(self._save, turns)
 
     def finished_turns(self, final: bool) -> list[dict]:
-        """Unsaved finished turns in conversation order; at the end, everything with text."""
+        """Unsaved finished turns in conversation order. At the end of the call, an unplayed
+        tutor turn becomes "[interrupted]" and an unfinished learner transcript is dropped."""
         turns = []
         for item_id in self.items:
             turn = self.turns[item_id]
             if item_id in self.saved:
                 continue
-            if not turn["final"] and not final:
+            tutor = turn["role"] == "assistant"
+            played = turn.get("played") and turn["final"]
+            done = (turn.get("interrupted") or played) if tutor else turn["final"]
+            if not done and not final:
                 break
             self.saved.add(item_id)
-            text = "[interrupted]" if turn.get("interrupted") else turn["text"].strip()
+            if tutor and not played:
+                text = "[interrupted]" if turn["text"] or turn.get("interrupted") else ""
+            else:
+                text = turn["text"].strip() if turn["final"] else ""
             if text:
                 turns.append({"role": turn["role"], "text": text, "modality": "voice"})
         return turns

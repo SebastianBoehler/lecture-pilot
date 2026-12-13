@@ -39,12 +39,11 @@ class TutorToolbox:
     canvas: Any = None  # TextCanvas | VoiceCanvas; None: page tools only
     lesson_concept: str | None = None  # the lesson on screen, if any
     navigation: bool = True  # False during an unanswered attempt: stay on the problem
-    pages: bool = True  # False in listen-only mode: no sources before commit
     citations: list[dict] = field(default_factory=list)
     activity: list[dict] = field(default_factory=list)
 
     def specs(self) -> list[dict]:
-        names = (PAGE_TOOLS + (CANVAS_TOOLS if self.canvas else ())) if self.pages else ()
+        names = PAGE_TOOLS + (CANVAS_TOOLS if self.canvas else ())
         return [SPECS[name] for name in names]
 
     def run(self, name: str, arguments: dict) -> str:

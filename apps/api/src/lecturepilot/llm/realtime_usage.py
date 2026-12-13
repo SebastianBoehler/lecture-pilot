@@ -2,7 +2,8 @@
 
 Prices per 1M tokens from the OpenAI pricing page (checked 2026-12-13, docs/voice.md); the
 installed genai-prices snapshot does not know the realtime models, so rows carry their own
-estimate. Input transcription is billed per minute and is not part of `response.done`.
+estimate. Input transcription is billed per minute (its own usage on each completed
+transcription event, `record_transcription`).
 """
 
 from __future__ import annotations
@@ -80,3 +81,38 @@ def record_response(recorder, model: str, call_id: str, response: dict) -> dict 
         return None
     recorder.record(**row, **fields, estimated_cost_usd=estimate_usd(model, fields))
     return fields
+
+
+TRANSCRIBE_USD_PER_MINUTE = {"gpt-live-transcribe": 0.017}
+
+
+def transcription_usd(model: str, usage: dict | None) -> float | None:
+    """Cost of one input transcription, or None when its usage cannot be priced."""
+    rate = TRANSCRIBE_USD_PER_MINUTE.get(model)
+    if rate is None or not isinstance(usage, dict) or usage.get("type") != "duration":
+        return None
+    seconds = usage.get("seconds")
+    if not isinstance(seconds, int | float) or seconds < 0:
+        return None
+    return round(seconds / 60 * rate, 8)
+
+
+def record_transcription(recorder, call_id: str, item_id: str, usage: dict | None):
+    """Record one learner-turn transcription (sync). Returns its cost, or None if unknown."""
+    from lecturepilot.llm.realtime import TRANSCRIBE_MODEL
+
+    cost = transcription_usd(TRANSCRIBE_MODEL, usage)
+    if recorder is not None:
+        tokens = usage.get("total_tokens") if isinstance(usage, dict) else None
+        recorder.record(
+            model=f"openai/{TRANSCRIBE_MODEL}",
+            stage="study.voice",
+            request_id=item_id,
+            call_id=call_id,
+            attempt=1,
+            status="completed",
+            total_tokens=tokens if isinstance(tokens, int) else None,
+            audio_seconds=usage.get("seconds") if isinstance(usage, dict) else None,
+            estimated_cost_usd=cost,
+        )
+    return cost

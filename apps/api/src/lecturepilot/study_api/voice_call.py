@@ -2,8 +2,11 @@
 
 The provider's events arrive on the sideband and are handled in `voice_events.py`. The web
 reads `events` (SSE, resumable by number) and drives push-to-talk with `ptt`. Deadlines use
-server time: 30 minutes per call, 3 minutes without learner speech, and the integrity check
-(`voice_gate.violation`) every few seconds. `end` is idempotent and always hangs up.
+server time: 30 minutes per call, 3 minutes without learner speech. The integrity check
+(`voice_gate.violation`) runs on every push-to-talk down and up, before every
+`response.create` and every few seconds. `end` always publishes `ended`, closes the sideband
+and tries the hang-up, even if saving history fails; repeating it retries an unconfirmed
+hang-up.
 """
 
 from __future__ import annotations
@@ -14,12 +17,11 @@ import time
 from collections.abc import AsyncIterator
 from typing import Any
 
-from lecturepilot.llm.realtime import RealtimeClient, Sideband
+from lecturepilot.llm.realtime import RealtimeClient, RealtimeError, Sideband
 from lecturepilot.llm.usage_report import current_course
 from lecturepilot.study_api.store import StudyStore, now
 from lecturepilot.study_api.voice_events import VoiceEvents
-from lecturepilot.study_api.voice_gate import LISTEN, VoiceScope, violation
-from lecturepilot.study_api.voice_prompt import LISTEN_RESPONSE
+from lecturepilot.study_api.voice_gate import VoiceScope, violation
 
 log = logging.getLogger(__name__)
 MAX_SECONDS = 30 * 60
@@ -53,6 +55,7 @@ class VoiceCall(VoiceEvents):
         self.started = time.monotonic()
         self.last_speech = self.started
         self.ended: str | None = None
+        self.hung_up = False  # the provider confirmed the hang-up
         self.ptt_down = False
         self._events: list[dict] = []
         self._offset = 0
@@ -105,7 +108,6 @@ class VoiceCall(VoiceEvents):
                 "type": "ready",
                 "voice_id": self.voice_id,
                 "history_id": self.scope.tutor.history_id,
-                "mode": self.scope.mode,
                 "model": self.model,
                 "started_at": now().isoformat(),
                 **self.clock(),
@@ -113,8 +115,7 @@ class VoiceCall(VoiceEvents):
         )
         self._spawn(self._read())
         self._spawn(self._watch())
-        if self.scope.mode != LISTEN:
-            self._spawn(self.send({"type": "response.create"}))  # the tutor opens
+        self._spawn(self.respond())  # the tutor opens
 
     def _spawn(self, coroutine) -> asyncio.Task:
         task = asyncio.create_task(coroutine)
@@ -154,34 +155,59 @@ class VoiceCall(VoiceEvents):
             await self.end("time_limit")
         elif clock["silent_seconds"] >= SILENCE_SECONDS and not self.ptt_down:
             await self.end("silence")
-        elif reason := await asyncio.to_thread(violation, self.store, self.course_id, self.scope):
+        else:
+            await self.allowed()
+
+    async def allowed(self) -> bool:
+        """Re-check the integrity gate now; a violation ends the call (False)."""
+        if self.ended is not None:
+            return False
+        reason = await asyncio.to_thread(violation, self.store, self.course_id, self.scope)
+        if reason is not None:
             await self.end(reason)
+            return False
+        return self.ended is None
 
     async def end(self, reason: str) -> None:
         if self.ended is not None:
+            if not self.hung_up:
+                await self._hangup()  # a repeated hang-up retries an unconfirmed one
             return
         self.ended = reason
-        await self._flush(final=True)
-        self.publish({"type": "ended", "reason": reason, **self.clock(), **self.usage()})
-        log.info("voice call ended: %s", reason)
+        self.epoch += 1  # no pending continuation may speak again
         try:
-            await self.client.hangup(self.call_id)
+            await self._flush(final=True)
+        except Exception:
+            log.exception("voice history could not be saved")
         finally:
+            self.publish({"type": "ended", "reason": reason, **self.clock(), **self.usage()})
+            log.info("voice call ended: %s", reason)
             try:
                 await self.sideband.close()
             except Exception:
-                pass
+                log.info("voice sideband close failed")
+            await self._hangup()
             current = asyncio.current_task()
             for task in list(self._tasks):
                 if task is not current:
                     task.cancel()
+
+    async def _hangup(self) -> None:
+        try:
+            await self.client.hangup(self.call_id)
+            self.hung_up = True
+        except RealtimeError:
+            self.hung_up = False
 
     # -- push-to-talk -------------------------------------------------------------------
     def heard(self) -> None:
         self.last_speech = time.monotonic()
         self.publish({"type": "clock", **self.clock()})
 
-    async def ptt(self, action: str) -> None:
+    async def ptt(self, action: str) -> bool:
+        """Turn control. Down and up re-check the gate first: False means the call ended."""
+        if action in ("down", "up") and not await self.allowed():
+            return False
         if action == "down":
             self.ptt_down = True
             self.heard()
@@ -189,7 +215,7 @@ class VoiceCall(VoiceEvents):
             await self.send({"type": "input_audio_buffer.clear"})
         elif action == "up":
             if not self.ptt_down:
-                return  # a late or repeated release never submits
+                return True  # a late or repeated release never submits
             self.ptt_down = False
             self.heard()
             self.await_commit = True
@@ -199,9 +225,12 @@ class VoiceCall(VoiceEvents):
             await self.send({"type": "input_audio_buffer.clear"})
         elif action == "stop":
             await self.interrupt()
+        return True
 
     async def interrupt(self) -> None:
-        """Barge-in: cancel the running reply and drop its unplayed audio."""
+        """Barge-in: cancel the running reply, drop its unplayed audio and any continuation
+        still waiting for tool results (a stopped turn never speaks again)."""
+        self.epoch += 1
         if self.response_id is None and not self.speaking:
             return
         if self.response_id is not None:
@@ -210,18 +239,23 @@ class VoiceCall(VoiceEvents):
         await self.send({"type": "output_audio_buffer.clear"})
         self.publish({"type": "state", "state": "interrupted"})
 
-    async def respond(self) -> None:
-        if self.scope.mode == LISTEN:
-            await self.send({"type": "response.create", "response": LISTEN_RESPONSE})
-        else:
-            await self.send({"type": "response.create"})
+    async def respond(self, epoch: int | None = None) -> None:
+        """Every `response.create` goes through here: gated, and dropped if the learner has
+        interrupted since `epoch` (the turn it belongs to)."""
+        if not await self.allowed():
+            return
+        if epoch is not None and epoch != self.epoch:
+            return
+        await self.send({"type": "response.create"})
 
 
 class VoiceCalls:
-    """The process-local registry: one active call at a time (a new call replaces it)."""
+    """The process-local registry: one active call at a time (a new call replaces it).
+    `creating` serializes call creation, so concurrent requests cannot leave two live."""
 
     def __init__(self) -> None:
         self.calls: dict[str, VoiceCall] = {}
+        self.creating = asyncio.Lock()
 
     def get(self, course_id: str, voice_id: str) -> VoiceCall | None:
         call = self.calls.get(voice_id)

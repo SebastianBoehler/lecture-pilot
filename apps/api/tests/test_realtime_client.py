@@ -33,18 +33,38 @@ async def test_create_call_posts_sdp_and_session_with_the_server_key():
     assert '{"type": "realtime"}' in seen["body"] and "v=0\r\noffer" in seen["body"]
 
 
-async def test_provider_refusals_are_clear_errors():
-    def handler(request):
-        return httpx.Response(401, json={"error": {"message": "Incorrect API key provided"}})
+SENTINEL = "sk-proj-SENTINEL-9f3a"
 
-    with pytest.raises(RealtimeError, match="401.*Incorrect API key"):
+
+async def test_provider_errors_never_echo_provider_text(caplog):
+    def handler(request):
+        message = f"Incorrect API key provided: {SENTINEL}"
+        return httpx.Response(401, json={"error": {"message": message}})
+
+    with pytest.raises(RealtimeError) as refused:
         await client_with(handler).create_call("v=0", {})
+    assert str(refused.value) == "The voice provider refused the call."
+    assert refused.value.status == 401
+    assert SENTINEL not in caplog.text and "401" in caplog.text
 
     def no_location(request):
         return httpx.Response(201, text="v=0")
 
-    with pytest.raises(RealtimeError, match="no call id"):
+    with pytest.raises(RealtimeError, match="no usable answer"):
         await client_with(no_location).create_call("v=0", {})
+
+
+async def test_hangup_reports_whether_the_provider_confirmed():
+    codes = iter([500, 404, 200])
+
+    def handler(request):
+        return httpx.Response(next(codes))
+
+    client = client_with(handler)
+    with pytest.raises(RealtimeError, match="hang-up"):
+        await client.hangup("rtc_x")
+    await client.hangup("rtc_x")  # 404: already gone
+    await client.hangup("rtc_x")
 
 
 def test_settings_need_a_key_and_a_current_model(monkeypatch):

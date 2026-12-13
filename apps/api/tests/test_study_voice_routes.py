@@ -47,7 +47,7 @@ def test_unsupported_voice_model_is_refused(client, monkeypatch):
 def test_call_exchanges_sdp_and_configures_the_session_server_side(study):
     client, course_id, fake, _ = study
     body = open_call(client, course_id, concept_id="c-ft")
-    assert body["sdp"] == ANSWER and body["mode"] == "tutor" and body["voice_id"]
+    assert body["sdp"] == ANSWER and body["voice_id"] and "mode" not in body
     offer, session = fake.created[0]
     assert offer == OFFER
     assert session["model"] == "gpt-realtime-2.1" and session["type"] == "realtime"
@@ -61,31 +61,24 @@ def test_call_exchanges_sdp_and_configures_the_session_server_side(study):
     instructions = session["instructions"]
     assert instructions.index("voice tutor") < instructions.index("Fourier transform")
     assert "SECRET" not in json.dumps(session)
+    feed(client, fake)  # the opener is gated in a worker thread first
     assert fake.sideband.types()[:1] == ["response.create"]  # the tutor opens
 
 
-def test_unaided_unanswered_attempt_gets_a_listen_only_call(study):
+def test_unaided_unanswered_attempt_needs_the_assisted_opt_in(study):
     client, course_id, fake, _ = study
     aid = start(client, course_id)
-    body = open_call(client, course_id, attempt_id=aid)
-    assert body["mode"] == "listen"
-    session = fake.session
-    assert "tools" not in session and "Stem of fr-one" not in session["instructions"]
-    assert "SECRET" not in json.dumps(session)
-    assert fake.sideband.types() == []  # the listener never opens
+    refused = client.post(voice_url(course_id, "calls"), json={"sdp": OFFER, "attempt_id": aid})
+    assert refused.status_code == 409 and refused.json()["attempt_id"] == aid
+    assert fake.created == []  # audio reaches the browser directly: no "listen-only" call
     attempt = client.get(f"/courses/{course_id}/study/attempts/{aid}").json()
     assert attempt["assisted"] is False
-    client.post(voice_url(course_id, f"{body['voice_id']}/ptt"), json={"action": "down"})
-    client.post(voice_url(course_id, f"{body['voice_id']}/ptt"), json={"action": "up"})
-    feed(client, fake, {"type": "input_audio_buffer.committed", "item_id": "u1"})
-    reply = fake.sideband.sent[-1]
-    assert reply["type"] == "response.create" and reply["response"]["tools"] == []
 
 
 def test_assisted_attempt_call_records_help_and_sees_only_the_stem(study):
     client, course_id, fake, _ = study
     aid = start(client, course_id)
-    assert open_call(client, course_id, attempt_id=aid, assisted=True)["mode"] == "tutor"
+    open_call(client, course_id, attempt_id=aid, assisted=True)
     instructions = fake.session["instructions"]
     assert "Stem of fr-one" in instructions and "SECRET" not in instructions
     attempt = client.get(f"/courses/{course_id}/study/attempts/{aid}").json()

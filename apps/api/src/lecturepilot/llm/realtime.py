@@ -10,6 +10,7 @@ session and never sees tool outputs. Docs checked: see docs/voice.md.
 from __future__ import annotations
 
 import json
+import logging
 import os
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -24,6 +25,7 @@ TRANSCRIBE_MODEL = "gpt-live-transcribe"
 KEY_ENV = "OPENAI_API_KEY"
 MODEL_ENV = "LECTUREPILOT_VOICE_MODEL"
 MAX_SDP = 64_000
+log = logging.getLogger(__name__)
 
 
 class VoiceUnavailable(RuntimeError):
@@ -31,7 +33,16 @@ class VoiceUnavailable(RuntimeError):
 
 
 class RealtimeError(RuntimeError):
-    """The provider refused or failed a realtime request. Maps to HTTP 502."""
+    """The provider refused or failed a realtime request. Maps to HTTP 502.
+
+    The message is fixed text for the learner: provider error bodies can echo request data
+    (keys, SDP), so they are never passed on. Only the HTTP status (or the exception class)
+    is logged."""
+
+    def __init__(self, message: str, status: int | str | None = None) -> None:
+        super().__init__(message)
+        self.status = status
+        log.warning("realtime request failed: %s (%s)", message, status if status else "-")
 
 
 @dataclass(frozen=True)
@@ -78,15 +89,6 @@ class RealtimeClient(Protocol):
     async def create_call(self, offer_sdp: str, session: dict) -> CreatedCall: ...
     async def attach(self, call_id: str) -> Sideband: ...
     async def hangup(self, call_id: str) -> None: ...
-
-
-def _error_message(response: httpx.Response) -> str:
-    try:
-        error = response.json().get("error") or {}
-        message = str(error.get("message") or "")[:300]
-    except (ValueError, AttributeError):
-        message = ""
-    return f"OpenAI Realtime refused the call ({response.status_code}). {message}".strip()
 
 
 class _WebSocketSideband:
@@ -139,14 +141,14 @@ class OpenAIRealtime:
             response = await self._post(f"{API}/calls", files=files)
         except httpx.HTTPError as error:
             raise RealtimeError(
-                f"OpenAI Realtime is unreachable: {type(error).__name__}"
-            ) from error
+                "The voice provider is unreachable.", type(error).__name__
+            ) from None
         if response.status_code >= 300:
-            raise RealtimeError(_error_message(response))
+            raise RealtimeError("The voice provider refused the call.", response.status_code)
         location = response.headers.get("location", "")
         call_id = location.rstrip("/").rsplit("/", 1)[-1]
         if not call_id.startswith("rtc_") or not response.text.startswith("v="):
-            raise RealtimeError("OpenAI Realtime returned no call id or SDP answer.")
+            raise RealtimeError("The voice provider returned no usable answer.", "no_call_id")
         return CreatedCall(call_id=call_id, answer_sdp=response.text)
 
     async def attach(self, call_id: str) -> Sideband:
@@ -160,14 +162,19 @@ class OpenAIRealtime:
                 open_timeout=15,
             )
         except (OSError, websockets.exceptions.WebSocketException) as error:
-            raise RealtimeError(f"Could not attach to the voice call: {error}") from error
+            raise RealtimeError(
+                "Could not attach to the voice call.", type(error).__name__
+            ) from None
         return _WebSocketSideband(socket)
 
     async def hangup(self, call_id: str) -> None:
+        """Raises RealtimeError unless the provider confirms (404: the call is already gone)."""
         try:
-            await self._post(f"{API}/calls/{call_id}/hangup")
-        except httpx.HTTPError:
-            pass  # the browser closing its peer connection ends the call as well
+            response = await self._post(f"{API}/calls/{call_id}/hangup")
+        except httpx.HTTPError as error:
+            raise RealtimeError("Could not confirm the hang-up.", type(error).__name__) from None
+        if response.status_code >= 300 and response.status_code != 404:
+            raise RealtimeError("Could not confirm the hang-up.", response.status_code)
 
 
 def realtime_client() -> OpenAIRealtime:
