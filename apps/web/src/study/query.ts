@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiRequest } from "../shared/apiRequest";
+import { hasApiCode, apiRequest } from "../shared/apiRequest";
 import { follow, study, write } from "./api";
 import { useI18n } from "../i18n/i18n";
 import type { Mode, Plan } from "./types";
@@ -36,6 +36,34 @@ export function useJob<T>(path: string, pending: (value: T) => boolean, enabled 
     refetch: active ? job.refetch : initial.refetch,
   };
 }
+export function gradePending({ grade }: Attempt) {
+  return grade?.status === "pending" && !grade.withheld;
+}
+
+export function browserGradesPending(results: Attempt[] | null | undefined) {
+  return !results?.length || results.some((a) => !a.grade || gradePending(a));
+}
+
+export function useConfidenceGate(path: string) {
+  const client = useQueryClient();
+  return (error: Error) => {
+    if (!hasApiCode(error, 409, "confidence_required")) return;
+    client.setQueryData<Attempt>(
+      [path],
+      (a) =>
+        a && {
+          ...a,
+          stage: "committed",
+          confidence: null,
+          reveal: null,
+          grade: null,
+          correction: null,
+          correction_allowed: false,
+        },
+    );
+  };
+}
+
 export function useIssue(cid: string, go: Go) {
   return useMutation({
     mutationFn: (input: {

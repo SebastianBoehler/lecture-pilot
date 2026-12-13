@@ -1,5 +1,4 @@
 import { apiUrl, jsonPost } from "../shared/api";
-import { readApiError } from "../shared/apiError";
 import { ApiRequestError, apiRequest } from "../shared/apiRequest";
 import { pollUntil, isTransientPollResponse, retryAfterMs } from "../shared/polling";
 import type { Draft } from "./attemptTypes";
@@ -44,10 +43,7 @@ export function follow<T>(
       if (isTransientPollResponse(response))
         return { done: false, retryAfterMs: retryAfterMs(response) };
       if (!response.ok)
-        throw new ApiRequestError(
-          readApiError(await response.json().catch(() => null), "HTTP"),
-          response.status,
-        );
+        throw new ApiRequestError(await response.json().catch(() => null), response.status, "HTTP");
       const value = await response.json();
       signal.throwIfAborted();
       if (!pending(value)) return { done: true, value };

@@ -1,3 +1,4 @@
+import { useConfidenceGate } from "./query";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { write } from "./api";
@@ -29,6 +30,7 @@ export function Revise({
       ),
   });
   const help = useMutation({
+    onError: useConfidenceGate(path),
     mutationFn: (level: "worked_step" | "sibling_worked_example") =>
       write<Help>(path + "/help", { level }),
     onSuccess: (h) =>

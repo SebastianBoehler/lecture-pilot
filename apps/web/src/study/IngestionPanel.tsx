@@ -41,6 +41,7 @@ export function IngestionPanel({ cid, uploading }: { cid: string; uploading: boo
     other: c("Other", "Sonstiges"),
   };
   const states = {
+    interrupted: c("Build was interrupted", "Verarbeitung wurde unterbrochen"),
     idle: c("Not started", "Nicht gestartet"),
     running: c("Processing", "In Bearbeitung"),
     partial: c("Incomplete", "Unvollständig"),
@@ -59,7 +60,9 @@ export function IngestionPanel({ cid, uploading }: { cid: string; uploading: boo
           disabled={busy || data.files.some((f) => f.seal_decision_pending)}
           onClick={() => action.mutate(null)}
         >
-          {c("Process materials", "Materialien verarbeiten")}
+          {data.state === "interrupted"
+            ? c("Retry", "Erneut versuchen")
+            : c("Process materials", "Materialien verarbeiten")}
         </button>
         <span role="status">{states[data.state]}</span>
         {data.cost_usd_estimate != null && (
@@ -73,8 +76,12 @@ export function IngestionPanel({ cid, uploading }: { cid: string; uploading: boo
       {data.steps.map((s) => (
         <div className="row" key={s.name}>
           {s.name} · {states[s.state as keyof typeof states] ?? s.state}{" "}
-          <progress value={s.done} max={s.total || 1} />
-          {s.done}/{s.total}
+          <progress
+            aria-label={s.name}
+            value={s.total == null ? undefined : s.done}
+            max={s.total || undefined}
+          />
+          {s.total == null ? s.done : s.done + "/" + s.total}
           {s.error && <span role="alert">{s.error}</span>}
         </div>
       ))}
@@ -98,9 +105,15 @@ export function IngestionPanel({ cid, uploading }: { cid: string; uploading: boo
             <div className="row">
               <select
                 aria-label={c("Role", "Rolle") + " · " + f.path}
-                value={f.role}
+                value={f.role ?? ""}
+                disabled={f.status !== "ready" || f.role == null}
                 onChange={(e) => change({ role: e.target.value as Material["role"] })}
               >
+                {f.role == null && (
+                  <option value="" disabled>
+                    {c("Unclassified", "Noch nicht zugeordnet")}
+                  </option>
+                )}
                 {roles.map((r) => (
                   <option key={r} value={r}>
                     {labels[r]}

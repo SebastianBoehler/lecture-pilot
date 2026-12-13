@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
-import type { Item, Concept } from "./types";
+import type { Item, Concept, Allocation, Entry, Progress } from "./types";
 import type { Attempt, Reveal, Grade, Mock } from "./attemptTypes";
 import App from "../App";
 import { mockLocalApi } from "../shared/testFixtures";
@@ -54,7 +54,53 @@ export const grade = {
   correction_hint: "Check the sign",
   uncertain: false,
   disputed: false,
+  dispute_allowed: true,
 } satisfies Grade;
+export const withheld = {
+  status: "done",
+  withheld: true,
+  dispute_allowed: false,
+} satisfies Grade;
+export const entry = {
+  entry_id: "1",
+  kind: "resume",
+  mode: "new",
+  attempt_ids: ["a"],
+  item_ids: ["i"],
+  concept_ids: ["c"],
+  variant: "standard",
+  label: "Resume",
+  public_reason: "Finish your previous answer",
+  est_minutes: 4,
+  hide_method_title: true,
+} satisfies Entry;
+export const allocation = {
+  course_id: cid,
+  title: "ML",
+  minutes: 15,
+  ready: false,
+  phase: null,
+  days_remaining: null,
+  planned_minutes: 0,
+  spent_today_minutes: 0,
+  entries: [],
+  messages: [],
+  pending: [],
+  displaced: [],
+  uncovered: [],
+} satisfies Allocation;
+export const progress = {
+  coverage: { by_weight: 1, touched_weight: 0.6, demonstrated_weight: 0.4 },
+  calibration: [{ confidence: 4, rated: 5, verified: 4, unverified: 1, full_credit: 2 }],
+  self_graded: { passes: 5, verified_passes: 2, unverified_passes: 3 },
+  offloading: {
+    assisted_attempts: 2,
+    attempts_committed: 7,
+    solution_or_worked_step_before_attempt: 1,
+  },
+  concepts: [],
+  error_log: [],
+} satisfies Progress;
 export const reveal = {
   criteria_source: "reference",
   criteria: [{ id: "s", text: "Correct sign", points: 1 }],
@@ -129,7 +175,12 @@ export function open(
   path: string,
   handle: (path: string, method: string, body: unknown) => unknown,
   mocks: unknown[] = [],
-  worksheets: unknown[] = [],
+  worksheets: {
+    worksheet_id: string;
+    course_id: string;
+    plan_date?: string;
+    finished_at?: string;
+  }[] = [],
 ) {
   const base = mockLocalApi();
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
@@ -137,7 +188,12 @@ export function open(
     if (["/courses", "/me/learning-profile"].includes(route)) return base(url, init);
     if (route === root + "/study/mocks" && (!init?.method || init.method === "GET"))
       return Response.json({ mocks });
-    if (route === "/study/worksheets") return Response.json({ worksheets });
+    if (route === "/study/worksheets") {
+      const status = new URL(url, window.location.href).searchParams.get("status");
+      return Response.json({
+        worksheets: worksheets.filter((w) => !!w.finished_at === (status === "awaiting_review")),
+      });
+    }
     const data = await handle(
       route.startsWith(root) ? route.slice(root.length) : route,
       init?.method ?? "GET",

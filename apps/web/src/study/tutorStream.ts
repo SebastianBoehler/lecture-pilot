@@ -2,6 +2,8 @@ import { apiUrl, jsonPost } from "../shared/api";
 import { readApiError } from "../shared/apiError";
 import { study } from "./api";
 import type { Anchor } from "./types";
+export type TutorScope =
+  { attempt_id: string; concept_id?: never } | { concept_id: string; attempt_id?: never };
 export type Reply = { message: string; citations?: Anchor[]; history_id?: string };
 type Event =
   | { type: "delta"; text: string }
@@ -12,10 +14,8 @@ type Event =
 export class AttemptConsentRequired extends Error {}
 export async function stream(
   cid: string,
-  input: {
+  input: TutorScope & {
     message: string;
-    concept_id?: string;
-    attempt_id?: string;
     history_id?: string;
     assisted?: boolean;
   },
@@ -30,7 +30,15 @@ export async function stream(
   if (!response.ok) {
     const payload = await response.json().catch(() => null);
     const message = readApiError(payload, failure);
-    if (response.status === 409 && payload?.attempt_id && input.concept_id && !input.assisted)
+    if (
+      response.status === 409 &&
+      payload?.attempt_id &&
+      !payload.code &&
+      !payload.mock_id &&
+      !payload.worksheet_id &&
+      input.concept_id &&
+      !input.assisted
+    )
       throw new AttemptConsentRequired(message);
     throw Error(message);
   }

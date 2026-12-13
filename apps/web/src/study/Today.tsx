@@ -1,6 +1,7 @@
 import { PlanSets, setMode } from "./PlanSets";
 import { DailyBudget } from "./DailyBudget";
 import { lazy, Suspense, useState } from "react";
+import { IssueProblem } from "./IssueProblem";
 import { useMutation } from "@tanstack/react-query";
 import { study, write } from "./api";
 import { useIssue, usePlan } from "./query";
@@ -92,6 +93,12 @@ function Day({
           issue.mutate({ item_id: e.item_id, mode: e.mode, entry_id: e.entry_id });
     }
   }
+  const stages = {
+    rate_confidence: c("Continue: rate your confidence", "Weiter: Sicherheit einschätzen"),
+    reveal: c("Continue: see the solution", "Weiter: Lösung ansehen"),
+    self_mark: c("Continue: mark your answer", "Weiter: Antwort bewerten"),
+    correct: c("Continue: correct your answer", "Weiter: Antwort korrigieren"),
+  };
   const entries = [...day.entries, ...day.pending].filter(
     (e) =>
       e.kind === "mock" ||
@@ -144,7 +151,7 @@ function Day({
               disabled={issue.isPending || !available}
               onClick={() => (e.worked_example_item_id ? showExample(e.entry_id) : start(e))}
             >
-              {e.label} · {e.est_minutes} min
+              {e.kind === "resume" && e.stage ? stages[e.stage] : e.label} · {e.est_minutes} min
             </button>
             <span>{e.public_reason}</span>
             {e.worked_example_item_id && example === e.entry_id && (
@@ -171,7 +178,8 @@ function Day({
           </div>
         );
       })}
-      <Problem error={issue.error ?? change.error} />
+      <IssueProblem error={issue.error} cid={cid} go={go} />
+      <Problem error={change.error} />
       {day.displaced.length > 0 && (
         <>
           <h3>{c("Outside today’s budget", "Heute ohne Zeitbudget")}</h3>
@@ -188,7 +196,7 @@ function Day({
           <h3>{c("Topics without coverage", "Nicht abgedeckte Themen")}</h3>
           {day.uncovered.map((x) => (
             <p key={x.concept_id}>
-              {x.title} · {percent(x.exam_weight)}
+              {x.title} · {percent(x.weight)}
             </p>
           ))}
         </>

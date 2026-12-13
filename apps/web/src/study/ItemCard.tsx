@@ -4,7 +4,8 @@ import { useState, useRef, useEffect } from "react";
 import { ResponseForm } from "./ResponseForm";
 import type { Go } from "../shell/appRoute";
 import { attemptPath, write } from "./api";
-import { useRead } from "./query";
+import { hasApiCode } from "../shared/apiRequest";
+import { useConfidenceGate, useRead } from "./query";
 import { useCopy, Loading, Problem } from "./ui";
 import { Stem } from "./AnswerEditor";
 import type { Attempt } from "./attemptTypes";
@@ -31,6 +32,7 @@ export default function ItemCard({
   const client = useQueryClient();
   const [asking, setAsking] = useState(false);
   const action = useMutation({
+    onError: useConfidenceGate(path),
     mutationFn: ({
       step,
       body,
@@ -173,7 +175,7 @@ export default function ItemCard({
         />
       )}
       <Problem
-        error={action.error}
+        error={hasApiCode(action.error, 409, "confidence_required") ? null : action.error}
         retry={() => {
           action.reset();
           void query.refetch();
@@ -182,7 +184,7 @@ export default function ItemCard({
       <div hidden={!visible}>
         <Tutor
           cid={cid}
-          aid={aid}
+          scope={{ attempt_id: aid }}
           assisted={issued}
           disabled={!visible || action.isPending}
           onAssisted={() => void query.refetch()}

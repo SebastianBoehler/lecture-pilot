@@ -1,22 +1,11 @@
 import { expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
-import { cid, root, open, attempt } from "./testStudy";
-const entry = {
-  entry_id: "1",
-  kind: "resume",
-  attempt_ids: ["a"],
-  item_ids: ["i"],
-  concept_ids: ["c"],
-  label: "Resume this problem",
-  public_reason: "Finish your previous answer",
-  est_minutes: 4,
-  reason: "SECRET method",
-  hide_method_title: true,
-};
+import { cid, root, open, attempt, entry as resume, allocation as dayPlan } from "./testStudy";
+const entry = { ...resume, label: "Resume this problem", reason: "SECRET method" };
 const allocation = {
-  course_id: cid,
-  title: "ML",
-  minutes: 15,
+  ...dayPlan,
+  ready: true,
+  phase: "acquisition",
   entries: [entry],
   messages: ["Budget exceeded"],
   pending: [],
@@ -31,7 +20,7 @@ const allocation = {
       reason: "SECRET error",
     },
   ],
-  uncovered: [{ concept_id: "t", title: "Time series", exam_weight: 0.2 }],
+  uncovered: [{ concept_id: "t", title: "Time series", weight: 0.2 }],
 };
 it.each(["/", root])("shows the allocation, triage and resume at %s", async (path) => {
   const { click } = open(path, (url) => {
@@ -40,7 +29,7 @@ it.each(["/", root])("shows the allocation, triage and resume at %s", async (pat
     if (url === "/study/attempts/a") return attempt;
   });
   expect(await screen.findByText("Insufficient time")).toBeVisible();
-  expect(screen.getByText(/Time series/)).toBeVisible();
+  expect(screen.getByText(/Time series · 20%/)).toBeVisible();
   expect(screen.getByText(/Finish your previous/)).toBeVisible();
   expect(screen.getByText("Budget exceeded")).toBeVisible();
   expect(screen.queryByText(/SECRET/)).toBeNull();
@@ -270,7 +259,7 @@ it("resumes a listed worksheet with no plan entries", async () => {
   );
   await click(/Resume worksheet/);
   expect(location.pathname).toBe("/worksheets/w");
-  expect(fetch.mock.calls.some(([u]) => u.endsWith("/study/worksheets?open=true"))).toBe(true);
+  expect(fetch.mock.calls.some(([u]) => u.endsWith("/study/worksheets?status=open"))).toBe(true);
 });
 it("offers today's print action only for courses without today's worksheet", async () => {
   const date = "2030-01-01";

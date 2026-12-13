@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from "react";
+import { IssueProblem } from "./IssueProblem";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { id, knowledge, study, write } from "./api";
 import { useIssue, useRead } from "./query";
@@ -210,7 +211,8 @@ function Items({ cid, conceptId, go }: Props & { conceptId: string }) {
   if (!query.data) return <Loading query={query} />;
   return (
     <>
-      <Problem error={flag.error ?? issue.error} />
+      <IssueProblem error={issue.error} cid={cid} go={go} />
+      <Problem error={flag.error} />
       {query.data.items.map(({ item, status, reserved, evidence_state }) => (
         <div className="line" key={item.id}>
           {!reserved && evidence_state && evidence_state !== "untested" && (

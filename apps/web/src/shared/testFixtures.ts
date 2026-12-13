@@ -16,7 +16,7 @@ export function mockLocalApi() {
   return vi.fn(async (url: string, _init?: RequestInit) => {
     if (url.endsWith("/courses")) return json([testCourse]);
     if (url.endsWith("/me/learning-profile")) return json(learnerProfilePayload());
-    if (url.includes("/study/worksheets?open=true")) return json({ worksheets: [] });
+    if (url.includes("/study/worksheets?status=")) return json({ worksheets: [] });
     if (url.includes("/study/today?")) return json({ courses: [], daily_minutes: 0 });
     throw new Error(url);
   });

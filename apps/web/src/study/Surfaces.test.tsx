@@ -1,6 +1,15 @@
 import { expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
-import { mock as baseMock, submitted, open, root, item, attempt, concept } from "./testStudy";
+import {
+  mock as baseMock,
+  submitted,
+  open,
+  root,
+  item,
+  attempt,
+  concept,
+  progress,
+} from "./testStudy";
 
 it("edits a concept and issues the chosen item", async () => {
   let value = concept;
@@ -17,7 +26,7 @@ it("edits a concept and issues the chosen item", async () => {
     }
     if (url.endsWith("/a")) return attempt;
   });
-  await click(/Slopes/);
+  await click(/Slopes.*30%/);
   const field = screen.getByLabelText("Concept name");
   await user.clear(field);
   await user.type(field, "Gradient");
@@ -86,7 +95,12 @@ it.each(["mock", "sealed"] as const)(
       if (url === "/study/today")
         return { courses: [{ course_id: "ml-basics", entries: [{ kind: "sealed_mock" }] }] };
       if (url === "/study/mocks") {
-        expect(body).toEqual({ kind, delivery: "browser", timed: true });
+        expect(body).toEqual({
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          kind,
+          delivery: "browser",
+          timed: true,
+        });
         return mock;
       }
       if (url === "/study/mocks/m") return mock;
@@ -120,14 +134,7 @@ it("distinguishes observed outcomes from experimental diagnostics", async () => 
   const { click } = open(root + "/progress", (url) => {
     if (url.endsWith("/progress"))
       return {
-        coverage: { by_weight: 1, touched_weight: 0.6, demonstrated_weight: 0.4 },
-        calibration: [{ confidence: 4, rated: 5, verified: 4, unverified: 1, full_credit: 2 }],
-        self_graded: { passes: 5, verified_passes: 2, unverified_passes: 3 },
-        offloading: {
-          assisted_attempts: 2,
-          attempts_committed: 7,
-          solution_or_worked_step_before_attempt: 1,
-        },
+        ...progress,
         concepts: [concept],
         error_log: [
           {
@@ -146,7 +153,7 @@ it("distinguishes observed outcomes from experimental diagnostics", async () => 
       };
   });
   expect(await screen.findByText(/2 of 4 high-confidence/)).toBeVisible();
-  expect(screen.getByText(/Unverified · 3 · Verified · 2/)).toBeVisible();
+  expect(screen.getByText(/Total · 5 · Unverified · 3 · Verified · 2/)).toBeVisible();
   expect(screen.getByText(/Sign inversion/)).toBeVisible();
   await click(/Diagnostics/);
   await waitFor(() => expect(screen.getByText(/0.510/)).toBeVisible());

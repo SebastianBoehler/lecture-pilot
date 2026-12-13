@@ -24,7 +24,8 @@ export function PlanSets({
   go: Go;
 }) {
   const c = useCopy();
-  const list = useRead<{ worksheets: Sheet[] }>("/study/worksheets?open=true");
+  const list = useRead<{ worksheets: Sheet[] }>("/study/worksheets?status=open");
+  const reviews = useRead<{ worksheets: Sheet[] }>("/study/worksheets?status=awaiting_review");
   const resume = (worksheetId: string) => go({ view: "worksheet", worksheetId });
   const worksheet = useMutation({
     mutationFn: (course_id: string) =>
@@ -48,6 +49,12 @@ export function PlanSets({
       if (e.mock_id)
         mocks.set(day.course_id + "/" + e.mock_id, { courseId: day.course_id, mockId: e.mock_id });
     }
+  }
+  const awaiting = new Map<string, Sheet>();
+  for (const sheet of reviews.data?.worksheets ?? []) {
+    if (cid && sheet.course_id !== cid) continue;
+    sheets.delete(sheet.worksheet_id);
+    awaiting.set(sheet.worksheet_id, sheet);
   }
   const printable = courses.filter(
     (day) =>
@@ -75,9 +82,11 @@ export function PlanSets({
           {c("Resume exam", "Prüfung fortsetzen")} · {titles.get(target.courseId)}
         </button>
       ))}
-      {[...sheets].map(([wid, sheet]) => (
+      {[...awaiting, ...sheets].map(([wid, sheet]) => (
         <button key={wid} onClick={() => resume(wid)}>
-          {c("Resume worksheet", "Aufgabenblatt fortsetzen")}
+          {awaiting.has(wid)
+            ? c("Finish reviewing", "Bewertung abschließen")
+            : c("Resume worksheet", "Aufgabenblatt fortsetzen")}
           {!cid && titles.has(sheet.course_id) && " · " + titles.get(sheet.course_id)}
           {sheet.plan_date && " · " + sheet.plan_date}
         </button>
@@ -93,6 +102,7 @@ export function PlanSets({
             {!cid && " · " + day.title}
           </button>
         ))}
+      <Problem error={reviews.error} retry={reviews.refetch} />
       <Problem error={list.error} retry={list.refetch} />
       <Problem error={worksheet.error} />
     </>

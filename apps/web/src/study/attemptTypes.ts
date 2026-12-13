@@ -21,20 +21,25 @@ export type Reveal = {
 };
 export type Grade = {
   status: "pending" | "done" | "failed" | "none";
-  grader: "deterministic" | "model" | "owner" | null;
-  verified: boolean;
-  withheld: boolean;
-  outcome: string;
-  verdicts: { criterion_id: string; met: boolean; quote?: string | null }[];
-  score: number | null;
-  max_score: number;
-  named_error?: string | null;
-  error_severity?: "minor" | "major" | "conceptual" | null;
-  correction_hint?: string | null;
-  uncertain: boolean;
-  disputed: boolean;
-  error?: string | null;
-};
+  dispute_allowed: boolean;
+} & (
+  | { withheld: true }
+  | {
+      withheld: false;
+      grader: "deterministic" | "model" | "owner" | null;
+      verified: boolean;
+      outcome: string;
+      verdicts: { criterion_id: string; met: boolean; quote?: string | null }[];
+      score: number | null;
+      max_score: number;
+      named_error?: string | null;
+      error_severity?: "minor" | "major" | "conceptual" | null;
+      correction_hint?: string | null;
+      uncertain: boolean;
+      disputed: boolean;
+      error?: string | null;
+    }
+);
 export const levels = ["prompt", "cue", "sibling_worked_example", "worked_step"] as const;
 export type HelpLevel = (typeof levels)[number];
 export type Help = {
@@ -84,19 +89,23 @@ export type Mock = {
   attempts: Record<string, string>;
   results?: Attempt[] | null;
   state: "ready" | "open" | "finished" | "submitted";
-  summary?: {
-    score: number;
-    max_score: number;
-    verified_score: number;
-    by_concept: {
-      concept_id: string;
-      title: string;
-      score: number;
-      max_score: number;
-      items: number;
-      named_errors: string[];
-    }[];
-    agreement: { item_id: string; agree: boolean | null }[];
-  } | null;
+  summary?:
+    | { withheld: true }
+    | {
+        withheld?: false;
+        score: number;
+        max_score: number;
+        verified_score: number;
+        by_concept: {
+          concept_id: string;
+          title: string;
+          score: number;
+          max_score: number;
+          items: number;
+          named_errors: string[];
+        }[];
+        agreement: { item_id: string; agree: boolean | null }[];
+      }
+    | null;
   submitted_at?: string | null;
 };

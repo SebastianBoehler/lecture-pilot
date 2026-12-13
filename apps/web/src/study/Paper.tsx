@@ -200,7 +200,11 @@ export function Paper({ paper, path, refresh, error, worksheet, go }: Props) {
               a={a}
               number={i + 1}
               path={path + "/items/" + id(a.item.id)}
-              agree={paper.summary?.agreement.find((row) => row.item_id === a.item.id)?.agree}
+              agree={
+                !paper.summary?.withheld
+                  ? paper.summary?.agreement.find((row) => row.item_id === a.item.id)?.agree
+                  : null
+              }
               go={go}
               refresh={refresh}
             />
