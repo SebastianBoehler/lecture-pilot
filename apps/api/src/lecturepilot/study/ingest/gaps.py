@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 from typing import Literal
 
-from lecturepilot.study.ingest.artifacts import artifact_key
+from lecturepilot.study.ingest.artifacts import artifact_key, language_line
 from lecturepilot.study.ingest.calls import Output, StepRunner, parser, schema
 from lecturepilot.study.ingest.gap_checks import GapItemsOut, check_gap_item
 from lecturepilot.study.ingest.model_client import ModelRequest
@@ -56,10 +56,14 @@ def gap_item_id(concept_id: str, slot: int) -> str:
 
 
 async def fill_gap(
-    runner: StepRunner, concept: dict, excerpts: dict[str, str], slots: list[str]
+    runner: StepRunner,
+    concept: dict,
+    excerpts: dict[str, str],
+    slots: list[str],
+    language: str = "en",
 ) -> dict:
     """Return {"items": [[slot_index, item]], "hidden": [[slot_index, reasons]], "repaired"}."""
-    context = _context(concept, excerpts)
+    context = _context(concept, excerpts, language)
     ids = set(excerpts)
 
     def check(output: GapItemsOut) -> None:
@@ -136,8 +140,13 @@ async def _repair(runner, context, items, flagged, details, slots) -> list[dict]
     return (await runner.call(request, key))["output"]["items"]
 
 
-def _context(concept: dict, excerpts: dict[str, str]) -> str:
-    lines = [f"Concept: {concept['title']} ({concept['kind']})", concept["summary"], ""]
+def _context(concept: dict, excerpts: dict[str, str], language: str) -> str:
+    lines = [
+        language_line(language),
+        f"Concept: {concept['title']} ({concept['kind']})",
+        concept["summary"],
+        "",
+    ]
     for ref, text in excerpts.items():
         lines += [f"=== excerpt {ref} ===", text]
     return "\n".join(lines)

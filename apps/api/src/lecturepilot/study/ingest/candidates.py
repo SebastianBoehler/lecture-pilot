@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 from typing import Literal
 
-from lecturepilot.study.ingest.artifacts import artifact_key
+from lecturepilot.study.ingest.artifacts import artifact_key, language_line
 from lecturepilot.study.ingest.calls import Output, StepRunner, parser, schema
 from lecturepilot.study.ingest.model_client import ModelRequest
 from lecturepilot.study.ingest.paths import KnowledgePaths
@@ -31,7 +31,7 @@ INSTRUCTIONS = """You list the examinable concepts taught on pages of one course
 - Course organisation teaches nothing: schedules, deadlines, registration, admission, grading
   or exam rules, people and rooms are not concepts. Neither are pages that only list contents
   (table of contents, outline, agenda); give such pages a no_item_reason.
-- title: short, in the document's language. summary: one or two sentences in your own words.
+- title: short, in the course language. summary: one or two sentences in your own words.
   kind: fact, concept, procedure or problem_type. emphasis: 1 (mentioned), 2 (explained),
   3 (central: worked examples, boxed, repeated).
 - anchors: the owned pages that teach it, each with a short verbatim quote (5-25 words)
@@ -82,11 +82,13 @@ def _check(window: Window):
 
 
 async def extract_candidates(
-    runner: StepRunner, paths: KnowledgePaths, manifest: PageManifest
+    runner: StepRunner, paths: KnowledgePaths, manifest: PageManifest, language: str = "en"
 ) -> list[dict]:
     results = []
     for window in await file_windows(paths, manifest, CANDIDATE_WINDOW_PAGES):
-        key = artifact_key("candidates", CANDIDATE_PROMPT, manifest.digest, window_bounds(window))
+        key = artifact_key(
+            "candidates", CANDIDATE_PROMPT, manifest.digest, window_bounds(window), language
+        )
         record = await runner.cached("candidates", key)
         if record is None:
             text, images = await window_payload(paths, manifest, window, only_sparse=True)
@@ -95,6 +97,7 @@ async def extract_candidates(
                 instructions=INSTRUCTIONS,
                 context="",
                 prompt=(
+                    f"{language_line(language)}\n"
                     f"Document: {manifest.path}, {manifest.page_count} pages.\n"
                     f"Owned pages: {window.start}-{window.end}.\n\n{text}"
                 ),

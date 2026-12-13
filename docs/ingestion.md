@@ -31,6 +31,10 @@ cited page), DAG quarantine of cycle-closing edges with the cycle as reason, exa
 gap checks (anchors cite provided excerpts, criterion points sum to item points, MCQ has one
 key among ≥2 distinct choices, numeric answers parse) and item revisions.
 
+Concept titles and summaries (candidates, merge) and generated items (gaps, repair) are written in
+the course language whatever the source's language, with an established source term once in
+parentheses; the language is part of their artifact keys. Task stems stay verbatim.
+
 A call whose structured answer is cut off at its output token limit is retried once with four
 times the budget (at most 32,000 tokens); a second cut-off fails that call clearly.
 

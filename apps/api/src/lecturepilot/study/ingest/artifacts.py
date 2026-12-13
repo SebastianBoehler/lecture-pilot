@@ -46,3 +46,16 @@ class ArtifactStore:
         record = {**value, "key": key}
         atomic_write_json(self.paths.artifact(step, key), record)
         return record
+
+
+LANGUAGE_NAMES = {"de": "German", "en": "English"}
+
+
+def language_line(code: str) -> str:
+    """The course language rule for calls that write titles, summaries or items."""
+    name = LANGUAGE_NAMES.get(code, code)
+    return (
+        f"Course language: {name}. Write every title, summary and generated text in {name}, "
+        "whatever the source's language; add an established term from the source in parentheses "
+        "once when it differs."
+    )

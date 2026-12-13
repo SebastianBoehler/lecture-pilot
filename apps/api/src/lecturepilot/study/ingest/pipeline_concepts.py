@@ -44,7 +44,7 @@ async def build_concepts(job: Job, materials: list[Material]) -> tuple[list[dict
             job,
             "candidates",
             material.path,
-            lambda: extract_candidates(job.runner, job.paths, manifest),
+            lambda: extract_candidates(job.runner, job.paths, manifest, job.language),
         )
         if windows is None:
             incomplete.append(material.path)
@@ -73,7 +73,9 @@ async def build_concepts(job: Job, materials: list[Material]) -> tuple[list[dict
         job,
         "merge",
         None,
-        lambda: merge_candidates(job.runner, job.paths, candidates, prune=not incomplete),
+        lambda: merge_candidates(
+            job.runner, job.paths, candidates, prune=not incomplete, language=job.language
+        ),
     )
     if state is None:
         return [], candidates, {}
@@ -154,7 +156,7 @@ async def fill_gaps(job: Job, concepts: list[ResolvedConcept], items: list[Item]
         )
         summary = {"title": concept.title, "summary": concept.summary, "kind": concept.kind}
         result = await unit(
-            job, "gaps", None, lambda: fill_gap(job.runner, summary, excerpts, slots)
+            job, "gaps", None, lambda: fill_gap(job.runner, summary, excerpts, slots, job.language)
         )
         if result is None:
             return

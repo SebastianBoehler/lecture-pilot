@@ -15,7 +15,7 @@ import re
 from typing import Literal
 
 from lecturepilot.core.durable_files import atomic_write_json
-from lecturepilot.study.ingest.artifacts import artifact_key
+from lecturepilot.study.ingest.artifacts import artifact_key, language_line
 from lecturepilot.study.ingest.calls import Output, StepRunner, parser, schema
 from lecturepilot.study.ingest.model_client import ModelRequest
 from lecturepilot.study.ingest.paths import KnowledgePaths
@@ -30,7 +30,8 @@ deduplicated list of examinable concepts.
   the concept it illustrates. Distinct definitions, theorems and methods stay separate; do not
   merge them into a broad topic or chapter.
 - If a group is an existing concept, set existing_id to its id (and repeat its title).
-  Otherwise existing_id is null and you give a short title, a one-sentence summary and kind.
+  Otherwise existing_id is null and you give a short title, a one-sentence summary and kind,
+  in the course language.
 - Every new candidate id appears in exactly one group; do not leave any out."""
 
 Kind = Literal["fact", "concept", "procedure", "problem_type"]
@@ -73,7 +74,12 @@ def save_state(paths: KnowledgePaths, concepts: list[dict]) -> None:
 
 
 async def merge_candidates(
-    runner: StepRunner, paths: KnowledgePaths, candidates: dict[str, dict], *, prune: bool = True
+    runner: StepRunner,
+    paths: KnowledgePaths,
+    candidates: dict[str, dict],
+    *,
+    prune: bool = True,
+    language: str = "en",
 ) -> list[dict]:
     """With `prune=False` (some source windows failed this run) vanished candidates are kept,
     so a transient failure never drops or renumbers concepts."""
@@ -86,11 +92,11 @@ async def merge_candidates(
     new = [candidates[cid] for cid in sorted(set(candidates) - assigned)]
     for start in range(0, len(new), MERGE_BATCH):
         batch = new[start : start + MERGE_BATCH]
-        concepts = await _merge_batch(runner, concepts, batch)
+        concepts = await _merge_batch(runner, concepts, batch, language)
         assigned = {cid for c in concepts for cid in c["candidate_ids"]}
         missed = [c for c in batch if c["id"] not in assigned]
         if missed:  # one follow-up call for ids the model left out
-            concepts = await _merge_batch(runner, concepts, missed)
+            concepts = await _merge_batch(runner, concepts, missed, language)
         concepts = _own_concepts(concepts, missed)
         await asyncio.to_thread(save_state, paths, concepts)
     if not new:
@@ -98,7 +104,9 @@ async def merge_candidates(
     return concepts
 
 
-async def _merge_batch(runner: StepRunner, concepts: list[dict], batch: list[dict]) -> list[dict]:
+async def _merge_batch(
+    runner: StepRunner, concepts: list[dict], batch: list[dict], language: str
+) -> list[dict]:
     existing = [{"id": c["id"], "title": c["title"], "summary": c["summary"]} for c in concepts]
     ids = [c["id"] for c in batch]
 
@@ -114,7 +122,7 @@ async def _merge_batch(runner: StepRunner, concepts: list[dict], batch: list[dic
     context = "Existing concepts:\n" + (
         "\n".join(f"- {c['id']}: {c['title']} — {c['summary']}" for c in existing) or "(none)"
     )
-    prompt = "New candidates:\n" + "\n".join(
+    prompt = f"{language_line(language)}\nNew candidates:\n" + "\n".join(
         f"- {c['id']}: {c['title']} ({c['kind']}) — {c['summary']}" for c in batch
     )
     request = ModelRequest(
@@ -127,7 +135,11 @@ async def _merge_batch(runner: StepRunner, concepts: list[dict], batch: list[dic
         max_tokens=24_000,
     )
     key = artifact_key(
-        "merge", MERGE_PROMPT, existing, [(c["id"], c["title"], c["summary"]) for c in batch]
+        "merge",
+        MERGE_PROMPT,
+        existing,
+        [(c["id"], c["title"], c["summary"]) for c in batch],
+        language,
     )
     output = (await runner.call(request, key))["output"]
     result = [dict(c) for c in concepts]
