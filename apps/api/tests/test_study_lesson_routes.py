@@ -220,3 +220,12 @@ def test_a_mistyped_source_digest_resolves_and_an_unknown_one_is_left_out(study)
     client.post(url(course_id, tail="regenerate"))
     client.portal.call(client.app.state.study.lessons.wait)
     assert client.get(url(course_id)).status_code == 502  # a lesson still needs a source
+
+
+def test_a_dropped_component_still_guards_its_items_answer(study):
+    client, course_id, fake = study
+    fake.handlers["study.lesson"] = lambda call: lesson_output(
+        call, prose="Here the result is 2.5 exactly.", type="mcq_check", item_id="num-one"
+    )
+    failed = generate(client, course_id)
+    assert failed.status_code == 502 and failed.json()["detail"]["code"] == "lesson_failed"

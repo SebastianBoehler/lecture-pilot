@@ -197,6 +197,7 @@ def assemble(parsed: LessonOut, inputs: LessonInputs) -> dict:
             raise ValueError("section markdown may not contain fences, HTML or external links")
     # A malformed or repeated component is left out, not the whole lesson: components are
     # optional practice, while prose, sources and leaks below stay strict.
+    named = {c.item_id for c in parsed.components if c.item_id}  # dropped ones still guard
     kept: list[tuple[ComponentOut, dict]] = []
     used: list[str] = []
     last = len(parsed.sections) - 1
@@ -220,7 +221,7 @@ def assemble(parsed: LessonOut, inputs: LessonInputs) -> dict:
     parsed = parsed.model_copy(update={"components": [c for c, _ in kept]})
     text = " ".join(_visible_text(parsed).split())
     for item in inputs.guarded:
-        if item.id in used and leaks(text, item):
+        if item.id in named and leaks(text, item):
             raise ValueError(f"the lesson reveals the answer to check {item.id}")
         if any(line in text for line in private_lines(item)):
             raise ValueError("the lesson copies a reference solution of this topic")
