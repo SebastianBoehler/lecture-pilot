@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import Field
@@ -37,6 +37,7 @@ class EvidenceObservation(StrictRecord):
 
     attempt_id: str
     ts: datetime
+    day: date | None = None  # recorded study day of the commit (legacy: from the zone)
     seq: int = 0  # replay order (timestamp, then log order); breaks timestamp ties
     item_id: str
     item_revision: int
@@ -102,6 +103,7 @@ class AttemptRecord(StrictRecord):
     issued_at: datetime | None
     committed_at: datetime | None
     commit_seq: int | None = None
+    committed_day: date | None = None  # recorded study day (legacy: None)
     could_not_start: bool = False
     answer_sha256: str | None = None  # digest of the committed answer file
     elapsed_s: int | None = None

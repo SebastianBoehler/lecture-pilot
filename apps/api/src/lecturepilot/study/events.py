@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Annotated, Literal, Union
 
 from pydantic import (
@@ -101,6 +101,10 @@ class AnswerCommitted(_EventBase):
     answer_sha256: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")] | None = None
     could_not_start: bool
     elapsed_s: Annotated[int, Field(ge=0)]
+    # The learner's study day when committing (settings zone at that moment): later zone
+    # changes never move past work to another day. Absent on legacy events.
+    study_day: date | None = None
+    study_timezone: str | None = None
 
     @model_validator(mode="after")
     def _item(self) -> AnswerCommitted:

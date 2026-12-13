@@ -23,11 +23,12 @@ def course_of(today: dict, course_id: str) -> dict:
 
 def test_today_lists_entries_with_ids_and_public_text(study):
     client, course_id = study
-    response = client.get("/study/today", params={"timezone": "Europe/Berlin"})
+    client.put("/study/settings", json={"daily_minutes": 60, "timezone": "Europe/Berlin"})
+    response = client.get("/study/today", params={"timezone": "Australia/Sydney"})
     assert response.status_code == 200, response.text
     assert "SECRET" not in response.text
     today = response.json()
-    assert today["timezone"] == "Europe/Berlin"
+    assert today["timezone"] == "Europe/Berlin"  # the settings zone is authoritative
     course = course_of(today, course_id)
     assert course["ready"] and course["entries"]
     for entry in course["entries"]:
@@ -159,3 +160,48 @@ def test_every_plan_text_code_is_documented():
         re.findall(r"^\| `([a-z_]+)`", (root / "docs/study-plan-codes.md").read_text(), re.M)
     )
     assert used and used <= documented, sorted(used - documented)
+
+
+def test_a_zero_minute_pin_closes_the_course(study):
+    client, course_id = study
+    before = course_of(client.get("/study/today").json(), course_id)
+    entry_id = (before["entries"] or [{}])[0].get("entry_id")
+    url = f"/courses/{course_id}/study/overrides"
+    assert client.post(url, json={"kind": "set_course_minutes", "value": 0}).status_code == 204
+    course = course_of(client.get("/study/today").json(), course_id)
+    assert course["time_basis"] == "closed" and course["time_available"] == 0
+    assert not course.get("entries") and not course.get("more_available")
+    assert course["next_action"] is None and course["waiting"]["code"] == "paused"
+    more = client.post("/study/today/more", json={"course_id": course_id, "minutes": 60})
+    assert more.status_code == 200 and more.json()["entries"] == []
+    issued = client.post(f"/courses/{course_id}/study/attempts", json={"entry_id": entry_id})
+    assert issued.status_code != 201
+
+
+def test_a_keep_going_lesson_opens_its_worked_example(study):
+    from lecturepilot.study.events import PlanOverridden
+    from lecturepilot.study_api.store import StudyStore
+
+    from lecturepilot.study.ingest.paths import KnowledgePaths
+    from lecturepilot.study.ingest.snapshot_store import write_snapshot
+    from study_api_support import _item, private, snapshot
+
+    client, course_id = study
+    knowledge, materials = snapshot(course_id)  # a third sibling: the example keeps a spare
+    extra = _item("fr-three", family="fam-ft", private=private("fr-three"))
+    knowledge = knowledge.model_copy(update={"items": [*knowledge.items, extra]})
+    write_snapshot(KnowledgePaths(client.app.state.layout, course_id), knowledge, materials, {}, {})
+    store = StudyStore(client.app.state.layout, "local-owner", "s")
+    legacy_skip = store.event(PlanOverridden, course_id, action="skip_placement")
+    store.append(course_id, legacy_skip)  # placement over: learning comes next
+    client.put("/study/settings", json={"daily_minutes": 1, "timezone": "UTC"})
+    more = client.post("/study/today/more", json={"course_id": course_id, "minutes": 600})
+    learn = [e for e in more.json()["entries"] if e.get("worked_example_item_id")]
+    assert learn, more.json()
+    example = learn[0]["worked_example_item_id"]
+    url = f"/courses/{course_id}/study/worked-examples/{example}"
+    assert client.get(url).status_code == 200
+    issued = client.post(
+        f"/courses/{course_id}/study/attempts", json={"entry_id": learn[0]["entry_id"]}
+    )
+    assert issued.status_code == 201

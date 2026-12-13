@@ -50,19 +50,20 @@ def _schedule(ctx: CourseContext, family_id: str, last: AttemptRecord) -> Family
     item = ctx.knowledge.item_revision(last.item_id, last.item_revision)
     rule, gap, variant, why, won = _rule(ctx, last, item, day)
     due = won.due_on if won is not None else day + timedelta(days=gap)
+    due = max(due, day + timedelta(days=1))  # a check owed is never back on the same day
     clipped = False
     last_day = cal.last_study_day
     if last_day is not None and due > last_day:
         due, clipped = last_day, True
         why += f"; clipped to the last study day ({last_day.isoformat()})"
     actual: int | None = (due - day).days
-    if actual is not None and actual <= 0:
+    if actual is not None and actual <= 0:  # only by clipping: the exam is tomorrow
         if last_day is not None and day > last_day:
             due, actual = None, None
             why += "; no study day left before the exam"
-        elif any(ctx.fresh(i.id) for i in ctx.family_items(family_id)):
+        elif any(ctx.fresh(i.id) for c in last.concept_ids for i in ctx.concept_items(c)):
             due, actual = day, 0
-            why += "; same-day rehearsal on a fresh sibling (no delay possible before the exam)"
+            why += "; same-day rehearsal on a fresh problem (exam eve: no delay possible)"
         else:
             due, actual = None, None
             why += "; no study day left before the exam"

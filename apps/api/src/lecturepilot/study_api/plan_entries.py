@@ -49,8 +49,13 @@ def plan_inputs(store: StudyStore, at: datetime, course_ids: list[str] | None = 
 def todays_plan(
     store: StudyStore, timezone: str | None = None, at: datetime | None = None
 ) -> tuple[Plan, list[CoursePlanInput]]:
+    """One authoritative zone: the settings timezone decides study days and eligibility. A
+    request's `timezone` is only validated (an unknown name is a 422); a device in another
+    zone changes the settings, never one read."""
     settings = read_settings(store.layout)
-    zone = valid_timezone(timezone) if timezone else settings.timezone
+    if timezone:
+        valid_timezone(timezone)
+    zone = settings.timezone
     at = at or now()
     inputs = plan_inputs(store, at)
     budget = StudyBudget(default_minutes=settings.daily_minutes, timezone=zone)
@@ -61,7 +66,7 @@ def course_plan(
     store: StudyStore, course_id: str, timezone: str | None = None
 ) -> CoursePlan | None:
     """This course's share of today's plan, computed exactly as `GET /study/today` computes it
-    (every course shares the budget; the request's timezone, else the saved one), or None
+    (in the settings timezone), or None
     before the first build. An invalid timezone is a 422."""
     try:
         plan_, _ = todays_plan(store, timezone)
@@ -126,6 +131,8 @@ def resolve_start(
         mode, variant = entry.mode or "new", entry.variant
     if item_id is None:
         raise HTTPException(422, "Send item_id or entry_id.")
+    if mode == "placement" and wanted_entry is None:  # the plan bounds placement at issue
+        raise HTTPException(409, "Placement checks start from today's plan (send entry_id).")
     mode = mode or "new"
     if not resume and mode not in LEARNER_MODES:
         raise HTTPException(422, f"Mode {mode} is not issued from this route.")

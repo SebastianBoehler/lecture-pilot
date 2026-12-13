@@ -12,7 +12,6 @@ from __future__ import annotations
 import hashlib
 
 from lecturepilot.study.items import RubricCriterion
-from lecturepilot.study.math_check import parse_unit
 from lecturepilot.study.math_parse import MathInputError, parse
 
 ALL = frozenset({"recall", "explain", "apply", "transfer", "discriminate"})
@@ -26,7 +25,7 @@ KEYED_FORMS = frozenset({"mcq", "numeric", "ordering"})
 
 
 def criterion_id(text: str, taken: set[str]) -> str:
-    norm = " ".join(text.split()).casefold()
+    norm = " ".join(text.split())  # case is meaning in notation (mW vs MW)
     base = "c-" + hashlib.sha256(norm.encode("utf-8")).hexdigest()[:10]
     cid, n = base, 1
     while cid in taken:
@@ -77,11 +76,9 @@ def final_expression(text: str | None) -> str | None:
 
 
 def answer_unit(text: str | None) -> str | None:
+    """The reference unit as written. An unreadable unit is kept (never dropped: a bare
+    number would then pass); the exact check defers it to the rubric grader."""
     if not text or not text.strip():
-        return None
-    try:
-        parse_unit(text)
-    except MathInputError:
         return None
     return text.strip()
 

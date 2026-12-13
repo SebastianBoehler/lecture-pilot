@@ -7,6 +7,8 @@ commit event that references them, and a commit is never acknowledged before it 
 
 from __future__ import annotations
 
+from zoneinfo import ZoneInfo
+
 from fastapi import HTTPException
 
 from lecturepilot.study.grading import GRADER_POLICY
@@ -147,16 +149,21 @@ def commit(
             check_answer(answer, item, attempt_id, record.variant)
         store_images(directory, uploads, data.paths.root)
         write_json(directory / "answer.json", answer.model_dump(mode="json"))
-        elapsed = int((now() - record.issued_at).total_seconds()) if record.issued_at else 0
+        at = now()
+        elapsed = int((at - record.issued_at).total_seconds()) if record.issued_at else 0
+        zone = store.timezone()
         event = store.event(
             AnswerCommitted,
             course_id,
             item,
+            ts=at,
             attempt_id=attempt_id,
             answer_ref=f"answers/{attempt_id}/answer.json",
             answer_sha256=answer.digest(),
             could_not_start=answer.could_not_start,
             elapsed_s=max(0, elapsed),
+            study_day=at.astimezone(ZoneInfo(zone)).date(),
+            study_timezone=zone,
         )
         store.append(course_id, event)
 

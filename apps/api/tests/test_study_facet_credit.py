@@ -137,3 +137,23 @@ def test_facet_profile_lists_tested_facets_in_a_fixed_order() -> None:
         ("unknown", "independent_once", 1),
     ]
     assert facet_profile(state, "missing") == []
+
+
+def test_a_pass_that_misses_its_optional_application_is_not_applied_evidence() -> None:
+    """Recall met daily on fresh items, the optional application unmet each time: the concept
+    has applied tasks, so mastery still waits for a met application criterion."""
+    items = [
+        faceted(f"p{n}", ["a"], [crit(f"r{n}", "recall"), crit(f"x{n}", "apply", required=False)])
+        for n in range(3)
+    ]
+    s = Stream()
+    for n, it in enumerate(items):
+        outcomes = {f"r{n}": "met", f"x{n}": "unmet"}
+        s.attempt(f"t{n}", it.id, T0 + n * DAY, issue=bound(it), outcomes=outcomes)
+    state = replay(s.events, knowledge([concept("a")], items), NOW)
+    assert state.concepts["a"].state == "independent_once"
+    s.attempt("t3", "p0", T0 + 3 * DAY, issue=bound(items[0]), outcomes={"r0": "met"})
+    applied = faceted("q", ["a"], [crit("r9", "recall"), crit("x9", "apply", required=False)])
+    s.attempt("t4", "q", T0 + 4 * DAY, issue=bound(applied), outcomes={"r9": "met", "x9": "met"})
+    state = replay(s.events, knowledge([concept("a")], [*items, applied]), NOW)
+    assert state.concepts["a"].state == "demonstrated_after_delay"

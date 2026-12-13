@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from fastapi import HTTPException
 
 from lecturepilot.study.events import Graded, StudyEvent
+from lecturepilot.study.grading import OWNER_ONLY
 from lecturepilot.study.ingest.records import MaterialsFile
 from lecturepilot.study.items import Item
 from lecturepilot.study.knowledge import KnowledgeSnapshot
@@ -127,17 +128,19 @@ def grade_view(data: CourseData, record: AttemptRecord, item: Item, meta: Attemp
             error=error,
         )
     disputed = record.unverified_reason == "disputed"
+    owner_only = record.unverified_reason == OWNER_ONLY  # adjudicated, but no evidence
     common = {
         "max_score": total,
         "outcome": record.outcome,
         "verified": record.verified,
         "disputed": disputed,
         "error": error,
-        "dispute_allowed": not disputed and (grade is not None or record.self_marked is not None),
+        "dispute_allowed": not (disputed or owner_only)
+        and (grade is not None or record.self_marked is not None),
     }
     points = {c.id: c.points for c in item.private.criteria}
     quotes = {v.id: v for v in grade.criteria_verdicts} if grade else {}
-    if record.verified:
+    if record.verified or owner_only:
         met = set(record.criteria_met)
         return GradeView(
             status="done",

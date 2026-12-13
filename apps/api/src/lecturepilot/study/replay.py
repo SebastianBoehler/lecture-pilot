@@ -16,7 +16,13 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 from lecturepilot.study.attempt_fold import AttemptDraft, Fold, fold_events
-from lecturepilot.study.credit import UNKNOWN, attempt_credit, conditions, facet_applied
+from lecturepilot.study.credit import (
+    UNKNOWN,
+    applied_concepts,
+    attempt_credit,
+    conditions,
+    facet_applied,
+)
 from lecturepilot.study.events import StudyEvent
 from lecturepilot.study.evidence import evaluate_track
 from lecturepilot.study.grading import Verdict, effective_verdict
@@ -54,7 +60,7 @@ def replay(
         item = knowledge.item_revision(record.item_id, record.item_revision)
         credit = attempt_credit(record, item, legacy=record.grader_policy is None)
         for concept_id, passed in credit.concepts.items():
-            obs = _observe(record, passed, item.applied)
+            obs = _observe(record, passed, credit.applied.get(concept_id, False))
             concept_obs.setdefault(concept_id, []).append(obs)
         for key, passed in credit.facets.items():
             facet_obs.setdefault(key, []).append(
@@ -104,7 +110,7 @@ def _criterion_tracks(
 def _applied_concepts(knowledge: KnowledgeSnapshot) -> frozenset[str]:
     """Concepts with an applied task: their mastery needs an applied delayed pass."""
     return frozenset(
-        c for i in knowledge.items if i.applied and i.status != "sealed" for c in i.concept_ids
+        c for i in knowledge.items if i.status != "sealed" for c in applied_concepts(i)
     )
 
 
@@ -158,6 +164,7 @@ def _record(draft: AttemptDraft, item: Item | None, verdict: Verdict, fresh: boo
         issued_at=draft.issued_at,
         committed_at=commit.ts if commit else None,
         commit_seq=draft.commit_seq,
+        committed_day=commit.study_day if commit else None,
         could_not_start=bool(commit and commit.could_not_start),
         answer_sha256=commit.answer_sha256 if commit else None,
         elapsed_s=commit.elapsed_s if commit else None,
@@ -190,6 +197,7 @@ def _observe(record: AttemptRecord, passed: bool, applied: bool) -> EvidenceObse
     return EvidenceObservation(
         attempt_id=record.attempt_id,
         ts=record.committed_at,
+        day=record.committed_day,
         seq=record.commit_seq or 0,
         item_id=record.item_id,
         item_revision=record.item_revision,

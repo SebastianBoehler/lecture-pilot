@@ -137,3 +137,49 @@ def test_linked_answer_files_are_refused(study, tmp_path):
     os.symlink(elsewhere, directory)
     shown = client.get(attempts(course_id, attempt_id))
     assert shown.status_code == 500 and shown.json()["detail"]["code"] == "answer_damaged"
+
+
+def boxed(call):
+    ids = call.prompt.partition("Judge exactly: ")[2].split("\n")[0].split(", ")
+    region = {"image": 0, "box": [0.1, 0.2, 0.6, 0.4]}
+    verdicts = [{"criterion_id": i, "outcome": "met", "quote": None, "region": region} for i in ids]
+    return {"verdicts": verdicts, "named_error": None, "error_severity": None,
+            "correction_hint": None, "uncertain": False}  # fmt: skip
+
+
+def test_a_located_image_box_is_recorded_as_a_grade(study):
+    client, course_id, fake = study
+    fake.handlers["study.grade"] = boxed
+    files = [("images[]", ("p.png", png(1), "image/png"))]
+    attempt_id = client.post(attempts(course_id), json={"item_id": "fr-one"}).json()["attempt_id"]
+    body = {"idempotency_key": "k1", "markdown": ""}
+    client.post(attempts(course_id, f"{attempt_id}/answer"), data=body, files=files)
+    client.post(attempts(course_id, f"{attempt_id}/confidence"), json={"confidence": 3})
+    client.post(attempts(course_id, f"{attempt_id}/reveal"))
+    client.post(attempts(course_id, f"{attempt_id}/self-mark"), json={"skip": True})
+    wait_grades(client)
+    grade = client.get(attempts(course_id, f"{attempt_id}/grade")).json()
+    assert grade["status"] == "done", grade
+    assert grade["verdicts"][0]["region"] == {"image": 0, "box": [0.1, 0.2, 0.6, 0.4]}
+
+
+def test_a_grade_that_cannot_be_recorded_fails_once_instead_of_repolling(study):
+    client, course_id, fake = study
+    _, attempt_id = finished_and_marked(client, course_id)
+    wait_grades(client)
+    calls = len(fake.calls)
+    store = StudyStore(client.app.state.layout, "local-owner", "s")
+    job = GradeJob(status="pending", requested_at="2026-01-01T00:00:00", job_id="g-bad")
+    update_meta(paths(client, course_id), attempt_id, lambda m: setattr(m, "grade_job", job))
+    item = store.item(course_id, "fr-one")
+    pending = grade_jobs.Pending("g-bad", item, None, None, None, ())
+    region = {"image": 0, "box": (0.6, 0.2, 0.1, 0.4)}  # x0 > x1: the event refuses it
+    bad = {"verdicts": [{"criterion_id": "k1", "outcome": "met", "quote": None,
+                         "region": region, "basis": "region"}],
+           "named_error": None, "error_severity": None, "correction_hint": None,
+           "uncertain": False}  # fmt: skip
+    grade_jobs.record_result(store, course_id, attempt_id, pending, bad, model="m")
+    assert read_meta(paths(client, course_id), attempt_id).grade_job.status == "failed"
+    client.get(attempts(course_id, f"{attempt_id}/grade"))
+    wait_grades(client)
+    assert len(fake.calls) == calls  # a failed record is not retried by polling

@@ -7,8 +7,9 @@
   freshness); otherwise a fresh item whose family keeps another fresh one; otherwise none
   (the lesson page comes first).
 - A review must cover the concepts it was scheduled for. It prefers a fresh sibling, then a
-  fresh item of another family of the same concepts, then a repeat; a same-day rehearsal
-  (zero-day gap before the exam) accepts only a fresh item.
+  fresh item of another family of the same concepts (one that keeps a spare, else the last
+  fresh item of a family nobody has attempted yet: it has no delayed check to reserve for),
+  then a repeat; a same-day rehearsal (exam eve) accepts only a fresh item.
 """
 
 from __future__ import annotations
@@ -81,11 +82,14 @@ def choose_review(
     fresh_same = sorted((i for i in covering if ctx.fresh(i.id)), key=rank)
     if fresh_same:
         return fresh_same[0], True
-    fresh_other = sorted(
-        (i for i in others if ctx.fresh(i.id) and spare_fresh(ctx, i, taken)), key=rank
+    fresh_other = [i for i in others if ctx.fresh(i.id)]
+    attempted = {a.family_id for a in ctx.evidence_attempts}
+    spendable = sorted(
+        (i for i in fresh_other if spare_fresh(ctx, i, taken) or i.family_id not in attempted),
+        key=lambda i: (not spare_fresh(ctx, i, taken), *rank(i)),
     )
-    if fresh_other:
-        return fresh_other[0], True
+    if spendable:
+        return spendable[0], True
     repeats = covering or others
     if require_fresh or not repeats:
         return None

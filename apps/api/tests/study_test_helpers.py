@@ -128,6 +128,7 @@ class Stream:
         issue: dict[str, Any] | None = None,
         outcomes: dict[str, str] | None = None,
         elapsed_s: int = 300,
+        commit: dict[str, Any] | None = None,
     ) -> str:
         """Issue, optionally help, commit, rate and grade one attempt. With `finish` the
         learner also reveals, skips the self-mark and corrects a wrong answer, so the
@@ -158,6 +159,7 @@ class Stream:
                 answer_ref=f"answers/{attempt_id}/answer.md",
                 could_not_start=could_not_start,
                 elapsed_s=elapsed_s,
+                **(commit or {}),
             )
         )
         if confidence is not None:

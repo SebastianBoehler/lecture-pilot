@@ -43,7 +43,7 @@ messages:[PlanNote], reentry?, deadline_risk?, open_worksheet_id?}`
 - `time_available` is this course's minutes for today. `time_basis` says where
   they come from: `pinned` (an override), `learned` (the median minutes of the
   learner's last 14 study days on this course, from at least 3 days, and only
-  when above the default), `default` (settings), `closed` (pinned to 0) or
+  when above the default), `default` (settings), `closed` (exam passed or today, or pinned to 0) or
   `empty` (nothing to plan). `minutes` = `time_available` minus work already done
   today.
 - `next_action` is what Start opens, chosen by the server:
@@ -64,18 +64,23 @@ worksheet_id?, setup?, beyond_today}`.
   - `waiting_for_sleep`: a check counts only after a night's sleep, at `until`
     (UTC), which is still today.
   - `next_check`: the next check is due on `on`.
+  - `paused`: pinned to 0 minutes; nothing new is offered, not even by keep going
+    (open attempts stay in `pending`).
   - `needs_problems`, `exam_today`, `exam_passed`, `all_done`.
 - `more_available` counts entries offered beyond today's minutes (see below).
 - `reentry {days_away, concept_ids, remaining}`: back after at least 3 missed
   study days. A short uncued recall of the most decayed passed concepts comes
   first (`kind: "reentry"` entries, mode `review`). `remaining` lists those not
   yet attempted today.
-- `deadline_risk {needed_minutes, capacity_minutes, proposal}`: the open work
+- `deadline_risk {needed_minutes, capacity_minutes, proposal, unavoidable}`: the open work
   does not fit before the exam at the current time per day.
   `proposal {kind: add_minutes|deprioritise, minutes_per_day?, concept_ids,
 accept: {method: "POST", path, body}}`. Sending `accept` as is applies the
   proposal in one tap: either a `set_course_minutes` pin or a `deprioritise`
   of the lowest-priority topics. The top topic is never dropped.
+  `unavoidable: true` means the gap remains even after accepting (for example a
+  single topic that needs more than 60 extra minutes a day): show that plainly;
+  the proposal is still the largest valid step.
 - `messages` are plan-wide notes, for example a shortfall based on the
   learner's observed pace, or a check that is held until after sleep.
 

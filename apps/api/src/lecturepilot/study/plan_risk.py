@@ -6,7 +6,9 @@ first secured per study day) once there is enough history, else from the planner
 estimate (lesson, first attempt and two delayed checks at the measured time factor). The
 proposal adds minutes per day when that closes the gap with at most `MAX_EXTRA_PER_DAY`;
 otherwise it names the lowest-priority open concepts to set aside until the rest fits (never
-the highest-priority one).
+the highest-priority one). When nothing can be set aside, or setting aside every other topic
+still leaves a gap, the shortfall is `unavoidable`: the proposal is then the largest valid
+step (the most minutes, or every other topic) and the plan says so.
 """
 
 from __future__ import annotations
@@ -51,13 +53,21 @@ def deadline_risk(ctx: CourseContext, minutes: int) -> DeadlineRisk | None:
     extra = ROUND_TO * math.ceil(short / days / ROUND_TO)
     if extra <= MAX_EXTRA_PER_DAY:
         proposal = RiskProposal(kind="add_minutes", minutes_per_day=extra)
-    else:
-        dropped: list[str] = []
-        freed = 0
-        for concept_id in reversed(pending[1:]):  # the top topic is never set aside
-            if freed >= short:
-                break
-            dropped.append(concept_id)
-            freed += costs[concept_id]
+        return DeadlineRisk(needed_minutes=needed, capacity_minutes=capacity, proposal=proposal)
+    dropped: list[str] = []
+    freed = 0
+    for concept_id in reversed(pending[1:]):  # the top topic is never set aside
+        if freed >= short:
+            break
+        dropped.append(concept_id)
+        freed += costs[concept_id]
+    if dropped:
         proposal = RiskProposal(kind="deprioritise", concept_ids=sorted(dropped))
-    return DeadlineRisk(needed_minutes=needed, capacity_minutes=capacity, proposal=proposal)
+    else:  # one topic left: the most time we propose is the only valid step
+        proposal = RiskProposal(kind="add_minutes", minutes_per_day=MAX_EXTRA_PER_DAY)
+    return DeadlineRisk(
+        needed_minutes=needed,
+        capacity_minutes=capacity,
+        proposal=proposal,
+        unavoidable=freed < short if dropped else short > MAX_EXTRA_PER_DAY * days,
+    )

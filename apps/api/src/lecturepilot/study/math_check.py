@@ -1,12 +1,16 @@
 """Final-answer checks for mathematics and physics: symbolic equivalence and units.
 
 Expressions come from `math_parse` (restricted grammar, explicit construction). Equivalence
-is decided by evaluating both sides at fixed pseudo-random points with 30-digit precision,
-the sampling approach of established answer checkers. A difference at a valid point refutes
-equivalence; agreement at every valid point is accepted as equal for a final answer (it can
-never certify a proof). Points where either side is undefined are skipped; with fewer than
-`MIN_VALID` usable points the check is inconclusive and the criterion is left to the rubric
-grader. Removable singularities (x/x vs 1) are not distinguished.
+is decided by evaluating both sides at fixed pseudo-random points across three magnitude
+bands (0.3..3, 3..30, 30..300, both signs) with 30-digit precision, the sampling approach of
+established answer checkers, and comparing in that precision with a relative tolerance. A
+difference at a valid point refutes equivalence. Agreement at every valid point is accepted
+as equal for a final answer (it can never certify a proof), except for piecewise functions
+(`abs`), whose pieces sampling cannot cover: agreement there is inconclusive unless both
+sides are structurally identical. Points where either side is undefined, or both are below
+`ABS_FLOOR`, are skipped; with fewer than `MIN_VALID` usable points the check is
+inconclusive and the criterion is left to the rubric grader. Removable singularities (x/x
+vs 1) are not distinguished.
 
 Units use pint with our own unit grammar: unit names are looked up one by one and combined
 with bounded integer powers; pint's string evaluator never sees learner text.
@@ -31,12 +35,18 @@ from lecturepilot.study.math_parse import (
     parse,
 )
 
-SAMPLES = 8
+SAMPLES = 12
 MIN_VALID = 4
 PRECISION = 30
-REL_TOL = 1e-9
+REL_TOL = 1e-15  # relative, in 30-digit arithmetic
+ABS_FLOOR = 1e-25  # both sides this small: the point cannot tell them apart
+BANDS = ((0.3, 3.0), (3.0, 30.0), (30.0, 300.0))
+PIECEWISE = (sympy.Abs,)
 DEFAULT_RELATIVE_TOLERANCE = 0.005  # rounded numeric answers; an item tolerance wins
+ZERO_SCALE = 1e-12  # below this a nonzero answer to a zero reference is not decided
 MAX_UNIT_POWER = 4
+_SUPERSCRIPT = re.compile("⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+")
+_SUPER_DIGITS = str.maketrans("⁻⁰¹²³⁴⁵⁶⁷⁸⁹", "-0123456789")
 _UNIT_WORD = re.compile(r"[A-Za-zµμΩ°%]+")
 
 Result = Literal["equal", "different", "inconclusive", "invalid"]
@@ -85,44 +95,52 @@ def _same(given: sympy.Expr, wanted: sympy.Expr, *, ratio: bool) -> MathCheck:
     symbols = sorted(wanted.free_symbols | given.free_symbols, key=str)
     rng = random.Random(1729)
     valid, ratios = 0, []
-    for _ in range(SAMPLES):
-        point = {s: sympy.Float(_sample(rng), PRECISION) for s in symbols}
+    for index in range(SAMPLES):
+        point = {s: sympy.Float(_sample(rng, index), PRECISION) for s in symbols}
         a, b = _value(given, point), _value(wanted, point)
         if a is None or b is None:
             continue
         if ratio:
-            if abs(b) < REL_TOL:
+            if abs(b) < ABS_FLOOR:
                 continue
             ratios.append(a / b)
             valid += 1
             continue
+        scale = max(abs(a), abs(b))
+        if scale < ABS_FLOOR:
+            continue
         valid += 1
-        if abs(a - b) > REL_TOL * max(abs(a), abs(b), 1):
+        if abs(a - b) > REL_TOL * scale:
             return MathCheck("different", differs)
     if valid < MIN_VALID:
         return MathCheck("inconclusive", "too few points where both sides are defined")
     if ratio:
         first = ratios[0]
-        if abs(first) < REL_TOL or any(abs(r - first) > REL_TOL * abs(first) for r in ratios):
+        if abs(first) < ABS_FLOOR or any(abs(r - first) > REL_TOL * abs(first) for r in ratios):
             return MathCheck("different", "not equivalent to the expected equation")
+    if (given.has(*PIECEWISE) or wanted.has(*PIECEWISE)) and (given - wanted) != 0:
+        return MathCheck("inconclusive", "piecewise answers are not decided by sampling")
     return MathCheck("equal")
 
 
-def _sample(rng: random.Random) -> float:
-    magnitude = rng.uniform(0.3, 3.0)
+def _sample(rng: random.Random, index: int) -> float:
+    low, high = BANDS[index % len(BANDS)]
+    magnitude = math.exp(rng.uniform(math.log(low), math.log(high)))
     return magnitude if rng.random() < 0.5 else -magnitude
 
 
-def _value(expr: sympy.Expr, point: dict) -> complex | None:
+def _value(expr: sympy.Expr, point: dict):
+    """The value at `point` in 30-digit precision (a sympy number), or None if undefined."""
     try:
         value = expr.evalf(PRECISION, subs=point)
         if value.free_symbols or value.has(sympy.zoo, sympy.nan, sympy.oo, -sympy.oo):
             return None
         real, imag = value.as_real_imag()
-        result = complex(float(real), float(imag))
+        if not (real.is_finite and imag.is_finite):
+            return None
+        return sympy.Float(real, PRECISION) + sympy.I * sympy.Float(imag, PRECISION)
     except (ArithmeticError, TypeError, ValueError):
         return None
-    return result if math.isfinite(result.real) and math.isfinite(result.imag) else None
 
 
 # -- numbers with units ----------------------------------------------------------------------
@@ -138,10 +156,14 @@ def check_quantity(
     if number is None or number[0] != "expr" or number[1].free_symbols:
         return MathCheck("invalid", "the final answer is not a number")
     value = _value(number[1], {})
-    if value is None or value.imag:
+    if value is None or sympy.im(value) != 0:
         return MathCheck("invalid", "the final answer is not a real number")
-    magnitude = value.real
+    magnitude = float(sympy.re(value))
     if unit:
+        try:
+            parse_unit(unit)
+        except MathInputError:  # an unreadable reference unit: the rubric grader decides
+            return MathCheck("inconclusive", "reference unit not checkable")
         if not unit_text:
             return MathCheck("different", "missing unit")
         try:
@@ -152,8 +174,21 @@ def check_quantity(
             return MathCheck("invalid", str(error))
     elif unit_text:
         return MathCheck("inconclusive", "a unit was given but the reference has none")
+    return _compare(magnitude, expected, tolerance)
+
+
+def _compare(value: float, expected: float, tolerance: float | None) -> MathCheck:
+    """Scale-aware: relative to the reference's own magnitude (no absolute floor that would
+    swallow 1.6e-19 C). A zero reference without a tolerance accepts only zero; a value too
+    small to tell from rounding is inconclusive."""
+    if tolerance is None and expected == 0:
+        if value == 0:
+            return MathCheck("equal")
+        if abs(value) < ZERO_SCALE:
+            return MathCheck("inconclusive", "cannot tell this value from zero")
+        return MathCheck("different", "wrong value")
     limit = tolerance if tolerance is not None else abs(expected) * DEFAULT_RELATIVE_TOLERANCE
-    if abs(magnitude - expected) <= max(limit, 1e-12):
+    if abs(value - expected) <= max(limit, abs(expected) * 1e-12):
         return MathCheck("equal")
     return MathCheck("different", "wrong value")
 
@@ -193,8 +228,9 @@ def parse_unit(text: str):
     norm = text.strip()
     for old, new in (("°C", "degC"), ("°F", "degF"), ("°", "deg"), ("Ω", "ohm"), ("%", "percent")):
         norm = norm.replace(old, new)
-    for old, new in (("µ", "u"), ("μ", "u"), ("·", "*"), ("²", "^2"), ("³", "^3"), ("⁻¹", "^-1")):
+    for old, new in (("µ", "u"), ("μ", "u"), ("·", "*"), ("⋅", "*")):
         norm = norm.replace(old, new)
+    norm = _SUPERSCRIPT.sub(lambda m: "^" + m.group().translate(_SUPER_DIGITS), norm)
     norm = norm.replace("**", "^")
     if len(norm) > 60 or not re.fullmatch(r"[A-Za-z0-9^*/() \-]+", norm):
         raise MathInputError("unreadable unit")

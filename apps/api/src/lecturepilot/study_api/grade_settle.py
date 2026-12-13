@@ -1,7 +1,8 @@
 """Deterministic settlement: a key, number, expression or order decides only what it proves.
 
-A check settles the rubric's `result` criteria and nothing else: a lucky number never
-verifies a derivation. A legacy rubric (no `check` metadata) is settled only when it has a
+A check settles the rubric's one `result` criterion and nothing else: a lucky number never
+verifies a derivation, and one key never settles two result criteria (which one it proves is
+ambiguous, so the rubric grader judges them). A legacy rubric (no `check` metadata) is settled only when it has a
 single criterion and no working was typed (the number or order is then the whole answer).
 Criteria a check cannot prove stay open for the rubric grader; when no working exists at all,
 open required criteria are unmet ("no working shown") and open optional ones not elicited.
@@ -51,7 +52,7 @@ def provable(item: Item, answer: StoredAnswer) -> list[RubricCriterion]:
     criteria = item.private.criteria
     explicit = [c for c in criteria if c.check == "result"]
     if explicit:
-        return explicit
+        return explicit if len(explicit) == 1 else []  # one key binds one criterion
     legacy = all(c.check is None for c in criteria) and len(criteria) == 1
     if legacy and (item.form == "mcq" or not (answer.markdown.strip() or answer.images)):
         return list(criteria)

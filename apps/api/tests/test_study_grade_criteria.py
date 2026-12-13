@@ -166,12 +166,14 @@ def test_semantic_criterion_ids_and_checked_metadata():
     raw = [
         {"text": "Picks  the model", "points": 1, "check": "reasoning", "facet": "discriminate",
          "required": True},
-        {"text": "picks the MODEL", "points": 1, "check": "result", "facet": "transfer",
+        {"text": "Picks the  model", "points": 1, "check": "result", "facet": "transfer",
          "required": False},
     ]  # fmt: skip
     first = rubric(raw, "recall", ["a"], keyed=False)
-    assert first[0].id == criterion_id("Picks the model", set())  # whitespace and case
+    assert first[0].id == criterion_id("Picks the model", set())  # whitespace only
     assert first[1].id == first[0].id + "-2"
+    # case is meaning in notation: 1 mW is not 1 MW
+    assert criterion_id("Power is 1 mW", set()) != criterion_id("Power is 1 MW", set())
     assert [c.facet for c in first] == ["recall", "recall"]  # a recall form shows recall
     assert [c.check for c in first] == ["reasoning", "reasoning"]  # no key, no result
     assert [c.concept_id for c in first] == ["a", "a"] and not first[1].required
@@ -209,3 +211,17 @@ def test_the_item_wire_says_which_answer_field_to_show_and_whether_working_count
     for view in (issued, bank_item_view(task, materials)):
         assert view.asks_working and view.final_answer == "number"
         assert "criteria" not in view.model_dump()  # the flag, never the rubric
+
+
+def test_one_number_never_settles_two_result_criteria():
+    """A velocity and a time criterion: the single numeric key cannot say which it proves."""
+    private = ItemPrivate(
+        reference="REF",
+        criteria=[crit("c-velocity", "result", "apply"), crit("c-time", "result", "apply")],
+        criteria_source="reference",
+        numeric_answer=12.5,
+        answer_unit="m/s",
+    )
+    task = make("two", ["kin"], "numeric", private)
+    assert settle(task, "a", "standard", StoredAnswer(numeric="12.5 m/s")) is None
+    assert deterministic(task, "a", "standard", StoredAnswer(numeric="12.5 m/s")) is None

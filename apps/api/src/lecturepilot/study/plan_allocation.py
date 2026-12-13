@@ -44,7 +44,7 @@ def _row(ctx: CourseContext, budget: StudyBudget) -> CourseAllocation:
     elif not (ctx.concepts or ctx.items):
         minutes, basis = 0, "empty"
     elif (pin := _pinned(ctx, budget)) is not None:
-        minutes, basis = pin, "pinned"
+        minutes, basis = pin, "pinned" if pin > 0 else "closed"  # an explicit 0 pauses it
     elif (learned := learned_minutes(ctx.data, cal.tz, cal.today) or 0) > budget.default_minutes:
         minutes, basis = learned, "learned"
     else:

@@ -39,7 +39,10 @@ def plan(courses: Sequence[CoursePlanInput], now: datetime, budget: StudyBudget)
         for c in courses
     }
     allocations = allocate(list(contexts.values()), budget)
-    plans = {a.course_id: plan_course(contexts[a.course_id], a.minutes) for a in allocations}
+    plans = {
+        a.course_id: plan_course(contexts[a.course_id], a.minutes, paused=a.basis == "closed")
+        for a in allocations
+    }
     return Plan(
         generated_at=now,
         timezone=budget.timezone,

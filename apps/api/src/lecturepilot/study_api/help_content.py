@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import re
 
+from lecturepilot.study.math_check import check_expression
+
 from pydantic import BaseModel, ConfigDict
 
 from lecturepilot.llm.provider_json_schema import provider_json_schema
@@ -116,7 +118,37 @@ def safe_first_step(item: Item) -> str | None:
     answer = item.private.numeric_answer
     if answer is not None and re.search(rf"(?<![\d.]){re.escape(f'{answer:g}')}(?![\d.])", step):
         return None
+    if item.private.answer_expression and names_expression(step, item.private.answer_expression):
+        return None
     return step
+
+
+MAX_CANDIDATES = 40
+_SEGMENT = re.compile(r"\$([^$]{1,160})\$|[^=:;,$\n]{1,160}")
+
+
+def names_expression(text: str, key: str) -> bool:
+    """Whether `text` contains an expression equivalent to the private final answer `key`:
+    math fragments (inline `$...$`, sides of `=`, and the last few words of each clause)
+    are compared with the restricted parser. Bounded: at most `MAX_CANDIDATES` checks."""
+    compact = re.sub(r"\s+", "", key)
+    if compact and compact in re.sub(r"\s+", "", text):
+        return True
+    candidates: list[str] = []
+    for match in _SEGMENT.finditer(text):
+        segment = (match.group(1) or match.group(0)).strip().rstrip(".!?")
+        parts = re.split(r"[=:;,]", segment) if match.group(1) else [segment]
+        for part in parts:
+            words = part.split()
+            candidates += [" ".join(words[-k:]) for k in range(1, min(4, len(words)) + 1)]
+    seen: set[str] = set()
+    for candidate in candidates:
+        if candidate in seen or len(seen) >= MAX_CANDIDATES:
+            continue
+        seen.add(candidate)
+        if check_expression(candidate, key).result == "equal":
+            return True
+    return False
 
 
 def worked_example_markdown(item: Item, heading: str) -> str:

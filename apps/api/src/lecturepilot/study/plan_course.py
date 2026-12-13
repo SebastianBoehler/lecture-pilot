@@ -55,13 +55,19 @@ def _fund_resumes(
     return entries, pending
 
 
-def plan_course(ctx: CourseContext, minutes: int) -> CoursePlan:
+def plan_course(ctx: CourseContext, minutes: int, paused: bool = False) -> CoursePlan:
+    """`paused`: the learner pinned this course to 0 minutes. Nothing new is offered, not
+    even beyond today's minutes; open attempts stay resumable (pending)."""
     messages: list[PlanNote] = []
     needs: list[NeedsProblem] = []
     plan = _Builder(ctx, minutes, messages, needs)
     if not ctx.cal.can_study:
         messages.append(note(ctx.cal.status))  # exam_today | exam_passed
         return plan.build("none", [], [], [], [], 0)
+    if paused:
+        messages.append(note("course_paused"))
+        resumes = resume_entries(ctx, messages)
+        return plan.build(ctx.cal.phase, [], [], resumes, family_schedules(ctx), 0)
     spent = ctx.spent_today()
     funded = max(0, minutes - spent)
     if spent:
@@ -98,12 +104,14 @@ def plan_course(ctx: CourseContext, minutes: int) -> CoursePlan:
     messages += probes.messages
     queue_taken = set(taken) | {i for e in probes.entries for i in e.item_ids}
     due = due_entries(ctx, schedules, probes, messages, needs, queue_taken)
-    warmed = {c for e in entries if e.kind == "reentry" for c in e.concept_ids}
+    warmed = {c for e in [*entries, *deferred] if e.kind == "reentry" for c in e.concept_ids}
     due = [e for e in due if not set(e.concept_ids) & warmed]
     remaining = max(0, funded - used)
     due, late = cap_catch_up(due, remaining)
     deferred += late
-    busy = {c for e in [*entries, *due, *deferred] for c in e.concept_ids}
+    # One reservation across every queue: planned, deferred and sleep-held checks own their
+    # concepts, so no other queue practises them today.
+    busy = {c for e in [*entries, *due, *deferred] for c in e.concept_ids} | _held(ctx, schedules)
     early = pull_forward(ctx, schedules, queue_taken, busy)
     placement = placement_entries(ctx, queue_taken) if sealed is None else []
     probed = {c for e in placement for c in e.concept_ids}
@@ -145,6 +153,17 @@ def plan_course(ctx: CourseContext, minutes: int) -> CoursePlan:
     phase = ctx.cal.phase
     plan.more = _more(displaced, deferred)
     return plan.build(phase, entries, displaced, pending, schedules, spent, blocked, shares)
+
+
+def _held(ctx: CourseContext, schedules: list[FamilySchedule]) -> set[str]:
+    """Concepts with a check owed today or waiting for its night's sleep."""
+    return {
+        c
+        for s in schedules
+        if (s.due_on is not None and s.due_on <= ctx.cal.today)
+        or (s.earliest_at is not None and s.earliest_at > ctx.cal.now)
+        for c in s.concept_ids
+    }
 
 
 def _more(displaced: list[DisplacedEntry], deferred: list[PlanEntry]) -> list[PlanEntry]:

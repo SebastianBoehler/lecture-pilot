@@ -85,7 +85,7 @@ Settings, overrides, `GET /study/today` and `POST /study/today/more` are specifi
   the open attempt issued the same mode, variant and revision). With `entry_id` the server
   resolves today's entry (same `timezone` as `/study/today`): next item, mode, variant.
   Modes: `placement|new|review|probe|mixed|lesson` (`lesson`: beside visible teaching, at
-  most `supported`). 409 `{code: "attempt_open_elsewhere", attempt_id, mode}` when the
+  most `supported`; `placement` only with an `entry_id`, else 409). 409 `{code: "attempt_open_elsewhere", attempt_id, mode}` when the
   item is open another way or answered but unfinished (never silently reused), 409
   `{mock_id}` under exam conditions, 409 `{mock_id|worksheet_id}` for an open set's item.
 - **Set attempts** (`mock_id`/`worksheet_id` set): `answer`, `confidence`, `reveal`, `help`
@@ -125,13 +125,18 @@ withheld, dispute_allowed, error?}`. Until the self-mark is saved or skipped eve
   projection (grade, attempt, set results, progress, diagnostics) shows `withheld: true`,
   `outcome: null` and no verdicts, score or error. Resolved grades show the effective
   verdicts. Only `met` earns credit; an `unclear` required criterion withholds the concept's
-  evidence instead of failing it. `none` = no machine grade (paper without photo). A number or step order decides
-  only a one-criterion rubric; a model verdict without a verifiable quote is `uncertain`.
+  evidence instead of failing it. `none` = no machine grade (paper without photo). An exact
+  check (choice, number with unit, final expression, step order) decides only the rubric's
+  single `result` criterion (two result criteria, or an unreadable reference unit, go to the
+  grader); a model `met` needs a quote found in a submitted field (typed answer, final
+  answer, chosen option, step order) or a region on an answer image, else it is `unclear`.
 - `POST /attempts/{aid}/regrade` (alias `POST .../grade`) → `GradeView`: the only retry of a
   failed or missing grade. `POST .../dispute` `{reason?}` → `GradeView` when
   `dispute_allowed` (else 409). A self/model disagreement is already `disputed`.
 - `POST /attempts/{aid}/resolve` `{resolution: upheld|voided}` or `{resolution: overturned,
-criteria_met[]}` → `GradeView`.
+criteria_met[]}` → `GradeView`. An overturn (the learner's own verdict) that credits a
+  criterion is shown with `basis: owner` but stays `outcome: unverified`, `verified: false`:
+  it schedules practice and is never mastery evidence.
 - `POST /attempts/{aid}/correction` JSON `{markdown, choice?}` → `{success,
 feedback_markdown}`. One correction when the grade shows an error; a wrong MCQ choice needs
   the right `choice` plus a one-line `markdown` why, repeatable until right. The check sees
@@ -295,5 +300,4 @@ fsrs_retrievability, elo_theta, elo_b}`. Shadow models only: they never drive th
 cache_write_input_tokens, estimated_cost_usd, unpriced_calls, unknown_token_calls}`;
   stages `study.{grade,hint,correction,lesson,tutor}` and `ingest.*`.
 
-Tests use fake model seams. `scripts/study_models_smoke.py` is an opt-in live check of the
-hint, grade, lesson and tutor calls on synthetic data (not part of CI).
+Tests use fake model seams; `scripts/study_models_smoke.py` is an opt-in live check (not CI).

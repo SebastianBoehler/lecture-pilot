@@ -101,3 +101,38 @@ def test_quantities_compare_in_the_reference_unit():
 def test_unit_grammar_is_restricted(unit):
     with pytest.raises(MathInputError):
         parse_unit(unit)
+
+
+@pytest.mark.parametrize(
+    ("given", "reference"),
+    [
+        ("abs(x-4)", "4-x"),  # agree for every x < 4
+        ("abs(x-40)", "40-x"),  # agree beyond any sampling range: piecewise is never proven
+        ("1e-20 x", "2e-20 x"),  # tiny scale: a fixed absolute floor would hide it
+        ("x + 1e-12", "x"),
+    ],
+)
+def test_sampling_never_certifies_what_it_cannot_see(given, reference):
+    assert check_expression(given, reference).result in ("different", "inconclusive")
+
+
+def test_tiny_and_zero_quantities_use_scale_aware_tolerances():
+    elementary = 1.602e-19
+    assert check_quantity("0 C", elementary, None, "C").result == "different"
+    assert check_quantity("1.6e-19 C", elementary, None, "C").result == "equal"
+    assert check_quantity("3.2e-19 C", elementary, None, "C").result == "different"
+    assert check_quantity("0 m", 0.0, None, "m").result == "equal"
+    assert check_quantity("5 m", 0.0, None, "m").result == "different"
+    assert check_quantity("1e-30 m", 0.0, None, "m").result == "inconclusive"
+
+
+def test_an_unreadable_reference_unit_defers_instead_of_dropping_the_unit():
+    from lecturepilot.study.ingest.rubric import answer_unit
+
+    assert answer_unit("m·s⁻²") == "m·s⁻²"
+    assert check_quantity("9.81 m/s^2", 9.81, None, "m·s⁻²").result == "equal"
+    assert check_quantity("9.81", 9.81, None, "m·s⁻²").reason == "missing unit"
+    assert answer_unit("Newton-Meter ✓") == "Newton-Meter ✓"  # kept: invalid, not absent
+    assert answer_unit("  ") is None
+    for given in ("9.81", "9.81 N m"):
+        assert check_quantity(given, 9.81, None, "Newton-Meter ✓").result == "inconclusive"

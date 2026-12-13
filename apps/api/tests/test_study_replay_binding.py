@@ -180,10 +180,10 @@ def test_overturned_failure_drops_its_error_from_the_verified_log() -> None:
     s.add(GradeResolved, T0 + timedelta(hours=2), "p1", 1, attempt_id="t1",
           resolution="overturned", criteria_met=["k1"])  # fmt: skip
     record = replay(s.events, _kb(), NOW).attempt("t1")
-    assert record.outcome == "passed" and record.named_error is None
-    assert record.superseded_errors == ["sign error"]
-    assert [c.outcome for c in record.verdict_timeline] == ["unverified", "failed", "unverified",
-                                                             "passed"]  # fmt: skip
+    # the learner's own overturn: shown, never verified evidence
+    assert record.outcome == "unverified" and record.unverified_reason == "owner judgement only"
+    assert record.named_error is None and record.superseded_errors == ["sign error"]
+    assert [c.outcome for c in record.verdict_timeline] == ["unverified", "failed", "unverified"]
 
 
 # -- B4: equal timestamps ---------------------------------------------------------------------
