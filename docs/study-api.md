@@ -262,8 +262,8 @@ assisted?}` → `application/x-ndjson`, one JSON object per line:
 command: {id, seq, type, payload}}` (a validated canvas command; shapes and tools in
 [voice.md](voice.md); text chat never waits for an ack), then `{type: "result", result:
 {message, citations:[{material_digest, page, path, excerpt}], history_id}}` (citations:
-open pages actually read) or `{type: "error", message}`. Live voice uses the same tools,
-gating and history: `/courses/{cid}/study/voice/*`, see [voice.md](voice.md).
+open pages actually read) or `{type: "error", message}`. Live voice uses the same tools
+and history with a stricter, course-wide gate: `/courses/{cid}/study/voice/*`, see [voice.md](voice.md).
 
 Gating (409 `{detail, code?, attempt_id?|mock_id?|worksheet_id?}` before streaming; the
 history binding is checked first; a refused request records nothing): any request while a

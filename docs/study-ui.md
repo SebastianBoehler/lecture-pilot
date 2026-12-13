@@ -93,16 +93,22 @@ next_due_at, item_count, has_lesson, owner_flags.not_examined, delayed_passes, f
   Focusing a missing target fails without opening or generating material.
 - One dock serves text and voice with one transcript (`Transcript.tsx`): text turns, voice
   captions and view chips in arrival order. Voice is push-to-talk only (hold the button,
-  or Enter to latch; Space only on the talk button or plain reading text of the study
-  view); a press during a reply barges in. Collapsed during a call, the dock keeps status,
-  meter, the last two captions, talk and End. The composer draft lives in the session
+  or Enter to latch; Space only on the talk button or plain text of the lesson reading
+  surface, `[data-reading]`); a press during a reply barges in. The hold owner and Space
+  live in `useVoiceCall`, so collapsing keeps a Space hold; a pointer hold whose button
+  unmounts is cancelled and muted. Every local teardown sends DELETE, and results from an
+  older connection are ignored. Collapsed during a call, the dock keeps status, meter, the
+  last two captions, talk and End. Tutor captions join the thread only once `played`, else
+  as "Interrupted". The composer draft lives in the session
   thread, so a call never loses it; Use text ends the call and keeps its captions. `voice/`
   holds the call state machine, the WebRTC transport (audio only, no data channel) and the
-  controls; [voice tutor](voice.md) has the wire contract. During an unaided attempt voice
-  starts only after the assisted consent, like text.
+  controls; [voice tutor](voice.md) has the wire contract. While any problem in the course is
+  unanswered and unaided, voice starts only after one assisted consent that names how many
+  problems it covers.
 - Canvas commands (`focus`, `highlight`, `open_page`, `show_plot`, `open_lesson`) from
   either stream go through `view/useCanvasCommands.ts`: serial, once per id, at most one
-  annotation and one viewer, never taking focus; a reset drops queued ones. Wheel, touch,
+  annotation and one viewer, never taking focus; a reset drops queued and in-flight ones
+  without painting or acknowledging them. A lesson without a heading is unavailable. Wheel, touch,
   scroll keys or a selection pause following, also while a target loads. A voice command
   gets exactly one ack: `deferred` while paused (resume shows it without another ack),
   `shown` only once its own target (the lesson heading, the exact quote, the viewer) is

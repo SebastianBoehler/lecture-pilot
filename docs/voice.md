@@ -35,18 +35,21 @@ validated canvas commands, activity names, usage and the deadline clock.
 ## HTTP
 
 - `GET status` → `{available, model?, reason?}`.
-- `POST calls {sdp, attempt_id | concept_id, history_id?, assisted?}` → 201 `{sdp, voice_id,
-history_id, model}`. 400 unless the offer has exactly one `m=audio` section (no data
-  channel, no other media). 503 without a key or with an unsupported model, 502 (fixed
-  text) when OpenAI refuses, 409 like the text tutor plus **any open mock** (`mock_id`,
-  timed or not), unanswered attempts in scope (`attempt_id`), unrevealed answers (`code`),
-  422 unless exactly one of `attempt_id`/`concept_id`. Creation is serialized and a new call
-  ends the active one first, so at most one call is live. On the `attempt_id` conflict the
-  dock asks for assisted consent and retries with `assisted: true`, as text chat does; the
-  history file exists from the start, so the retry can reuse its `history_id`.
+- `POST calls {sdp, attempt_id | concept_id, history_id?, assisted?, assisted_attempts?}` →
+  201 `{sdp, voice_id, history_id, model}`. 400 unless the offer has exactly one `m=audio`
+  section (no data channel, no other media). 503 without a key or with an unsupported model,
+  502 (fixed text) when OpenAI refuses, 409 like the text tutor plus **any open mock**
+  (`mock_id`, timed or not), **any** answer in the course awaiting its reveal (`code`), and
+  **any** unanswered attempt in the course not opted into (`attempt_id`, `attempt_ids`: all
+  of them), 422 unless exactly one of `attempt_id`/`concept_id`. Creation is serialized and
+  ends the active call first; while the provider has not confirmed an earlier hang-up
+  (retried here) the request is 502 and no call is created, so at most one call is ever
+  live. On `attempt_ids` the dock asks for assisted consent with their count and retries
+  with `assisted: true, assisted_attempts`; the history file exists from the start, so the
+  retry can reuse its `history_id`.
 - `GET {voice_id}/events` (SSE, `Last-Event-ID` resumes): `ready {voice_id, history_id,
-model, started_at, …clock}`, `caption {item_id, role, order, text, final,
-interrupted?, unavailable?}`, `state {state: thinking|speaking|ready|interrupted}`,
+model, started_at, …clock}`, `caption {item_id, role, order, text, final, played,
+interrupted, unavailable?}` (a tutor caption is kept as text only once `played`), `state {state: thinking|speaking|ready|interrupted}`,
   `canvas {command}`, `activity {tool, ok}`, `usage {cost_usd (null: unknown),
 input_tokens, output_tokens, responses}`, `clock {elapsed_seconds, silent_seconds, max_seconds, silence_seconds}`,
   `notice {code}`, `ended {reason, …clock, …usage}`. Reasons: `hangup, replaced,
@@ -80,21 +83,26 @@ command as painted and in view; text chat results say "sent", never "visible".
 
 ## Integrity
 
-- Audio reaches the browser directly, so no "listen-only" mode can be enforced. Opening
-  uses `tutor_gate.open_scope`: an issued, unanswered attempt in scope needs the explicit
-  assisted opt-in, and `help_opened(tutor)` is on the event log before the call exists.
+- Audio reaches the browser directly, so no "listen-only" mode can be enforced, and the
+  learner can switch screens mid-call, so the voice gate is course-wide and stricter than
+  text chat: no voice while any issued, uncommitted attempt in the course is unaided. Every
+  one needs the explicit assisted opt-in (`assisted` covers the call's own attempt and
+  topic, `assisted_attempts` the rest); a refused request records nothing, and every
+  `help_opened(tutor)` is on the event log before the call is created.
 - The gate, the help records and the snapshot of unfinished attempts (`known`) happen under
   one course lock. During the call any issued, uncommitted attempt not in `known` (any
-  topic, any tab) ends it (`attempt_started`), as does committing its own attempt
-  (`answer_committed`) or any open mock (`exam_conditions`). Unanswered attempts on other
-  topics that existed when the call opened are tolerated, like in text chat.
+  topic, any tab) ends it (`attempt_started`); any committed answer awaiting its reveal,
+  its own or another, assisted or not, ends it (`answer_committed`, shown as blocked); so
+  does any open mock (`exam_conditions`).
 - The gate runs on every push-to-talk `down`/`up`, before every `response.create` (the
   opener, each reply, each continuation after tools), before every tool call and every 5 s.
-  A stop or barge-in drops a continuation still waiting for tool results. 30 minutes per
+  A stop or barge-in drops a continuation still waiting for tool results: a response's
+  turn is fixed when it is created or its first tool call arrives. 30 minutes per
   call, 3 minutes without learner speech → end.
 - Voice turns join the tutor history as `{role, text, modality: "voice"}`: a learner turn
   once its transcript is final; a tutor turn once its audio played in full
-  (`output_audio_buffer.stopped`). A cut, cancelled or unconfirmed tutor turn is saved as
+  (`output_audio_buffer.stopped`). A buffer clear or the end of the call cuts every reply
+  not yet confirmed as played. A cut, cancelled or unconfirmed tutor turn is saved as
   `[interrupted]` without text, and an unfinished transcript is dropped, so unheard or
   provisional text never reaches a later session's instructions.
 
@@ -113,8 +121,9 @@ voice policy, then shared course/topic context and the lesson outline with visib
 Prices per 1M tokens (2026-12-13): `gpt-realtime-2.1` audio in $32 (cached $0.40), audio
 out $64, text in $4 (cached $0.40), text out $24; `-mini` audio $10/$0.30/$20, text
 $0.60/$0.06/$2.40. Transcription (`gpt-live-transcribe`, $0.017/min) is billed separately:
-each completed transcription's own `usage` is priced and logged. A response or
-transcription without priceable usage makes the estimate unknown (`cost_usd: null`), never
+each completed transcription's own `usage` is priced and logged. Tokens a response's
+breakdown does not account for are priced at the audio rates (never as free); a response or
+transcription without usage makes the estimate unknown (`cost_usd: null`), never
 zero; the dock shows "Est." or "Cost unknown". A live 50-second check with one spoken question, five tool
 calls and four spoken replies cost about $0.07–0.08; each tool round re-reads the context
 (mostly cached).
