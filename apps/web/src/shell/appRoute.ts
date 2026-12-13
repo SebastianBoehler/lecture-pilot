@@ -6,7 +6,12 @@ export type AppRoute =
   | { view: "course"; courseId: string; tab: CourseTab }
   | { view: "course-settings"; courseId: string }
   | { view: "materials"; courseId: string }
-  | { view: "lesson"; courseId: string; conceptId: string }
+  | {
+      view: "lesson";
+      courseId: string;
+      conceptId: string;
+      activity?: { blockId: string; attemptId: string };
+    }
   | { view: "attempt"; courseId: string; attemptId: string }
   | { view: "mock"; courseId: string; mockId: string }
   | { view: "profile" }
@@ -27,6 +32,14 @@ export function readAppRoute(location: Pick<Location, "pathname">): AppRoute {
   if (segments.length === 4 && conceptId) {
     if (section === "attempts") return { view: "attempt", courseId, attemptId: conceptId };
     if (section === "mocks") return { view: "mock", courseId, mockId: conceptId };
+  }
+  if (section === "lessons" && conceptId && segments.length === 6) {
+    return {
+      view: "lesson",
+      courseId,
+      conceptId,
+      activity: { blockId: segments[4], attemptId: segments[5] },
+    };
   }
   if (section === "lessons" && conceptId && segments.length === 4) {
     return { view: "lesson", courseId, conceptId };
@@ -63,7 +76,15 @@ export function routePath(route: AppRoute): string {
     case "mock":
       return coursePath(route.courseId) + "/mocks/" + encodeURIComponent(route.mockId);
     case "lesson":
-      return `${coursePath(route.courseId)}/lessons/${encodeURIComponent(route.conceptId)}`;
+      return (
+        `${coursePath(route.courseId)}/lessons/${encodeURIComponent(route.conceptId)}` +
+        (route.activity
+          ? "/" +
+            encodeURIComponent(route.activity.blockId) +
+            "/" +
+            encodeURIComponent(route.activity.attemptId)
+          : "")
+      );
   }
 }
 

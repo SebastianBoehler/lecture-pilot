@@ -13,8 +13,13 @@ import type { Lesson as Content } from "./types";
 import type { Attempt } from "./attemptTypes";
 import type { PlotSpec } from "./FunctionPlot";
 const FunctionPlot = lazy(() => import("./FunctionPlot"));
-type Props = { cid: string; conceptId: string; go: Go };
-export default function Lesson({ cid, conceptId, go }: Props) {
+type Props = {
+  cid: string;
+  conceptId: string;
+  go: Go;
+  activity?: { blockId: string; attemptId: string };
+};
+export default function Lesson({ cid, conceptId, go, activity }: Props) {
   const c = useCopy();
   const path = course(cid) + "/lessons/" + id(conceptId);
   const query = useJob<Content>(path, (v) => "status" in v);
@@ -28,7 +33,13 @@ export default function Lesson({ cid, conceptId, go }: Props) {
     return <p role="status">{c("Generating lesson…", "Lektion wird erstellt…")}</p>;
   return (
     <article className="study item" key={value.generated_at}>
-      <DocumentBody cid={cid} conceptId={conceptId} go={go} markdown={value.markdown} />
+      <DocumentBody
+        activity={activity}
+        cid={cid}
+        conceptId={conceptId}
+        go={go}
+        markdown={value.markdown}
+      />
       <Sources sources={value.sources} />
       <div className="row">
         <button onClick={() => go({ view: "course", courseId: cid, tab: "lessons" })}>
@@ -42,12 +53,22 @@ export default function Lesson({ cid, conceptId, go }: Props) {
     </article>
   );
 }
-function DocumentBody({ cid, conceptId, go, markdown }: Props & { markdown: string }) {
+function DocumentBody({ cid, conceptId, go, markdown, activity }: Props & { markdown: string }) {
   const c = useCopy();
-  const [selected, setSelected] = useState<number>();
+
   const issue = useMutation({
-    mutationFn: (item_id: string) =>
+    mutationFn: ({ item_id }: { item_id: string; blockId: string }) =>
       write<Attempt>(study(cid) + "/attempts", { item_id, mode: "new" }),
+    onSuccess: (a, { blockId }) =>
+      go(
+        {
+          view: "lesson",
+          courseId: cid,
+          conceptId,
+          activity: { blockId, attemptId: a.attempt_id },
+        },
+        true,
+      ),
   });
   const chunks = markdown.split(/^:::component[ \t]*\r?\n([\s\S]*?)^:::[ \t]*\r?$/gm);
   return (
@@ -63,21 +84,20 @@ function DocumentBody({ cid, conceptId, go, markdown }: Props & { markdown: stri
           );
         const { type, data, title, prompt } = block;
         if ("item_id" in data) {
-          if (selected === i && issue.data)
-            return (
-              <ItemCard cid={cid} aid={issue.data.attempt_id} go={go} key={issue.data.attempt_id} />
-            );
+          if (activity?.blockId === block.id)
+            return <ItemCard cid={cid} aid={activity.attemptId} go={go} key={activity.attemptId} />;
           return (
-            <button
-              key={i}
-              disabled={issue.isPending}
-              onClick={() => {
-                setSelected(i);
-                issue.mutate(data.item_id);
-              }}
-            >
-              {title ?? c("Try this item", "Aufgabe bearbeiten")}
-            </button>
+            <section key={i} className="line">
+              {prompt && <Text text={prompt} />}
+              <button
+                disabled={issue.isPending}
+                onClick={() => {
+                  issue.mutate({ item_id: data.item_id, blockId: block.id });
+                }}
+              >
+                {title ?? c("Try this item", "Aufgabe bearbeiten")}
+              </button>
+            </section>
           );
         }
         if ("reveal" in data)
@@ -106,7 +126,7 @@ function DocumentBody({ cid, conceptId, go, markdown }: Props & { markdown: stri
         );
       })}
       <Problem error={issue.error} />
-      {!issue.data && <Tutor cid={cid} conceptId={conceptId} />}
+      {!activity && <Tutor cid={cid} conceptId={conceptId} />}
     </>
   );
 }

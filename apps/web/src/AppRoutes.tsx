@@ -115,7 +115,13 @@ export function AppRoutes({ courses, learnerProfile, route, go }: AppRoutesProps
           ) : route.view === "mock" ? (
             <Exam cid={courseId} mid={route.mockId} key={route.mockId} go={go} />
           ) : (
-            <Lesson cid={courseId} conceptId={route.conceptId} key={route.conceptId} go={go} />
+            <Lesson
+              activity={route.activity}
+              cid={courseId}
+              conceptId={route.conceptId}
+              key={route.conceptId}
+              go={go}
+            />
           )}
         </Suspense>
       </main>

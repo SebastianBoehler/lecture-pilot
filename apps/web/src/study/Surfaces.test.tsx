@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import { open, root, item, attempt, concept, grade } from "./testStudy";
 
-it("edits a concept, opens its item and sends only the option selected by the learner", async () => {
+it("edits a concept and issues the chosen item", async () => {
   let value = concept;
   const { user, click } = open(root + "/map", (url, method, data) => {
     if (url === "/knowledge/concepts") return { concepts: [value], edges: [] };
@@ -62,6 +62,7 @@ it("polls a generating lesson and renders prediction, trace, an adjustable plot 
   expect(param).toHaveValue(1);
   await click("Try this item");
   expect(await screen.findByRole("button", { name: "Commit answer" })).toBeDisabled();
+  expect(window.location.pathname).toBe(root + "/lessons/c/mcq_check/a");
 });
 it.each(["mock", "sealed"])(
   "saves the last %s response before submission and groups results",
