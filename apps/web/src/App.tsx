@@ -1,3 +1,4 @@
+import {QueryClient,QueryClientProvider} from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 
 import { AppHeader } from "./shell/AppHeader";
@@ -12,6 +13,7 @@ import { useViewTransitionReset } from "./shell/useViewTransitionReset";
 import type { Theme } from "./shared/types";
 
 function App() {
+  const [client]=useState(()=>new QueryClient({defaultOptions:{queries:{retry:false,refetchOnWindowFocus:false,gcTime:0}}}))
   const [theme, setTheme] = useState<Theme>("light");
   const [locale, setLocale] = useState<Locale>(() => readLocalePreference());
   const { navigate, route } = useAppRoute();
@@ -36,7 +38,7 @@ function App() {
   );
 
   return (
-    <I18nProvider locale={locale} setLocale={setLocale}>
+    <QueryClientProvider client={client}><I18nProvider locale={locale} setLocale={setLocale}>
       <div className="app-shell">
         <AppHeader
           activeView={route.view}
@@ -48,7 +50,7 @@ function App() {
         />
         <AppRoutes courses={courses} learnerProfile={learnerProfile} route={route} go={go} />
       </div>
-    </I18nProvider>
+    </I18nProvider></QueryClientProvider>
   );
 }
 
