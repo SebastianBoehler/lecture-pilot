@@ -31,6 +31,10 @@ from lecturepilot.study.ingest.visibility import PublicKnowledge, public_knowled
 from lecturepilot.study.knowledge import KnowledgeSnapshot, MaterialRole
 
 
+class NothingBuilt(RuntimeError):
+    pass
+
+
 class IngestionService:
     def __init__(
         self, layout: StorageLayout, model_factory: Callable[[], IngestModel], *, app=None
@@ -130,8 +134,12 @@ class IngestionService:
         async with background_generation_slot(self.app), self._lock(paths.course_id):
             job = self._job(paths, status, self.model_factory(), offline=False)
             try:
-                status.revision = await run_pipeline(job) or status.revision
-                status.state, status.stale = "succeeded", False
+                revision = await run_pipeline(job)
+                if revision is None:
+                    raise NothingBuilt(
+                        "No concepts or items could be built yet; see the per-file errors."
+                    )
+                status.revision, status.state, status.stale = revision, "succeeded", False
             except Exception as exc:  # recorded for the owner; the task never raises
                 status.state, status.error = "failed", str(exc)[:500] or type(exc).__name__
             status.finished_at = datetime.now(UTC).isoformat()

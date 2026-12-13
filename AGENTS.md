@@ -49,6 +49,7 @@ Backend packages under `apps/api/src/lecturepilot/`:
 core/      local owner context, local request guard, storage layout, durable files, uploads
 courses/   courses (exam fields) and material upload/index
 study/     learner engine: records, event log, replay, evidence states, planner, shadow models
+  ingest/  course ingestion workflow: extraction, roles, sealing, items, concept graph
 sources/   extraction primitives (PDF, LaTeX, Office via services, OCR, normalisation)
 llm/       provider gateway, structured outputs, usage log, generation slots, images
 canvas/    Markdown canvas format, components, math/asset validators
@@ -68,7 +69,8 @@ model-usage.jsonl
 courses/<course-id>/
   course.json
   source/{uploads/, normalized/, source-index.json}
-  knowledge/{materials.json, pages/<digest>/, concepts.json, items/<item-id>.json, revision.json}
+  knowledge/{materials.json, pages/<digest>/, concepts.json, items/<item-id>.json, revision.json,
+             overrides.json, ingest/}
   lessons/<concept-id>.md
 users/<user-key>/
   profile.json, memories/
@@ -111,6 +113,8 @@ Never commit `.lecturepilot/`, `local-course-materials/` or any private course m
   Free-form generated widgets, if added, run sandboxed and never produce mastery evidence.
 
 ## Model calls
+
+Ingestion steps, storage and service API: [course ingestion](docs/ingestion.md).
 
 - Workflows, not agents: ingestion, extraction, grading and lesson generation are fixed
   sequences of structured calls with no tools, shell or network. Repairs are stateless

@@ -77,3 +77,18 @@ async def test_unknown_course_is_rejected(tmp_path):
     service = IngestionService(layout, fake_model)
     with pytest.raises(HTTPException):
         await service.start_ingestion("0" * 32)
+
+
+async def test_a_run_that_builds_nothing_reports_failure(tmp_path, monkeypatch):
+    monkeypatch.setenv("LECTUREPILOT_BOUNDED_PROCESSING", "0")
+    from ingest_helpers import add_file
+
+    layout, course_id = make_course(tmp_path)
+    add_file(layout, course_id, "slides.docx", b"PK\x03\x04broken")
+    model = fake_model()
+    service = IngestionService(layout, lambda: model)
+    await service.start_ingestion(course_id)
+    status = await service.wait(course_id)
+    assert status.state == "failed" and "per-file errors" in status.error
+    assert "document-converter" in status.files["slides.docx"].error
+    assert await service.knowledge_snapshot(course_id) is None

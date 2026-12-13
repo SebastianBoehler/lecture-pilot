@@ -36,6 +36,7 @@ An indexed file has a content hash. Indexing does not extract or grade content.
 - `courses/<id>/course.json` holds the editable fields and ID.
 - `courses/<id>/source/uploads/` holds files at their relative paths.
 - `courses/<id>/source/source-index.json` records size, modification time and SHA-256.
+- `courses/<id>/knowledge/` holds the ingestion output; see [course ingestion](../../docs/ingestion.md).
 - `users/<hashed-key>/` holds the profile, memories and course-specific learner files.
 - `model-usage.jsonl` records each native provider attempt, including validation retries.
 

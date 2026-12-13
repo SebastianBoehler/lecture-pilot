@@ -1,0 +1,108 @@
+# Course ingestion
+
+Implements [study core](study-core.md) §5: every uploaded file becomes per-page extraction,
+material roles, a sealed past exam, an item bank and a concept graph, stored as a versioned
+`KnowledgeSnapshot`. Code lives in `apps/api/src/lecturepilot/study/ingest/`. There are no
+HTTP routes yet; callers use the service API below.
+
+## Workflow
+
+A fixed sequence of structured, tool-free model calls. Each call's validated output is saved
+as an artifact keyed by step, prompt version and every input that shaped it, so a re-run after
+a crash or after adding files only performs missing calls.
+
+| Step | Unit | Model call |
+| ---- | ---- | ---------- |
+| 1 extract | file | none: PyMuPDF text (reading order) + PNG ≤110 dpi per page; images as one page; text, code and notebooks as lossless text pages; TeX via the isolated compiler; Office via the converter |
+| 2 role | file | `role`: role, pairing and detected date from path, first pages (page 1 image when text is thin) |
+| 3 seal | course | none: ≥2 past exams seal the most recent (detected date, else filename year, else path order); 1 leaves the decision pending; paired solutions follow their exam |
+| 4a tasks | page window (≤4 pages, ≤40k chars, 1 page before and 2 after as context) | `tasks`: verbatim stems, subparts, choices, points, form, page span, per-page coverage |
+| 4b solutions | window of the paired solution | `solutions`: verbatim references per task label, MCQ key, numeric answer |
+| 4c criteria | item | `criteria`: idea units summing to the item's points, from the reference or (flagged as `generated`) from the task |
+| 5a candidates | teaching window (≤6 pages) | `candidates`: concepts with emphasis and verbatim anchor quotes, per-page coverage |
+| 5b merge | ≤120 new candidates | `merge`: attach to existing concepts or create new ones; ids stay stable |
+| 5c edges | concept list | `edges`: prerequisites and confusables; then deterministic DAG check |
+| 5d tag | ≤10 items | `tag`: 1–3 concepts per item from visible text only |
+| 6 gaps | concept lacking items | `gaps`, one `gap-critic`, at most one `gap-repair` |
+
+Deterministic steps between calls: label join of tasks and solutions, near-duplicate families
+(3-gram Jaccard ≥0.7), fuzzy anchor validation (≥80% of quote tokens in one window of the
+cited page), DAG quarantine of cycle-closing edges with the cycle as reason, exam weights,
+gap checks (anchors cite provided excerpts, criterion points sum to item points, MCQ has one
+key among ≥2 distinct choices, numeric answers parse) and item revisions.
+
+**Coverage.** Every window must list each owned page with item, solution or concept labels or
+a no-item reason; otherwise the output is rejected. `materials.json` stores the coverage per
+file and step, and the status records `pages_extracted` against `page_count`.
+
+**Sealing.** Role classification is the only call that sees every file. If any role call
+fails, the job stops before any other call. After the decision a guard refuses any request
+whose text contains a sealed page line (lines shared with open files are ignored) or whose
+images match a sealed page. Sealed files are never item- or concept-extracted. If the owner
+seals a file after its items were extracted, those items stay in the snapshot with status
+`sealed`, are rebuilt only from saved artifacts and never sent again.
+
+**Exam weights.** Past-exam points normalised per paper and averaged over papers; else the
+share of exercise items; else source emphasis; else uniform. Lower bases are scaled by 0.5,
+0.25 and 0.1 so examined concepts rank first. This is a heuristic.
+
+**Gap items.** Only for concepts with fewer than two active authentic items or none applied.
+Grounded in up to four anchored pages (never solutions or sealed files). Items failing the
+deterministic checks or the critic get one stateless repair; the repair is checked again
+deterministically but not re-reviewed. Remaining failures are hidden and reported with
+content-free reasons.
+
+## Storage
+
+```txt
+courses/<id>/knowledge/
+  materials.json            # Material records, seal state, coverage per file and step
+  pages/<digest>/{manifest.json, 00001.txt, 00001.png, ...}
+  concepts.json             # concepts + quarantined edges + rejected anchors
+  items/<item-id>.json      # current revision, including private fields
+  items/history/<id>@<rev>.json
+  revision.json             # commit point: revision, item revisions, prompt versions
+  overrides.json            # owner decisions
+  ingest/{status.json, report.json, concept-state.json, artifacts/<step>/<key>.json}
+courses/<id>/source/normalized/ingest/   # compiled TeX PDFs
+```
+
+`revision.json` is written last, so readers never see half a snapshot. Unchanged items keep
+their revision; changed or removed ones move to `items/history/` so earlier evidence resolves.
+
+## Service API
+
+`IngestionService(layout, model_factory, app=None)` in `study/ingest/service.py`:
+
+```python
+async start_ingestion(course_id) -> IngestStatus      # background job in a generation slot
+async wait(course_id) -> IngestStatus
+async ingestion_status(course_id) -> IngestStatus     # per step: calls, cached, tokens, errors
+async knowledge_snapshot(course_id) -> KnowledgeSnapshot | None   # server-side only
+async public_knowledge(course_id) -> PublicKnowledge  # ItemPublicView only; no sealed data
+async set_material_role(course_id, path, role, pairs_with=None) -> IngestStatus
+async set_seal(course_id, path, sealed) -> IngestStatus
+async flag_item(course_id, item_id, reason) -> IngestStatus
+async rename_concept(course_id, concept_id, title) -> IngestStatus
+async merge_concepts(course_id, source_id, into_id) -> IngestStatus
+```
+
+Owner edits write `overrides.json` and immediately rebuild the snapshot from saved artifacts
+without model calls; `stale` tells the UI that another `start_ingestion` is needed for work
+that requires the model. `visibility.visible_page_text` serves page text for lessons, search
+and tutor tools and refuses sealed and solution files.
+
+Production uses `NativeIngestModel(settings, recorder)`, which sends instructions, course
+context, a cache point, the call prompt and page PNGs through the metered gateway
+(`ingest.<step>` in `model-usage.jsonl`). Utility calls (`role`, `criteria`, `tag`) honour
+`LECTUREPILOT_UTILITY_MODEL`; the critic honours `LECTUREPILOT_CRITIC_MODEL`.
+
+## Live smoke run
+
+```bash
+PYTHONPATH=apps/api/src python scripts/ingest_smoke.py local-course-materials/<course> \
+  --workspace .lecturepilot-smoke --price-in <usd/Mtok> --price-out <usd/Mtok>
+```
+
+It prints per-file coverage, counts and per-step calls and tokens, never course text. It is
+not part of CI.
