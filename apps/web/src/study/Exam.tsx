@@ -161,10 +161,24 @@ function MockAnswer({
   const [draft, setDraft] = useState<Draft>(() => ({ ...emptyDraft(item), ...answer, images: [] }));
   const [keep, setKeep] = useState(!!answer?.images.length);
   const original = answer?.images ?? [];
-  // One queue per question prevents an earlier save overwriting a later edit.
+  // Serialize writes per question and coalesce typing bursts before uploading images again.
+  const revision = useRef(0);
   const save = useMutation({
     scope: { id: path + "/" + item.id },
-    mutationFn: async ({ next, retain }: { next: Draft; retain: boolean }) => {
+    mutationFn: async ({
+      next,
+      retain,
+      version,
+    }: {
+      next: Draft;
+      retain: boolean;
+      version: number;
+    }) => {
+      if (version !== revision.current) return;
+      if (next.markdown !== undefined || next.numeric !== undefined) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        if (version !== revision.current) return;
+      }
       const images = retain
         ? await Promise.all(
             original.map(async (url, i) => {
@@ -187,7 +201,7 @@ function MockAnswer({
   });
   function edit(next: Draft, retain = keep) {
     setDraft(next);
-    const p = save.mutateAsync({ next, retain });
+    const p = save.mutateAsync({ next, retain, version: ++revision.current });
     void p.catch(() => {}); // Both the inline error and the submission barrier observe this failure.
     track(p);
   }
