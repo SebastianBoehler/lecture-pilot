@@ -14,6 +14,12 @@ BLOCKING = {
     "locked_course_state",
     "exclusive_file_lock",
     "refresh_course_source_index",
+    "indexed_course_files",
+    "upload_materials",
+    "delete_course",
+    "material_list",
+    "list_courses",
+    "delete_material",
     "normalize_selected_documents",
     "import_source_bundle_canvas",
 }

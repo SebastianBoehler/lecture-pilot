@@ -53,6 +53,7 @@ def test_reject_legacy_root_before_writing(tmp_path, monkeypatch):
     monkeypatch.setenv("LECTUREPILOT_WORKSPACE_ROOT", str(tmp_path))
     legacy = tmp_path / "courses" / "old" / "course"
     legacy.mkdir(parents=True)
+    (legacy / "course.json").write_text("{}")
     with pytest.raises(RuntimeError, match="empty workspace"):
         with TestClient(create_app()):
             pytest.fail("Started on legacy data")

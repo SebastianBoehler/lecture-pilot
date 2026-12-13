@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-from pydantic import ValidationError
+from lecturepilot.core.workspace_fs import WorkspaceFSError
 
 from lecturepilot.core.durable_files import atomic_write_text
 from lecturepilot.sources.source_bundle import SourceBundleFile, scan_source_bundle
@@ -12,6 +12,10 @@ from lecturepilot.core.storage_layout import StorageLayout
 
 
 HASH_CHUNK_BYTES = 1024 * 1024
+
+
+def read_course_source_index(layout: StorageLayout, course_id: str) -> CourseSourceIndex:
+    return _read_index(layout.course_source_index_path(course_id), course_id)
 
 
 def indexed_course_files(
@@ -37,7 +41,7 @@ def refresh_course_source_index(
     known_hashes: dict[str, str] | None = None,
 ) -> CourseSourceIndex:
     existing = _read_index(index_path, course_id)
-    previous = {item.path: item for item in existing.files} if existing else {}
+    previous = {item.path: item for item in existing.files}
     known_hashes = known_hashes or {}
     files = [
         _indexed_file(uploads_dir, item, previous.get(item.path), known_hashes.get(item.path))
@@ -74,14 +78,16 @@ def _indexed_file(
     )
 
 
-def _read_index(path: Path, course_id: str) -> CourseSourceIndex | None:
-    if not path.exists():
-        return None
+def _read_index(path: Path, course_id: str) -> CourseSourceIndex:
     try:
-        index = CourseSourceIndex.model_validate_json(path.read_text(encoding="utf-8"))
-    except (OSError, ValidationError):
-        return None
-    return index if index.course_id == course_id else None
+        index = CourseSourceIndex.model_validate_json(path.read_bytes())
+    except FileNotFoundError:
+        return CourseSourceIndex(course_id=course_id)
+    except (OSError, ValueError) as exc:
+        raise WorkspaceFSError("Cannot read source-index.json.") from exc
+    if index.course_id != course_id:
+        raise WorkspaceFSError("Course ID mismatch in source-index.json.")
+    return index
 
 
 def _write_index(path: Path, index: CourseSourceIndex) -> None:

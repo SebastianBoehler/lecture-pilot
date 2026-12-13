@@ -5,6 +5,7 @@ from lecturepilot.core.local_owner import LocalContext, request_context
 from lecturepilot.core.workspace import WorkspacePolicyError
 from lecturepilot.core.workspace_fs import WorkspaceFSError
 from lecturepilot.courses.course_store import (
+    CourseError,
     CourseInput,
     CoursePatch,
     CourseSummary,
@@ -31,7 +32,7 @@ def register_course_routes(app: FastAPI) -> None:
         return JSONResponse({"detail": str(exc)}, status_code=400)
 
     @app.get("/courses")
-    def courses() -> list[CourseSummary]:
+    def courses() -> list[CourseSummary | CourseError]:
         return list_courses(layout)
 
     @app.post("/courses")

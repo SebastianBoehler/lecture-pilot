@@ -14,6 +14,8 @@ def test_user_memory_context_includes_global_and_course_memory(tmp_path) -> None
     assert context.global_notes == ""
     assert context.course_notes == ""
     assert context.preferences == {}
+    assert not user_root.exists()
+    store.remember(user_id="student01", course_id="statistics", lecture_id="first", note="note")
     assert (user_root / "memories" / "global.md").exists()
     assert (user_root / "memories" / "preferences.json").exists()
     assert (user_root / "memories" / "memory-trace.jsonl").exists()

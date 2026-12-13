@@ -137,7 +137,9 @@ def test_removing_course_includes_its_learner_data_only(client, course):
     owner = request_context().user_id
     layout = client.app.state.layout
     key = course.split("/")[-1]
-    client.app.state.user_memory_store.read_context(owner, key)
+    client.app.state.user_memory_store.remember(
+        user_id=owner, course_id=key, lecture_id="first", note="note"
+    )
     assert layout.user_course_root(owner, key).exists()
     assert client.delete(course).status_code == 204
     assert not layout.user_course_root(owner, key).exists()

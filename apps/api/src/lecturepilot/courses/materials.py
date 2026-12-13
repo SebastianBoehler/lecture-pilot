@@ -11,16 +11,19 @@ from lecturepilot.core.durable_files import assert_single_link_regular, fsync_di
 from lecturepilot.core.models import CourseMaterialUploadType
 from lecturepilot.core.secure_upload import promote_course_upload, stage_course_upload
 from lecturepilot.core.storage_layout import StorageLayout
-from lecturepilot.core.workspace import WorkspacePolicy
+from lecturepilot.core.workspace import WorkspacePolicy, WorkspacePolicyError
+from lecturepilot.core.workspace_capability import CapabilityRoot, WorkspaceCapability
+from lecturepilot.core.workspace_fs import WorkspaceFS, WorkspaceFSError
 from lecturepilot.courses.course_store import locked_course_state, read_course
-from lecturepilot.sources.source_index import indexed_course_files
+from lecturepilot.sources.source_index import indexed_course_files, read_course_source_index
+from lecturepilot.sources.source_index_models import IndexedSourceFile
 
 
 class Material(BaseModel):
     path: str
     kind: str
     size_bytes: int
-    status: Literal["indexed"] = "indexed"
+    status: Literal["indexed", "error"] = "indexed"
     error: str | None = None
 
 
@@ -29,12 +32,32 @@ class Materials(BaseModel):
     supported_uploads: list[CourseMaterialUploadType]
 
 
+def _material(item: IndexedSourceFile, workspace: WorkspaceFS) -> Material:
+    file = Material(path=item.path, kind=item.kind, size_bytes=item.size_bytes)
+    try:
+        WorkspacePolicy().validate_course_material_upload(path=item.path, size_bytes=0)
+        target = workspace.resolve(f"/uploads/{item.path}").path
+        assert_single_link_regular(target)
+        info = target.stat()
+        if info.st_mtime_ns != item.modified_ns or info.st_size != item.size_bytes:
+            raise WorkspaceFSError("File changed outside LecturePilot. Upload it again.")
+    except (OSError, WorkspaceFSError, WorkspacePolicyError) as exc:
+        file.status = "error"
+        reason = "File unavailable." if isinstance(exc, OSError) else str(exc)
+        file.error = f"{item.path}: {reason}"
+    return file
+
+
 def material_list(
     layout: StorageLayout, course_id: str, hashes: dict[str, str] | None = None
 ) -> Materials:
-    items = indexed_course_files(layout=layout, course_id=course_id, known_hashes=hashes)
+    if hashes is not None:
+        indexed_course_files(layout=layout, course_id=course_id, known_hashes=hashes)
+    items = read_course_source_index(layout, course_id).files
+    root = CapabilityRoot("/uploads", layout.course_uploads_dir(course_id))
+    workspace = WorkspaceFS(WorkspaceCapability((root,)))
     return Materials(
-        files=[Material(path=f.path, kind=f.kind, size_bytes=f.size_bytes) for f in items],
+        files=[_material(item, workspace) for item in items],
         supported_uploads=[
             CourseMaterialUploadType(suffix=suffix, kind=kind, max_bytes=size)
             for suffix, (kind, size) in sorted(

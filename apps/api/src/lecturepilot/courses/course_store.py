@@ -1,7 +1,9 @@
-"""Filesystem course metadata. Serialize changes on a lock outside the deletable tree."""
+"""Filesystem course metadata. Lock the existing course directory for reads and changes."""
 
 from contextlib import contextmanager
 from datetime import date
+import fcntl
+import os
 import re
 import shutil
 from typing import Annotated, Literal
@@ -10,10 +12,10 @@ from uuid import uuid4
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
-from lecturepilot.core.durable_files import atomic_write_json, exclusive_file_lock
+from lecturepilot.core.durable_files import atomic_write_json
 from lecturepilot.core.workspace_fs import WorkspaceFSError
 from lecturepilot.core.storage_layout import StorageLayout
-from lecturepilot.sources.source_index import indexed_course_files
+from lecturepilot.sources.source_index import read_course_source_index
 
 
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
@@ -65,6 +67,11 @@ class CourseSummary(Course):
     material_count: int
 
 
+class CourseError(BaseModel):
+    id: str
+    error: str
+
+
 def _course_root(layout: StorageLayout, course_id: str):
     if not re.fullmatch("[0-9a-f]{32}", course_id):
         raise HTTPException(404, "Course not found.")
@@ -77,7 +84,9 @@ def _course_root(layout: StorageLayout, course_id: str):
 def read_course(layout: StorageLayout, course_id: str) -> Course:
     root = _course_root(layout, course_id)
     path = root / "course.json"
-    if path.is_symlink() or not path.is_file():
+    if path.is_symlink():
+        raise WorkspaceFSError("Course metadata cannot be a symbolic link.")
+    if not path.is_file():
         raise HTTPException(404, "Course not found.")
     if any(
         p.is_symlink()
@@ -99,8 +108,16 @@ def read_course(layout: StorageLayout, course_id: str) -> Course:
 
 @contextmanager
 def locked_course_state(layout: StorageLayout, course_id: str):
-    with exclusive_file_lock(_course_root(layout, course_id)):
+    root = _course_root(layout, course_id)
+    try:
+        fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except (FileNotFoundError, NotADirectoryError) as exc:
+        raise HTTPException(404, "Course not found.") from exc
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
         yield read_course(layout, course_id)
+    finally:
+        os.close(fd)
 
 
 def _save(layout: StorageLayout, course: Course) -> None:
@@ -109,17 +126,17 @@ def _save(layout: StorageLayout, course: Course) -> None:
 
 def create_course(layout: StorageLayout, data: CourseInput) -> CourseSummary:
     course = Course(id=uuid4().hex, **data.model_dump())
-    with exclusive_file_lock(_course_root(layout, course.id)):
-        _save(layout, course)
+    _course_root(layout, course.id).mkdir(mode=0o700, parents=True)
+    _save(layout, course)
     return CourseSummary(**course.model_dump(), material_count=0)
 
 
 def summary(layout: StorageLayout, course: Course) -> CourseSummary:
-    files = indexed_course_files(layout=layout, course_id=course.id)
+    files = read_course_source_index(layout, course.id).files
     return CourseSummary(**course.model_dump(), material_count=len(files))
 
 
-def list_courses(layout: StorageLayout) -> list[CourseSummary]:
+def list_courses(layout: StorageLayout) -> list[CourseSummary | CourseError]:
     result = []
     for path in sorted((layout.root / "courses").glob("*/course.json")):
         try:
@@ -127,8 +144,12 @@ def list_courses(layout: StorageLayout) -> list[CourseSummary]:
                 result.append(summary(layout, course))
         except HTTPException as exc:
             if exc.status_code != 404:
-                raise
+                result.append(CourseError(id=path.parent.name, error=exc.detail))
             # A concurrent delete can remove the directory before we acquire its lock.
+        except WorkspaceFSError as exc:
+            result.append(CourseError(id=path.parent.name, error=str(exc)))
+        except OSError:
+            result.append(CourseError(id=path.parent.name, error="Cannot read course files."))
     return result
 
 

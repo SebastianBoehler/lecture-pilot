@@ -24,21 +24,18 @@ class UserMemoryStore:
         self.layout = layout
 
     def read_context(self, user_id: str, course_id: str | None = None) -> UserMemoryContext:
-        with exclusive_file_lock(self._lock_path(user_id)):
-            global_path, course_path = self._ensure_context_files(user_id, course_id)
-            return UserMemoryContext(
-                global_notes=global_path.read_text(encoding="utf-8")[-4000:],
-                course_notes=(
-                    course_path.read_text(encoding="utf-8")[-4000:] if course_path else ""
-                ),
-                preferences=_read_preferences(
-                    self.layout.user_memories_dir(user_id) / "preferences.json"
-                ),
-            )
+        memories = self.layout.user_memories_dir(user_id)
+        return UserMemoryContext(
+            global_notes=_read_notes(memories / "global.md"),
+            course_notes=(
+                _read_notes(self.layout.user_course_memories_dir(user_id, course_id) / "course.md")
+                if course_id
+                else ""
+            ),
+            preferences=_read_preferences(memories / "preferences.json"),
+        )
 
-    def _ensure_context_files(
-        self, user_id: str, course_id: str | None
-    ) -> tuple[Path, Path | None]:
+    def _ensure_context_files(self, user_id: str, course_id: str | None) -> None:
         root = self.layout.user_root(user_id)
         memories = self.layout.user_memories_dir(user_id)
         root.mkdir(parents=True, exist_ok=True)
@@ -71,8 +68,6 @@ class UserMemoryStore:
             atomic_write_text(course_path, "")
         if course_trace_path and not course_trace_path.exists():
             atomic_write_text(course_trace_path, "")
-
-        return global_path, course_path
 
     def remember(
         self,
@@ -177,9 +172,16 @@ class UserMemoryStore:
         atomic_write_text(trace_path, f"{current}{json.dumps(trace, sort_keys=True)}\n")
 
 
+def _read_notes(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")[-4000:]
+    except FileNotFoundError:
+        return ""
+
+
 def _read_preferences(path: Path) -> dict[str, Any]:
     try:
         payload = json.loads(path.read_text(encoding="utf-8") or "{}")
-    except json.JSONDecodeError:
+    except (FileNotFoundError, json.JSONDecodeError):
         return {}
     return payload if isinstance(payload, dict) else {}
