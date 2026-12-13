@@ -14,7 +14,7 @@ import math
 from lecturepilot.study.items import Item
 from lecturepilot.study.plan_calendar import SEALED_WINDOW
 from lecturepilot.study.plan_context import CourseContext
-from lecturepilot.study.plan_models import PlanEntry
+from lecturepilot.study.plan_models import PlanEntry, PlanNote, note
 
 
 def review_minutes(total: int) -> int:
@@ -31,7 +31,7 @@ def _papers(ctx: CourseContext) -> dict[str, list[Item]]:
     return papers
 
 
-def sealed_paper(ctx: CourseContext, minutes: int) -> tuple[PlanEntry | None, list[str]]:
+def sealed_paper(ctx: CourseContext, minutes: int) -> tuple[PlanEntry | None, list[PlanNote]]:
     papers = _papers(ctx)
     span = ctx.cal.window(SEALED_WINDOW)
     if not papers or span is None:
@@ -43,9 +43,7 @@ def sealed_paper(ctx: CourseContext, minutes: int) -> tuple[PlanEntry | None, li
         i.id for i in items if i.id not in attempted and ctx.state.is_flagged(i.id, i.revision)
     ]
     outstanding = [i for i in items if i.id not in attempted and i.id not in flagged]
-    notes = (
-        [f"{len(flagged)} flagged problem(s) are left out of the sealed paper."] if flagged else []
-    )
+    notes = [note("sealed_flagged_left_out", count=len(flagged))] if flagged else []
     if not outstanding:
         return None, notes
     work = sum(i.est_minutes for i in outstanding)
@@ -60,17 +58,17 @@ def sealed_paper(ctx: CourseContext, minutes: int) -> tuple[PlanEntry | None, li
         )
         return _entry(ctx, outstanding, est, reason), notes
     if today < span[0]:
-        reserved = f"Sealed paper ({est} min) is reserved for {dates}."
+        reserved = note("sealed_reserved", minutes=est, start=span[0].isoformat(),
+                        end=span[1].isoformat())  # fmt: skip
         return None, notes + ([reserved] if ctx.cal.endgame else [])
     if today > span[1]:
-        return None, notes + [f"The sealed-paper window ({dates}) passed; the paper stays sealed."]
-    if est > minutes and today < span[1]:
         return None, notes + [
-            f"Sealed paper needs {est} min under exam conditions; set aside the time on a day "
-            f"before {span[1].isoformat()}."
+            note("sealed_window_passed", start=span[0].isoformat(), end=span[1].isoformat())
         ]
-    note = "" if est <= minutes else f"{over[:-1]}: last day of the window)"
-    reason = f"Sealed past paper under exam conditions, {dates} before the exam{note}"
+    if est > minutes and today < span[1]:
+        return None, notes + [note("sealed_needs_time", minutes=est, before=span[1].isoformat())]
+    tail = "" if est <= minutes else f"{over[:-1]}: last day of the window)"
+    reason = f"Sealed past paper under exam conditions, {dates} before the exam{tail}"
     return _entry(ctx, outstanding, est, reason), notes
 
 

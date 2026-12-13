@@ -17,6 +17,7 @@ from pydantic import (
 )
 
 from lecturepilot.study.records import NonEmpty, StrictRecord
+from lecturepilot.study.verdicts import CriterionVerdict
 
 EVENT_SCHEMA_VERSION = 1
 
@@ -27,12 +28,6 @@ IssueMode = Literal[
 ]
 HelpLevel = Literal["prompt", "cue", "sibling_worked_example", "worked_step", "tutor", "solution"]
 IssueVariant = Literal["standard", "without_choices"]
-
-
-class CriterionVerdict(StrictRecord):
-    id: NonEmpty
-    met: bool
-    quote: str | None = None
 
 
 class _EventBase(StrictRecord):
@@ -69,6 +64,10 @@ class ItemIssued(_EventBase):
     mock_id: str | None = None
     worksheet_id: str | None = None
     paper: bool = False
+    # What the attempt means is frozen at issue: the rubric (criteria, facets, mapping) and
+    # the grading policy. Legacy issues carry neither: their facets replay as unknown.
+    criteria_digest: str | None = None
+    grader_policy: str | None = None
 
     @model_validator(mode="after")
     def _item(self) -> ItemIssued:
@@ -197,11 +196,21 @@ class ItemFlagged(_EventBase):
 
 
 class PlanOverridden(_EventBase):
+    """Owner decisions the planner replays. `deprioritise` sets concepts aside for new work
+    (a one-tap deadline-risk proposal); `reprioritise` brings them back."""
+
     type: Literal["plan_overridden"] = "plan_overridden"
     # A per-entry skip needs a replayable entry identity first; it is not offered yet.
-    action: Literal["skip_placement", "set_course_minutes"]
+    action: Literal["skip_placement", "set_course_minutes", "deprioritise", "reprioritise"]
     minutes: Annotated[int, Field(ge=0)] | None = None
+    concept_ids: list[NonEmpty] | None = None
     note: str | None = None
+
+    @model_validator(mode="after")
+    def _concepts(self) -> PlanOverridden:
+        if (self.action in ("deprioritise", "reprioritise")) != bool(self.concept_ids):
+            raise ValueError("concept_ids are required exactly for (de|re)prioritise")
+        return self
 
 
 class SessionStarted(_EventBase):

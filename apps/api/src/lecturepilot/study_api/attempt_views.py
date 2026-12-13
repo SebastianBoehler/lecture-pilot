@@ -74,7 +74,8 @@ def load(store: StudyStore, course_id: str) -> CourseData:
         snapshot=snapshot,
         materials=store.materials(course_id),
         events=events,
-        state=replay(published(events), snapshot, now()),  # raw `events` stay for writers
+        # raw `events` stay for writers
+        state=replay(published(events), snapshot, now(), store.timezone()),
     )
 
 
@@ -142,11 +143,7 @@ def grade_view(data: CourseData, record: AttemptRecord, item: Item, meta: Attemp
             status="done",
             grader="owner" if record.verdict_source in ("resolution", "owner") else grade.grader,
             verdicts=[
-                VerdictView(
-                    criterion_id=c.id,
-                    met=c.id in met,
-                    quote=v.quote if (v := quotes.get(c.id)) and v.met == (c.id in met) else None,
-                )
+                _verdict_view(c.id, record, quotes.get(c.id), c.id in met)
                 for c in item.private.criteria
             ],
             score=float(sum(points[c] for c in met if c in points)),
@@ -161,7 +158,14 @@ def grade_view(data: CourseData, record: AttemptRecord, item: Item, meta: Attemp
         status="done",
         grader=grade.grader,
         verdicts=[
-            VerdictView(criterion_id=v.id, met=v.met, quote=v.quote)
+            VerdictView(
+                criterion_id=v.id,
+                met=v.met,
+                quote=v.quote,
+                outcome=v.result,
+                basis=v.basis,
+                region=v.region,
+            )
             for v in grade.criteria_verdicts
         ],
         score=float(sum(points.get(v.id, 0.0) for v in grade.criteria_verdicts if v.met)),
@@ -173,12 +177,29 @@ def grade_view(data: CourseData, record: AttemptRecord, item: Item, meta: Attemp
     )
 
 
+def _verdict_view(cid: str, record: AttemptRecord, machine, met: bool) -> VerdictView:
+    """The effective outcome; location and basis only when the machine verdict agrees."""
+    outcome = record.criterion_outcomes.get(cid) or ("met" if met else "unmet")
+    same = machine is not None and machine.result == outcome
+    return VerdictView(
+        criterion_id=cid,
+        met=met,
+        quote=machine.quote if same else None,
+        outcome=outcome,
+        basis=machine.basis if same else ("owner" if record.verdict_source else None),
+        region=machine.region if same else None,
+    )
+
+
 def reveal_view(item: Item, attempt_id: str) -> RevealView:
     private = item.private
     return RevealView(
         reference_markdown=private.reference,
         worked_solution_markdown=private.worked_solution,
-        criteria=[CriterionView(id=c.id, text=c.text, points=c.points) for c in private.criteria],
+        criteria=[
+            CriterionView(id=c.id, text=c.text, points=c.points, facet=c.facet, required=c.required)
+            for c in private.criteria
+        ],
         criteria_source=private.criteria_source,
         option_explanations=private.option_explanations,
         correct_choice=private.mcq_key,

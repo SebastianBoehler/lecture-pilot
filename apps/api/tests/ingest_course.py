@@ -115,6 +115,8 @@ def solutions(request):
                     "reference": " ".join(match.group(2).split()),
                     "mcq_key": None,
                     "numeric_answer": None,
+                    "answer_unit": None,
+                    "final_expression": None,
                     "step_order": None,
                     "start_page": page,
                 }
@@ -130,8 +132,20 @@ def criteria(request):
     points = float(total) if total != "not stated" else 2.0
     return {
         "criteria": [
-            {"text": "States the key idea", "points": points / 2},
-            {"text": "Carries out the computation", "points": points / 2},
+            {
+                "text": "States the key idea",
+                "points": points / 2,
+                "check": "reasoning",
+                "facet": "explain",
+                "required": True,
+            },
+            {
+                "text": "Carries out the computation",
+                "points": points / 2,
+                "check": "reasoning",
+                "facet": "apply",
+                "required": True,
+            },
         ]
     }
 
@@ -215,7 +229,7 @@ def gap_item(slot: str) -> dict:
         "option_explanations": [],
         "numeric_answer": None,
         "reference": "GENERATED-REFERENCE",
-        "criteria": [{"text": "Idea", "points": 2.0}],
+        "criteria": [{"text": "Idea", "points": 2.0, "check": "reasoning", "facet": "explain"}],
         "points": 2.0,
         "est_minutes": 3,
         "difficulty_hint": "easy",

@@ -41,7 +41,7 @@ def plan_inputs(store: StudyStore, at: datetime, course_ids: list[str] | None = 
             continue
         if snapshot is None:
             continue
-        state = replay(store.published_events(course_id), snapshot, at)
+        state = replay(store.published_events(course_id), snapshot, at, store.timezone())
         inputs.append(CoursePlanInput(course=course, knowledge=snapshot, state=state))
     return inputs
 
@@ -53,7 +53,7 @@ def todays_plan(
     zone = valid_timezone(timezone) if timezone else settings.timezone
     at = at or now()
     inputs = plan_inputs(store, at)
-    budget = StudyBudget(daily_minutes=settings.daily_minutes, timezone=zone)
+    budget = StudyBudget(default_minutes=settings.daily_minutes, timezone=zone)
     return plan(inputs, at, budget), inputs
 
 
@@ -84,7 +84,7 @@ def attempted_today(store_inputs: list[CoursePlanInput], course_id: str, day: da
 def find_entry(plan_: Plan, wanted: str) -> PlanEntry | None:
     for course in plan_.courses:
         day = course.today
-        for entry in [*course.entries, *course.pending]:
+        for entry in [*course.entries, *course.pending, *course.more]:
             if entry_id(entry, day) == wanted:
                 return entry
     return None

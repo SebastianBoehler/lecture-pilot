@@ -12,7 +12,7 @@ import math
 from datetime import timedelta
 
 from lecturepilot.study.items import Item
-from lecturepilot.study.plan_context import CourseContext, attempt_minutes
+from lecturepilot.study.plan_context import CourseContext
 from lecturepilot.study.plan_models import PlanEntry
 from lecturepilot.study.plan_reserve import spare_fresh
 from lecturepilot.study.plan_sealed import review_minutes
@@ -123,7 +123,7 @@ def error_review(ctx: CourseContext, minutes: int) -> PlanEntry | None:
 
 def mixed_entries(ctx: CourseContext, taken: set[str], busy: set[str]) -> list[PlanEntry]:
     """Fresh applied items on concepts already passed at least once, method not named. At most
-    one per concept per day, and none for a concept already reviewed today (`busy`)."""
+    one per concept per day, and none for a concept planned (`busy`) or practised today."""
     if ctx.cal.final_day:
         return []
     started = {c for c, t in ctx.state.concepts.items() if t.ever_passed}
@@ -143,12 +143,7 @@ def mixed_entries(ctx: CourseContext, taken: set[str], busy: set[str]) -> list[P
     pool.sort(key=lambda i: (i.origin != "past_exam", -need(i), i.id))
     picked: list[Item] = []
     spent = set(taken)
-    covered = set(busy) | {
-        c
-        for a in ctx.mode_committed("mixed")
-        if ctx.cal.local_date(a.committed_at) == ctx.cal.today
-        for c in a.concept_ids
-    }  # mixed work already done today counts, so replanning cannot drain the bank
+    covered = set(busy) | ctx.touched_today()  # so replanning cannot drain the bank
     for candidate in pool:
         if covered & set(candidate.concept_ids) or not spare_fresh(ctx, candidate, spent):
             continue
@@ -164,7 +159,7 @@ def mixed_entries(ctx: CourseContext, taken: set[str], busy: set[str]) -> list[P
             item_ids=[i.id],
             concept_ids=list(i.concept_ids),
             family_id=i.family_id,
-            est_minutes=attempt_minutes(i),
+            est_minutes=ctx.attempt_minutes(i),
             hide_method_title=True,
             reason=f"Mixed exam-style problem on a topic you have passed (method not named); "
             f"target share of today's time {share}%",

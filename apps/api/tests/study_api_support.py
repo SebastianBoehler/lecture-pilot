@@ -205,11 +205,17 @@ def wait_grades(client) -> None:
 
 def grade_all(met: bool = True, error: str = "Sign error") -> Callable[[StudyCall], dict]:
     def handler(call: StudyCall) -> dict:
-        ids = [line.split(" ")[1] for line in call.context.splitlines() if line.startswith("- k")]
+        ids = call.prompt.partition("Judge exactly: ")[2].split("\n")[0].split(", ")
         typed = call.prompt.partition("Typed answer:\n")[2].split("\n\n")[0].strip()
         quote = typed[:40] or None if met else None  # met verdicts cite the learner's work
+        photo = "Handwritten answer:" in call.prompt and not quote and met
+        region = {"image": 0, "box": None} if photo else None  # or point at the photo
+        outcome = "met" if met else "unmet"
         return {
-            "verdicts": [{"criterion_id": i, "met": met, "quote": quote} for i in ids],
+            "verdicts": [
+                {"criterion_id": i, "outcome": outcome, "quote": quote, "region": region}
+                for i in ids
+            ],
             "named_error": None if met else error,
             "error_severity": None if met else "major",
             "correction_hint": None if met else "Fix the sign of the exponent.",

@@ -19,7 +19,10 @@ General rules:
 - `ItemView` (every item shown to the learner):
   `{id, revision, family_id: string|null, concept_ids[], form, origin, points|null,
 est_minutes, stem, subparts:[{label, stem, points?}], choices:[{id, text}], anchors[],
-variant: standard|without_choices, ordering_steps?: [{id, text}]}`.
+variant: standard|without_choices, ordering_steps?: [{id, text}], final_answer?:
+number|expression, asks_working}`. `final_answer` names the answer field to show;
+  `asks_working: true` means the rubric also grades the working behind a number or choice
+  (show a working field; the criteria stay private).
   Review, mixed, worksheet, mock and sealed-mock views carry `family_id: null`, no concept
   ids and no anchors. A `without_choices` MCQ carries no choices. An ordering item (only
   when its solution states an order of unique step labels) carries `ordering_steps`
@@ -53,8 +56,11 @@ pending|extracting|ready|failed, error?, duplicate_of?}`. `partial` = finished w
 kind: prerequisite|confusable}]}` (prerequisite: `from` before `to`).
   `ConceptView {id, title, summary (Markdown), kind, exam_weight (share 0..1),
 raw_exam_weight, weight_basis, evidence_state, counts:{attempts, unaided_passes, failures,
-self_graded_passes}, last_attempt_at?, next_due_at?, item_count, has_lesson,
-owner_flags:{not_examined}, prerequisites[], confusable_with[]}`.
+self_graded_passes}, delayed_passes, facets:[{facet, state, delayed_passes,
+observations}], last_attempt_at?, next_due_at?, item_count, has_lesson,
+owner_flags:{not_examined}, prerequisites[], confusable_with[]}`. `delayed_passes` (0..2)
+  counts one-sleep mastery steps; `facets` is the evidence per kind of thinking (`recall,
+explain, apply, transfer, discriminate`, `unknown` for attempts graded before facets).
 - `PATCH .../concepts/{id}` one of `{title}`, `{not_examined: bool}` (weight 0) and `POST
 .../concepts/merge` `{into, from:[ids]}` → the (surviving) `ConceptView`.
 - `GET /courses/{cid}/knowledge/items?concept_id=` → `{items:[{item: ItemView, status:
@@ -70,32 +76,8 @@ material_digest, page, path, excerpt}]}` over open, non-solution pages only.
 
 ## Plan
 
-- `GET /study/settings` / `PUT /study/settings` `{daily_minutes: 0..1440, timezone}`. The
-  timezone defaults to the host zone; unknown IANA names → 422.
-- `GET /study/today?timezone=&locale=de|en` → `TodayView {date, generated_at, timezone,
-daily_minutes, total_minutes, allocations:[...], courses:[CourseToday]}`.
-  `CourseToday {course_id, title, exam_date?, ready, days_remaining|null, status?, phase|null,
-minutes, planned_minutes, spent_today_minutes, mixed_share, entries:[EntryView],
-pending:[EntryView], displaced:[{entry, reason}], uncovered:[{concept_id, title,
-exam_weight, state, at_risk, reason}], needs_another_problem:[...], messages[],
-open_worksheet_id?}`. `ready: false` = no knowledge base yet; `phase`, `days_remaining`
-  are always sent (null if unknown). `messages` follow `locale` (unbuilt courses too), never
-  with raw ids (uncovered/needs reasons stay English).
-  `EntryView {entry_id, course_id, kind, mode, label, public_reason, reason?, item_ids[],
-item_id?, concept_ids[], concept_id?, attempt_ids[], attempt_id?, worked_example_item_id?,
-est_minutes, hide_method_title, variant, due_on?, overdue_days?, mock_id?, worksheet_id?,
-stage?}`
-  - `kind` ∈ `resume, review, learn, lesson, probe, mixed, placement, mock, sealed_mock,
-error_review`; `mode` is the issue mode to send (null for `lesson`).
-  - A `resume` entry with `mock_id` or `worksheet_id` stands for a whole open set (no
-    items): open the mock or worksheet. Set attempts never appear as single resume rows.
-  - A `resume` entry with `stage` ∈ `rate_confidence|reveal|self_mark|correct` is an
-    answered practice attempt whose next step is still the learner's (`attempt_id`).
-  - `item_id` is the first item of the entry not yet attempted today.
-  - With `hide_method_title`, `label`/`public_reason` are neutral ("Mixed problem 3") and
-    `reason` is omitted; concept ids are still sent for navigation but must not be shown.
-- `POST /courses/{cid}/study/overrides` `{kind: skip_placement}` or
-  `{kind: set_course_minutes, value: 0..1440}` → 204.
+Settings, overrides, `GET /study/today` and `POST /study/today/more` are specified in
+`study-today.md`; plan text codes in `study-plan-codes.md`.
 
 ## Attempt lifecycle (`/courses/{cid}/study/attempts`)
 
@@ -129,19 +111,21 @@ assisted, paper, mock_id?, worksheet_id?, issued_at, committed_at?}`.
 - `POST /attempts/{aid}/confidence` `{confidence: 1..4}` → `AttemptView` (after commit, before
   feedback; 409 for could-not-start).
 - `POST /attempts/{aid}/reveal` `{}` → `AttemptView` with `reveal {reference_markdown?,
-worked_solution_markdown?, criteria:[{id, text, points}], criteria_source,
+worked_solution_markdown?, criteria:[{id, text, points, facet?, required}], criteria_source,
 option_explanations?, correct_choice?, correct_choice_text?, choices? (MCQ options, also
 for `without_choices`), numeric_answer?, ordering_solution?: [step id]}`; starts grading.
   409 `{code: "confidence_required"}` for an answered attempt outside a set until rated.
 - `POST /attempts/{aid}/self-mark` `{criteria_met[]}` or `{skip: true}` → `AttemptView`.
   Paper attempts cannot skip: 409 `{code: "self_grade_required"}`.
 - `GET /attempts/{aid}/grade` → `GradeView {status: pending|done|failed|none, grader?,
-verdicts:[{criterion_id, met, quote?}], score?, max_score, named_error?, error_severity?:
+verdicts:[{criterion_id, met, outcome: met|unmet|unclear|not_elicited, basis?:
+deterministic|quote|region|judgement|owner, quote?, region?: {image, box?}}], score?, max_score, named_error?, error_severity?:
 minor|major|conceptual, correction_hint?, uncertain, disputed, outcome|null, verified,
 withheld, dispute_allowed, error?}`. Until the self-mark is saved or skipped every
   projection (grade, attempt, set results, progress, diagnostics) shows `withheld: true`,
   `outcome: null` and no verdicts, score or error. Resolved grades show the effective
-  verdicts. `none` = no machine grade (paper without photo). A number or step order decides
+  verdicts. Only `met` earns credit; an `unclear` required criterion withholds the concept's
+  evidence instead of failing it. `none` = no machine grade (paper without photo). A number or step order decides
   only a one-criterion rubric; a model verdict without a verifiable quote is `uncertain`.
 - `POST /attempts/{aid}/regrade` (alias `POST .../grade`) → `GradeView`: the only retry of a
   failed or missing grade. `POST .../dispute` `{reason?}` → `GradeView` when
@@ -205,10 +189,13 @@ results?:[AttemptView], summary?, selection_note, worked_example_ids[]}`. `items
   either format, return 409 `{code: finish_required}` until the set is submitted (browser) or
   finished (paper); the same holds for worksheets.
 - `GET /mocks/{mid}/images/{name}` → draft images.
-- `summary {items, graded_items, score, max_score, verified_score, self_graded_score,
+- `summary {items, graded_items, unresolved_items, unresolved_item_ids[], score, max_score,
+verified_score, self_graded_score,
 by_concept:[{concept_id, title, score, max_score, items, named_errors[]}],
 agreement:[{item_id, attempt_id, self_criteria?, model_criteria?, agree?, verified}]}`.
-  Model criteria appear only after the self-grade.
+  Model criteria appear only after the self-grade. `unresolved_items` (ids in
+  `unresolved_item_ids`) are answers with no settled score (no verified grade, no
+  self-grade, not "could not start"): the total is incomplete until they are reviewed.
 - Worksheets: `POST /study/today/worksheet` `{course_id?, entry_ids?, timezone?}` → 201
   `SetView` (200 with today's open worksheet, looked up before the plan is checked). One
   `worksheet` attempt per planned problem not yet attempted today and not open elsewhere;

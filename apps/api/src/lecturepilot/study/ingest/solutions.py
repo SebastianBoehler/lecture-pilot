@@ -16,7 +16,7 @@ from lecturepilot.study.ingest.windows import (
     window_payload,
 )
 
-SOLUTION_PROMPT = "solutions-v2"
+SOLUTION_PROMPT = "solutions-v3"
 SOLUTION_WINDOW_PAGES = 4
 
 INSTRUCTIONS = """You extract reference solutions from pages of one solution file, verbatim.
@@ -28,7 +28,10 @@ INSTRUCTIONS = """You extract reference solutions from pages of one solution fil
   continues onto a later page is extracted again by that page's window.
 - mcq_key: the correct choice id if the task is multiple choice, else null.
   numeric_answer: the final number as a plain decimal (e.g. "0.25"), only if the task asks
-  for one number, else null.
+  for one number, else null; answer_unit: that number's unit in plain symbols (e.g. "m/s",
+  "kJ", "degC"), null when it has none.
+  final_expression: only if the task asks for one final formula or expression, that result
+  in plain calculator syntax (e.g. "2*x*exp(x^2)", "y = 3*x - 1"), else null.
   step_order: only if the task asks to put its labelled steps or subparts in order, those
   labels in the correct order exactly as the solution gives it, else null. Never infer an
   order the solution does not state.
@@ -41,6 +44,8 @@ class SolutionOut(Output):
     reference: str
     mcq_key: str | None
     numeric_answer: str | None
+    answer_unit: str | None
+    final_expression: str | None
     step_order: list[str] | None
     start_page: int
 

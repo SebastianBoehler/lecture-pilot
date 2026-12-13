@@ -138,7 +138,7 @@ def test_without_choices_variant_survives_reload_and_rejects_deterministic_gradi
     state = replay(s.events, kb, now)
     assert state.attempt("t1").variant == "without_choices"
     crs = course(None)
-    budget = StudyBudget(daily_minutes=60, timezone="UTC")
+    budget = StudyBudget(default_minutes=60, timezone="UTC")
     data = CoursePlanInput(course=crs, knowledge=kb, state=state)
     resume = plan([data], now, budget).course(crs.id).entries[0]
     assert (resume.kind, resume.variant) == ("resume", "without_choices")

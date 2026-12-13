@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from fastapi import HTTPException
 
+from lecturepilot.study.grading import GRADER_POLICY
 from lecturepilot.study.events import (
     AnswerCommitted,
     ConfidenceRated,
@@ -115,6 +116,8 @@ def issue(
             mock_id=meta.get("mock_id"),
             worksheet_id=meta.get("worksheet_id"),
             paper=meta.get("paper_set") is not None,
+            criteria_digest=item.private.criteria_digest(),
+            grader_policy=GRADER_POLICY,
         )
         store.append(course_id, event)
         return attempt_id, True

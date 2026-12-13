@@ -15,7 +15,7 @@ from lecturepilot.study.ingest.calls import Output, StepRunner, parser, schema
 from lecturepilot.study.ingest.gap_checks import GapItemsOut, check_gap_item
 from lecturepilot.study.ingest.model_client import ModelRequest
 
-GAP_PROMPT = "gaps-v1"
+GAP_PROMPT = "gaps-v2"
 CRITIC_PROMPT = "gap-critic-v1"
 REPAIR_PROMPT = "gap-repair-v1"
 
@@ -25,7 +25,9 @@ INSTRUCTIONS = """You write practice items for one course concept, grounded only
   recall, explain or mcq item.
 - Stems never reveal the answer or the method's name when that is the point being tested.
 - reference: a complete model solution. criteria: idea units a grader can check, points
-  summing to the item's points. mcq: 3-5 choices, exactly one correct (mcq_key), one short
+  summing to the item's points; check "result" only for the final answer an answer key
+  decides (else "reasoning"); facet: recall, explain, apply, transfer (only for a context
+  the item explicitly changes) or discriminate (which concept or method applies). mcq: 3-5 choices, exactly one correct (mcq_key), one short
   explanation per choice. numeric: numeric_answer as a plain decimal.
 - excerpt_ids: the excerpts the item is grounded in. Write LaTeX between $...$."""
 

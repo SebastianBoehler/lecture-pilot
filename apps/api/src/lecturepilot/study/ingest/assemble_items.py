@@ -7,13 +7,13 @@ from pydantic import ValidationError
 from lecturepilot.study.ingest.criteria import task_points
 from lecturepilot.study.ingest.gap_checks import APPLIED
 from lecturepilot.study.ingest.join import Draft, parse_number
+from lecturepilot.study.ingest.rubric import answer_unit, final_expression, is_keyed, rubric
 from lecturepilot.study.items import (
     Anchor,
     Item,
     ItemPrivate,
     ItemSubpart,
     McqChoice,
-    RubricCriterion,
 )
 
 
@@ -36,6 +36,7 @@ def authentic_item(
     order = _step_order(draft)
     if form == "ordering" and order is None:
         form = "free_response"  # no unique steps or no stated order: answered in writing
+    expression = None if form in ("mcq", "ordering") else final_expression(draft.answer_expression)
     subparts = [
         ItemSubpart(
             label=s["label"].strip() or "?", stem=s["stem"].strip() or "?", points=s["points"]
@@ -59,11 +60,15 @@ def authentic_item(
             anchors=[_anchor(draft.digest, task["start_page"], task["end_page"])],
             private=ItemPrivate(
                 reference=draft.reference,
-                criteria=_criteria(criteria["criteria"]),
+                criteria=rubric(
+                    criteria["criteria"], form, concept_ids, is_keyed(form, expression)
+                ),
                 criteria_source="reference" if draft.reference else "generated",
                 mcq_key=key if form == "mcq" else None,
                 numeric_answer=draft.numeric_answer if form == "numeric" else None,
                 step_order=order if form == "ordering" else None,
+                answer_expression=expression,
+                answer_unit=answer_unit(draft.answer_unit) if form == "numeric" else None,
             ),
             status=status,
         )
@@ -104,7 +109,9 @@ def generated_item(
             anchors=[_anchor(*anchors[ref], anchors[ref][1]) for ref in item["excerpt_ids"]],
             private=ItemPrivate(
                 reference=item["reference"],
-                criteria=_criteria(item["criteria"]),
+                criteria=rubric(
+                    item["criteria"], item["form"], [concept_id], is_keyed(item["form"], None)
+                ),
                 criteria_source="generated",
                 mcq_key=item["mcq_key"] if item["form"] == "mcq" else None,
                 option_explanations=explanations,
@@ -136,14 +143,11 @@ def with_revision(item: Item, previous: Item | None) -> tuple[Item, Item | None]
 
 
 def _attempted(item: Item) -> dict:
-    return item.model_dump(mode="json", include=ATTEMPTED)
-
-
-def _criteria(raw: list[dict]) -> list[RubricCriterion]:
-    return [
-        RubricCriterion(id=f"k{n}", text=c["text"].strip(), points=float(c["points"]))
-        for n, c in enumerate(raw, start=1)
-    ]
+    """What a learner attempts; the criterion-to-concept mapping is metadata like tags."""
+    data = item.model_dump(mode="json", include=ATTEMPTED)
+    for criterion in data["private"]["criteria"]:
+        criterion.pop("concept_id", None)
+    return data
 
 
 def _anchor(digest: str, start: int, end: int) -> Anchor:

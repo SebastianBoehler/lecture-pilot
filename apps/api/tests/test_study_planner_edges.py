@@ -12,6 +12,7 @@ from lecturepilot.study.plan_models import StudyBudget
 from lecturepilot.study.planner import plan
 from lecturepilot.study.replay import replay
 from study_test_helpers import (
+    codes,
     T0,
     Stream,
     concept,
@@ -61,21 +62,14 @@ def test_exam_tomorrow_clips_due_dates_and_reviews_first() -> None:
     result = plan_one(_started(), standard_kb(), course(TODAY + DAY), NOW)
     assert all(s.due_on is None or s.due_on <= TODAY for s in result.schedule)
     assert [e.kind for e in result.entries if e.kind != "error_review"][0] == "review"
-    assert any("Last study day" in m for m in result.messages)
-
-
-def test_no_exam_date_uses_a_fixed_horizon_for_success_gaps() -> None:
-    result = plan_one(_started(), standard_kb(), course(None), NOW)
-    success = next(s for s in result.schedule if s.family_id == "fa1")
-    assert success.intended_gap_days == 6 and not success.clipped
-    assert "no exam date" in success.reason
+    assert "last_study_day" in codes(result.messages)
 
 
 def test_budget_too_small_triages_explicitly() -> None:
     result = plan_one(_started(), standard_kb(), course(TODAY + 10 * DAY), NOW, minutes=8)
     assert result.planned_minutes <= 8
     assert result.displaced
-    assert any(m.startswith("Triage") for m in result.messages)
+    assert "triage" in codes(result.messages)
     planned = {c for e in result.entries for c in e.concept_ids}
     assert all(u.concept_id not in planned for u in result.uncovered_topics)
 
@@ -85,24 +79,24 @@ def test_budget_zero_plans_nothing_but_reports_why() -> None:
     assert result.entries == [] and result.displaced
 
 
-def test_two_courses_split_by_urgency_and_uncovered_weight() -> None:
+def test_courses_are_ordered_by_urgency_and_keep_their_own_time() -> None:
     soon = course(TODAY + 3 * DAY, cid="c1")
     later = course(TODAY + 20 * DAY, cid="c2")
     kb2 = knowledge([concept("a")], [item("z1", ["a"])]).model_copy(update={"course_id": "c2"})
     inputs = [
-        plan_input(_started(), standard_kb(), soon, NOW),
         plan_input(Stream(course_id="c2"), kb2, later, NOW),
+        plan_input(_started(), standard_kb(), soon, NOW),
     ]
-    result = plan(inputs, NOW, StudyBudget(daily_minutes=90, timezone="UTC"))
-    minutes = {a.course_id: a.minutes for a in result.allocations}
-    assert sum(minutes.values()) == 90
-    assert minutes["c1"] > minutes["c2"] > 0
+    result = plan(inputs, NOW, StudyBudget(default_minutes=90, timezone="UTC"))
+    assert [(a.course_id, a.minutes) for a in result.allocations] == [("c1", 90), ("c2", 90)]
     assert [c.course_id for c in result.courses] == ["c1", "c2"]
-    assert all(a.reason for a in result.allocations)
     pinned = plan(
-        inputs, NOW, StudyBudget(daily_minutes=90, timezone="UTC", course_minutes={"c2": 50})
+        inputs, NOW, StudyBudget(default_minutes=90, timezone="UTC", course_minutes={"c2": 50})
     )
-    assert {a.course_id: a.minutes for a in pinned.allocations} == {"c1": 40, "c2": 50}
+    assert {a.course_id: (a.minutes, a.basis) for a in pinned.allocations} == {
+        "c1": (90, "default"),
+        "c2": (50, "pinned"),
+    }
 
 
 def test_missed_days_are_overdue_not_backfilled() -> None:
@@ -124,7 +118,7 @@ def test_single_item_family_reports_needs_another_problem() -> None:
     review = next(e for e in result.entries if e.kind == "review")
     assert review.item_ids == ["only"] and "no independent credit" in review.reason
     assert [(n.concept_id, n.family_id) for n in result.needs_another_problem] == [("a", "solo")]
-    assert "needs another problem" in result.needs_another_problem[0].reason
+    assert result.needs_another_problem[0].reason.code in ("no_fresh_in_family", "no_usable_review")
 
 
 def test_dst_boundary_uses_local_dates() -> None:
@@ -143,20 +137,26 @@ def test_dst_boundary_uses_local_dates() -> None:
     assert utc.today == date(2026, 10, 25) and utc.days_remaining == 2
 
 
-def test_dst_gap_still_requires_24_real_hours() -> None:
+def test_one_sleep_uses_local_days_and_real_hours_across_dst() -> None:
     berlin = ZoneInfo("Europe/Berlin")
-    kb = knowledge([concept("a")], [item("p1", ["a"]), item("p2", ["a"])])
+    kb = knowledge([concept("a")], [item(f"p{n}", ["a"]) for n in (1, 2, 3, 4)])
     s = Stream()
-    s.attempt("t1", "p1", datetime(2026, 10, 24, 12, 0, tzinfo=berlin))
-    s.attempt("t2", "p2", datetime(2026, 10, 25, 11, 30, tzinfo=berlin))  # 24.5 h later
-    state = replay(s.events, kb, datetime(2026, 10, 30, tzinfo=berlin))
-    assert state.concepts["a"].state == "demonstrated_after_delay"
+    s.attempt("t1", "p1", datetime(2026, 10, 24, 20, 0, tzinfo=berlin))
+    s.attempt("t2", "p2", datetime(2026, 10, 25, 7, 30, tzinfo=berlin))  # 12.5 h across DST
+    s.attempt("t3", "p3", datetime(2026, 10, 25, 22, 30, tzinfo=berlin))  # same local day
+    now = datetime(2026, 10, 30, tzinfo=berlin)
+    assert replay(s.events, kb, now, "Europe/Berlin").concepts["a"].delayed_passes == 1
+    assert replay(s.events, kb, now, "UTC").concepts["a"].delayed_passes == 1
+    s.attempt("t4", "p4", datetime(2026, 10, 26, 10, 45, tzinfo=berlin))  # next day, 12 h+
+    assert replay(s.events, kb, now, "Europe/Berlin").concepts["a"].state == (
+        "demonstrated_after_delay"
+    )
 
 
 def test_plan_is_deterministic() -> None:
     def build():
         inputs = [plan_input(_started(), standard_kb(), course(TODAY + 9 * DAY), NOW)]
-        return plan(inputs, NOW, StudyBudget(daily_minutes=45, timezone="Europe/Berlin"))
+        return plan(inputs, NOW, StudyBudget(default_minutes=45, timezone="Europe/Berlin"))
 
     assert build() == build()
     assert build().model_dump_json() == build().model_dump_json()
@@ -164,7 +164,7 @@ def test_plan_is_deterministic() -> None:
 
 def test_plan_rejects_naive_time_and_duplicate_courses() -> None:
     inputs = [plan_input(_started(), standard_kb(), course(TODAY + 9 * DAY), NOW)]
-    budget = StudyBudget(daily_minutes=45, timezone="UTC")
+    budget = StudyBudget(default_minutes=45, timezone="UTC")
     with pytest.raises(ValueError):
         plan(inputs, NOW.replace(tzinfo=None), budget)
     with pytest.raises(ValueError):
@@ -176,8 +176,7 @@ def test_course_daily_minutes_raise_the_default_budget_instead_of_being_capped()
     result = plan(
         [plan_input(_started(), standard_kb(), long_day, NOW)],
         NOW,
-        StudyBudget(daily_minutes=60, timezone="UTC"),
+        StudyBudget(default_minutes=60, timezone="UTC"),
     )
     (row,) = result.allocations
-    assert (row.minutes, row.pinned) == (270, True)
-    assert row.reason == "Pinned by you at 270 min/day"
+    assert (row.minutes, row.basis) == (270, "pinned")

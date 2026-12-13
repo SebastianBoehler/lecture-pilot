@@ -50,6 +50,8 @@ class ItemView(Wire):
     anchors: list[AnchorView]
     variant: Literal["standard", "without_choices"] = "standard"
     ordering_steps: list[StepView] | None = None
+    final_answer: Literal["number", "expression"] | None = None
+    asks_working: bool = False
 
 
 def has_steps(item: Item) -> bool:
@@ -134,6 +136,8 @@ def attempt_item_view(
         anchors=public_anchors(view.anchors, materials) if show_sources else [],
         variant=view.variant,
         ordering_steps=steps,
+        final_answer=item.final_answer,
+        asks_working=item.asks_working,
     )
 
 
@@ -153,6 +157,8 @@ def bank_item_view(item: Item, materials: MaterialsFile) -> ItemView:
         subparts=[] if item.form == "ordering" else view.subparts,
         choices=view.choices,
         anchors=public_anchors(view.anchors, materials),
+        final_answer=view.final_answer,
+        asks_working=view.asks_working,
     )
 
 

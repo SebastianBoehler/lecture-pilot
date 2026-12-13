@@ -32,6 +32,7 @@ from lecturepilot.study.learner_state import LearnerState
 from lecturepilot.study.publish import published
 from lecturepilot.study.replay import replay
 from lecturepilot.study_api.paths import StudyPaths
+from lecturepilot.study_api.settings import read_settings
 
 _SNAPSHOTS: dict[str, tuple[tuple, KnowledgeSnapshot | None]] = {}
 _SNAPSHOT_GUARD = threading.Lock()
@@ -134,9 +135,13 @@ class StudyStore:
         """The log as learner-facing views may replay it (`study.publish`)."""
         return published(self.events(course_id))
 
+    def timezone(self) -> str:
+        """The learner's local zone for study days (mastery needs a later local day)."""
+        return read_settings(self.layout).timezone
+
     def state(self, course_id: str, at: datetime | None = None) -> LearnerState:
         snapshot = self.require_snapshot(course_id)
-        return replay(self.published_events(course_id), snapshot, at or now())
+        return replay(self.published_events(course_id), snapshot, at or now(), self.timezone())
 
     def event(self, cls: type, course_id: str, item: Item | None = None, **fields) -> StudyEvent:
         return cls(

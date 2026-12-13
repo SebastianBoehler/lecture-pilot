@@ -24,7 +24,8 @@ from lecturepilot.study.items import Item
 from lecturepilot.study_api.answers import StoredAnswer, image_bytes, load_answer
 from lecturepilot.study_api.attempt_meta import GradeJob, read_meta, update_meta
 from lecturepilot.study_api.attempt_views import load, machine_grade
-from lecturepilot.study_api.grader import deterministic, grade_call, graded_fields
+from lecturepilot.study_api.grade_settle import Settlement, settle
+from lecturepilot.study_api.grader import grade_call, graded_fields
 from lecturepilot.study_api.item_wire import has_steps, printed_steps
 from lecturepilot.study_api.model_seam import StudyModels
 from lecturepilot.study_api.store import StudyStore, new_id, now
@@ -42,6 +43,7 @@ class Pending:
     root: Path
     images: tuple[str, ...]
     printed: tuple[tuple[int, str, str, str], ...] = ()
+    settled: Settlement | None = None  # criteria an exact check already decided
 
     def load_images(self) -> list[tuple[bytes, str]]:
         return [image_bytes(self.directory, name, self.root) for name in self.images]
@@ -74,12 +76,11 @@ def prepare(
             return None  # paper: a photo is a second opinion on a saved self-grade
         answer = load_answer(data.paths, record, paper=paper)
         item = data.item_of(record)
-        if not paper:
-            fields = deterministic(item, attempt_id, record.variant, answer)
-            if fields is not None:
-                append_grade(store, course_id, item, attempt_id, fields)
-                update_meta(data.paths, attempt_id, lambda m: setattr(m, "grade_job", None))
-                return None
+        settled = None if paper else settle(item, attempt_id, record.variant, answer)
+        if settled is not None and settled.complete:
+            append_grade(store, course_id, item, attempt_id, settled.fields())
+            update_meta(data.paths, attempt_id, lambda m: setattr(m, "grade_job", None))
+            return None
         images = (*answer.images, *meta.photos)
         job = GradeJob(
             status="pending",
@@ -96,6 +97,7 @@ def prepare(
             root=data.paths.root,
             images=images,
             printed=tuple(printed_steps(item, attempt_id)) if paper and has_steps(item) else (),
+            settled=settled,
         )
 
 
@@ -129,7 +131,7 @@ def record_result(
         if machine_grade(data, attempt_id) is not None:
             return
         if output is not None:
-            fields = graded_fields(output, why.get("model", ""))
+            fields = graded_fields(output, why.get("model", ""), pending.settled)
             append_grade(store, course_id, pending.item, attempt_id, fields)
             update_meta(data.paths, attempt_id, lambda m: setattr(m, "grade_job", None))
             return
@@ -189,7 +191,8 @@ class GradeJobs:
         try:
             async with self.gate:
                 images = await run_in_threadpool(pending.load_images)
-                call = grade_call(pending.item, pending.answer, images, list(pending.printed))
+                printed = list(pending.printed)
+                call = grade_call(pending.item, pending.answer, images, printed, pending.settled)
                 reply = await self.models.structured.complete(call)
             args = {"output": reply.output, "model": reply.model}
         except Exception as error:  # recorded on the attempt; the task never raises

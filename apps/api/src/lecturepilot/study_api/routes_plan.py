@@ -20,8 +20,8 @@ from lecturepilot.study_api.settings import (
     write_settings,
 )
 from lecturepilot.study_api.store import StudyStore
-from lecturepilot.study_api.today import today_view
-from lecturepilot.study_api.today_models import TodayView
+from lecturepilot.study_api.today import more_view, today_view
+from lecturepilot.study_api.today_models import MoreView, TodayView
 
 router = APIRouter()
 Store = Annotated[StudyStore, Depends(study_store)]
@@ -29,10 +29,30 @@ Timezone = Annotated[str | None, Query(max_length=64)]  # as sent to GET /study/
 
 
 class OverrideBody(BaseModel):
+    """`set_course_minutes` sets this course's time available per day; `deprioritise` sets
+    concepts aside (no new work on them) and `reprioritise` brings them back."""
+
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["skip_placement", "set_course_minutes"]
+    kind: Literal["set_course_minutes", "deprioritise", "reprioritise"]
     value: int | None = Field(default=None, ge=0, le=1440)
+    concept_ids: list[str] | None = Field(default=None, max_length=200)
+
+
+class MoreBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    course_id: str | None = Field(default=None, max_length=200)
+    minutes: int = Field(default=30, ge=1, le=600)
+    timezone: str | None = Field(default=None, max_length=64)
+
+
+def _check_timezone(timezone: str | None) -> None:
+    if timezone:
+        try:
+            valid_timezone(timezone)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
 
 
 @router.get("/study/settings")
@@ -46,29 +66,35 @@ def put_settings(body: StudySettings, store: Store) -> StudySettings:
 
 
 @router.get("/study/today", response_model_exclude_none=True)
-def today(
-    store: Store,
-    timezone: Timezone = None,
-    locale: Annotated[str | None, Query(max_length=16)] = None,
-) -> TodayView:
-    if timezone:
-        try:
-            valid_timezone(timezone)
-        except ValueError as error:
-            raise HTTPException(422, str(error)) from error
-    return today_view(store, timezone, locale)
+def today(store: Store, timezone: Timezone = None) -> TodayView:
+    _check_timezone(timezone)
+    return today_view(store, timezone)
+
+
+@router.post("/study/today/more", response_model_exclude_none=True)
+def more(body: MoreBody, store: Store) -> MoreView:
+    """Keep going beyond today's minutes; changes nothing (POST for the body)."""
+    _check_timezone(body.timezone)
+    return more_view(store, body.course_id, body.minutes, body.timezone)
 
 
 @router.post("/courses/{course_id}/study/overrides", status_code=204)
 def override(course_id: str, body: OverrideBody, store: Store) -> Response:
     if body.kind == "set_course_minutes" and body.value is None:
         raise HTTPException(422, "set_course_minutes needs a value in minutes.")
-    store.require_snapshot(course_id)
+    snapshot = store.require_snapshot(course_id)
+    concept_ids = None
+    if body.kind != "set_course_minutes":
+        known = {c.id for c in snapshot.concepts}
+        if not body.concept_ids or not set(body.concept_ids) <= known:
+            raise HTTPException(422, f"{body.kind} needs known concept_ids.")
+        concept_ids = sorted(set(body.concept_ids))
     event = store.event(
         PlanOverridden,
         course_id,
         action=body.kind,
         minutes=body.value if body.kind == "set_course_minutes" else None,
+        concept_ids=concept_ids,
     )
     store.append(course_id, event)
     return Response(status_code=204)
@@ -120,5 +146,8 @@ def worked_example(
     return WorkedExampleView(
         item=bank_item_view(item, store.materials(course_id)),
         worked_solution_markdown=markdown,
-        criteria=[CriterionView(id=c.id, text=c.text, points=c.points) for c in private.criteria],
+        criteria=[
+            CriterionView(id=c.id, text=c.text, points=c.points, facet=c.facet, required=c.required)
+            for c in private.criteria
+        ],
     )

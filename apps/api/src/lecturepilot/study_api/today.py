@@ -1,4 +1,5 @@
-"""Project the planner's `Plan` onto the `TodayView` wire shape."""
+"""Project the planner's `Plan` onto the `TodayView` wire shape. The plan is recomputed on
+every request, so it refreshes between sessions without learner input."""
 
 from __future__ import annotations
 
@@ -9,12 +10,19 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException
 
 from lecturepilot.study.plan_models import CoursePlan, PlanEntry, UncoveredTopic
-from lecturepilot.study_api.plan_entries import attempted_today, entry_id, todays_plan
 from lecturepilot.study_api.mock_store import all_mocks
-from lecturepilot.study_api.plan_messages import UNBUILT, localise
-from lecturepilot.study_api.plan_text import displaced_reason, entry_text, locale_of, set_text
+from lecturepilot.study_api.plan_entries import attempted_today, entry_id, todays_plan
+from lecturepilot.study_api.plan_text import entry_note, set_note
 from lecturepilot.study_api.store import StudyStore, now
-from lecturepilot.study_api.today_models import CourseToday, DisplacedView, EntryView, TodayView
+from lecturepilot.study_api.today_models import (
+    CourseToday,
+    DisplacedView,
+    EntryView,
+    MoreView,
+    NextAction,
+    TodayView,
+)
+from lecturepilot.study_api.today_next import next_action, risk_view, waiting
 from lecturepilot.study_api.worksheet_store import all_worksheets
 
 
@@ -30,7 +38,6 @@ class _Numbering:
 def entry_view(
     entry: PlanEntry,
     course: CoursePlan,
-    locale: str,
     titles: dict[str, str],
     done: set[str],
     zone: ZoneInfo,
@@ -41,7 +48,6 @@ def entry_view(
     title = titles.get(entry.concept_ids[0], "") if entry.concept_ids else ""
     started_at = issued.get(entry.attempt_ids[0]) if entry.attempt_ids else None
     started = started_at.astimezone(zone).date().isoformat() if started_at else ""
-    label, public = entry_text(entry, locale, number=number, title=title, started=started)
     next_item = (
         entry.item_ids[0]
         if entry.kind == "resume"
@@ -52,8 +58,7 @@ def entry_view(
         course_id=entry.course_id,
         kind=entry.kind,
         mode=entry.mode,
-        label=label,
-        public_reason=public,
+        text=entry_note(entry, number=number, title=title, started=started),
         reason=None if entry.hide_method_title else entry.reason,
         item_ids=list(entry.item_ids),
         item_id=next_item,
@@ -67,11 +72,14 @@ def entry_view(
         variant=entry.variant,
         due_on=entry.due_on,
         overdue_days=entry.overdue_days,
+        check_phase=entry.check_phase,
+        mastery_step=entry.mastery_step,
+        pulled_forward=entry.pulled_forward,
         stage=entry.stage,
     )
 
 
-def set_entries(store: StudyStore, course_id: str, locale: str) -> list[EntryView]:
+def set_entries(store: StudyStore, course_id: str) -> list[EntryView]:
     """One resume entry per open mock or worksheet of the course (never one per item)."""
     views = []
     sheets = [w for w in all_worksheets(store.layout, store.user_id) if w.course_id == course_id]
@@ -79,7 +87,6 @@ def set_entries(store: StudyStore, course_id: str, locale: str) -> list[EntryVie
     sets = [(m.kind, m.mock_id, None) for m in mocks]
     sets += [("worksheet", None, w.worksheet_id) for w in sheets if not w.closed]
     for kind, mock_id, worksheet_id in sets:
-        label, reason = set_text(kind, locale)
         key = mock_id or worksheet_id or ""
         views.append(
             EntryView(
@@ -89,8 +96,7 @@ def set_entries(store: StudyStore, course_id: str, locale: str) -> list[EntryVie
                 mode="worksheet"
                 if worksheet_id
                 else ("sealed_mock" if kind == "sealed" else "mock"),
-                label=label,
-                public_reason=reason,
+                text=set_note(kind),
                 item_ids=[],
                 concept_ids=[],
                 attempt_ids=[],
@@ -109,23 +115,21 @@ def open_worksheet(store: StudyStore, course_id: str) -> str | None:
     return next((w.worksheet_id for w in sheets if w.course_id == course_id and not w.closed), None)
 
 
-def today_view(store: StudyStore, timezone: str | None, locale: str | None) -> TodayView:
+def today_view(store: StudyStore, timezone: str | None) -> TodayView:
     at = now()
     plan_, inputs = todays_plan(store, timezone, at)
     zone = ZoneInfo(plan_.timezone)
-    lang = locale_of(locale)
     by_id = {c.course.id: c for c in inputs}
+    rows = {a.course_id: a for a in plan_.allocations}
     courses: list[CourseToday] = []
     for course in plan_.courses:
         data = by_id[course.course_id]
-        titles = {c.id: c.title for c in data.knowledge.concepts}
-        done = attempted_today(inputs, course.course_id, course.today, zone)
-        issued = {a.attempt_id: a.issued_at for a in data.state.attempts if a.issued_at}
-        numbering = _Numbering()
-
-        def view(entry: PlanEntry) -> EntryView:
-            return entry_view(entry, course, lang, titles, done, zone, issued, numbering)
-
+        views = CourseViews(store, course, data, zone)
+        entries = set_entries(store, course.course_id) + [views.of(e) for e in course.entries]
+        pending = [views.of(e) for e in course.pending]
+        more = [views.of(e) for e in course.more]
+        action = next_action(entries, pending, more)
+        row = rows[course.course_id]
         courses.append(
             CourseToday(
                 course_id=course.course_id,
@@ -135,26 +139,90 @@ def today_view(store: StudyStore, timezone: str | None, locale: str | None) -> T
                 days_remaining=course.days_remaining,
                 status=course.status,
                 phase=course.phase,
+                time_available=row.minutes,
+                time_basis=row.basis,
                 minutes=course.minutes,
                 planned_minutes=course.planned_minutes,
                 spent_today_minutes=course.spent_today_minutes,
                 mixed_share=course.mixed_share,
-                entries=set_entries(store, course.course_id, lang)
-                + [view(e) for e in course.entries],
-                pending=[view(e) for e in course.pending],
+                next_action=action,
+                waiting=None if action else waiting(course, at, zone),
+                entries=entries,
+                more_available=len(more),
+                pending=pending,
                 displaced=[
-                    DisplacedView(
-                        entry=view(d.entry), reason=displaced_reason(d.entry, d.reason, lang)
-                    )
+                    DisplacedView(entry=views.of(d.entry), reason=d.reason)
                     for d in course.displaced
                 ],
                 uncovered=_fractions(course.uncovered_topics, data.knowledge.concepts),
                 needs_another_problem=course.needs_another_problem,
-                messages=[localise(m, lang) for m in course.messages],
+                messages=course.messages,
+                reentry=course.reentry,
+                deadline_risk=risk_view(course.deadline_risk, course.course_id, row.minutes),
                 open_worksheet_id=open_worksheet(store, course.course_id),
             )
         )
-    planned = {c.course_id for c in courses}
+    courses += unbuilt_courses(store, {c.course_id for c in courses})
+    return TodayView(
+        date=at.astimezone(zone).date(),
+        generated_at=plan_.generated_at,
+        timezone=plan_.timezone,
+        total_minutes=sum(c.planned_minutes for c in courses),
+        courses=courses,
+    )
+
+
+def more_view(
+    store: StudyStore, course_id: str | None, minutes: int, timezone: str | None
+) -> MoreView:
+    """Keep going: the next entries beyond today's minutes, about `minutes` of them (always at
+    least one while any is offered). Reading them changes nothing."""
+    at = now()
+    plan_, inputs = todays_plan(store, timezone, at)
+    if course_id is not None and all(c.course_id != course_id for c in plan_.courses):
+        raise HTTPException(404, "Course not found or not built yet.")
+    zone = ZoneInfo(plan_.timezone)
+    by_id = {c.course.id: c for c in inputs}
+    picked: list[EntryView] = []
+    left = 0
+    for course in plan_.courses:
+        if course_id is not None and course.course_id != course_id:
+            continue
+        views = CourseViews(store, course, by_id[course.course_id], zone)
+        for entry in [*course.entries, *course.pending]:
+            views.of(entry)  # numbering continues after today's entries
+        for entry in course.more:
+            view = views.of(entry)
+            if not picked or sum(e.est_minutes for e in picked) + view.est_minutes <= minutes:
+                picked.append(view)
+            else:
+                left += 1
+    return MoreView(entries=picked, available=left)
+
+
+class CourseViews:
+    """Entry views of one course, numbered in order (hidden entries: "Mixed problem n")."""
+
+    def __init__(self, store: StudyStore, course: CoursePlan, data, zone: ZoneInfo) -> None:
+        self.course, self.zone = course, zone
+        self.titles = {c.id: c.title for c in data.knowledge.concepts}
+        self.done = attempted_today([data], course.course_id, course.today, zone)
+        self.issued = {a.attempt_id: a.issued_at for a in data.state.attempts if a.issued_at}
+        self.numbering = _Numbering()
+        self.seen: dict[str, EntryView] = {}  # an entry listed twice keeps its number
+
+    def of(self, entry: PlanEntry) -> EntryView:
+        key = entry_id(entry, self.course.today)
+        if key not in self.seen:
+            self.seen[key] = entry_view(
+                entry, self.course, self.titles, self.done, self.zone, self.issued, self.numbering
+            )
+        return self.seen[key]
+
+
+def unbuilt_courses(store: StudyStore, planned: set[str]) -> list[CourseToday]:
+    """Courses without a knowledge base yet: their next action is building it."""
+    out = []
     for course_id in store.course_ids():
         if course_id in planned:
             continue
@@ -162,24 +230,16 @@ def today_view(store: StudyStore, timezone: str | None, locale: str | None) -> T
             record = store.course(course_id)
         except HTTPException:  # unreadable courses are reported by /courses
             continue
-        courses.append(
+        out.append(
             CourseToday(
                 course_id=course_id,
                 title=record.title,
                 exam_date=record.exam_date,
                 ready=False,
-                messages=[localise(UNBUILT, lang)],
+                next_action=NextAction(kind="setup", setup="build_knowledge"),
             )
         )
-    return TodayView(
-        date=at.astimezone(zone).date(),
-        generated_at=plan_.generated_at,
-        timezone=plan_.timezone,
-        daily_minutes=plan_.daily_minutes,
-        total_minutes=sum(c.planned_minutes for c in courses),
-        allocations=plan_.allocations,
-        courses=courses,
-    )
+    return out
 
 
 def _fractions(topics: list[UncoveredTopic], concepts) -> list[UncoveredTopic]:

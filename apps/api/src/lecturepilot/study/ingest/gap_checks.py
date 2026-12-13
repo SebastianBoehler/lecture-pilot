@@ -15,6 +15,8 @@ APPLIED = {"free_response", "derivation", "numeric"}
 class GapCriterionOut(Output):
     text: str
     points: float
+    check: Literal["result", "reasoning"]
+    facet: Literal["recall", "explain", "apply", "transfer", "discriminate"]
 
 
 class GapItemOut(Output):
