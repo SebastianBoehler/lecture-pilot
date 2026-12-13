@@ -98,6 +98,7 @@ it.each(["mock", "sealed"] as const)(
         expect(body).toEqual({
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           kind,
+          minutes: kind === "mock" ? 60 : undefined,
           delivery: "browser",
           timed: true,
         });
@@ -117,7 +118,9 @@ it.each(["mock", "sealed"] as const)(
       }
       if (url === "/knowledge/concepts") return { concepts: [concept], edges: [] };
     });
-    await click(kind === "sealed" ? "Start sealed paper" : "Start mock");
+    if (kind === "sealed") await user.click(await screen.findByLabelText("Reserved past exam"));
+    await screen.findByText("1 question");
+    await click("Start practice exam");
     const radio = await screen.findByRole("radio", { name: "Increasing" });
     expect(screen.getByRole("timer")).toHaveTextContent("Remaining");
     await user.click(radio);

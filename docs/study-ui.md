@@ -122,18 +122,22 @@ outcome, error, dispute_allowed`. Only `dispute_allowed: true` offers **Dispute 
 
 ## Exams and worksheets
 
+- POST `mocks/preview` with the creation options before enabling Start. Show `question_count`,
+  `estimated_minutes` and timed `minutes`. Respect `needs_confirmation` and resume
+  `open_mock_id`. Never request question data to preview a paper.
 - POST `mocks` with `{kind,delivery,timed,minutes?,timezone}`. Timed durations accept
   5–600 whole minutes. Mock and worksheet creation and worked example reads use the
   same browser timezone as Today. Ordinary mocks accept `concept_ids`
   and `include_generated`. Starting a reserved paper outside its planned window requires
   explicit confirmation and `outside_window_ok: true`.
-- GET `mocks` returns `{mocks:[...]}`. The client reads `mock_id,kind,delivery,timed,
+- GET `mocks` returns `{mocks:[...],reserved_paper}`. Offer the reserved paper only for `available`. The client reads `mock_id,kind,delivery,timed,
 started_at,ends_at,submitted_at,finished_at,now,gating,exam_conditions_until`.
   Recheck on window focus and when the server's exam conditions expire.
 - GET `mocks/{mid}` includes `state,items,answers,attempts,results,summary`. Each new
   server `now` resets the clock offset. At expiry the client checks the server clock
   again before submitting. If the response is lost, it polls for `submitted_at`.
-- Browser answers serialize PUTs to `answers/{item_id}` with a fresh key, JSON `keep_images`
+- The browser shows one question at a time. Drafts, uploads and saves belong to the exam.
+  Browser answers serialize PUTs to `answers/{item_id}` with a fresh key, JSON `keep_images`
   and only new `images[]`. The answer lists retained API-relative URLs first, then new URLs
   in upload order. Local ink uses the answer path until attached. Submission waits for all
   saves to settle, lists unsaved questions and uses the last saved drafts.
@@ -147,8 +151,8 @@ started_at,ends_at,submitted_at,finished_at,now,gating,exam_conditions_until`.
   finished sheets with outstanding marks or corrections, even on an empty plan.
   GET `/study/worksheets/{wid}` supplies the paper view. Return to the course's Today tab.
 - The paper view links to `pdf`, `pdf?format=html` and `solutions/pdf`. Solutions appear only after server-confirmed completion. Both formats reject early access. Timed paper mocks start with POST `mocks/{mid}/start` after
-  printing. **I finished** locks the paper before confidence. POST `finish` commits and
-  reveals every item. The checklist shows points from checked criteria.
+  printing. Optional confidence comes before **I finished**, which posts `finish` once and
+  opens the first unchecked answer. The checklist shows points from checked criteria.
 - POST `items/{id}/self-grade` with `{criteria_met}` and optionally `items/{id}/photo`
   with repeated multipart `images[]`. Both mocks and worksheets use item IDs here.
   Enable photos only after `self_mark: "saved"` with `criteria_met` (possibly empty).

@@ -18,12 +18,13 @@ it("starts the timed paper only after printing and pressing Start writing", asyn
     return { ...mock, delivery: "paper", ends_at: started ? mock.ends_at : null };
   });
   await user.click(await screen.findByLabelText("Paper"));
-  await user.type(screen.getByLabelText("Minutes (optional)"), "10");
-  await click("Start mock");
+  await user.clear(screen.getByLabelText("Minutes"));
+  await user.type(screen.getByLabelText("Minutes"), "10");
+  await click("Prepare printable exam");
   await screen.findByText("Print exam");
   expect(screen.queryByRole("timer")).toBeNull();
   expect(screen.queryByText("I finished")).toBeNull();
-  expect(screen.getAllByRole("listitem")).toHaveLength(6);
+  expect(screen.queryByText("Print solutions")).toBeNull();
   await click("Start writing");
   expect(await screen.findByRole("timer")).toHaveTextContent("10:00");
   expect(screen.getByText("I finished")).toBeVisible();
@@ -32,15 +33,30 @@ it("requires explicit confirmation before starting a sealed paper outside the wi
   const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
   vi.stubGlobal("confirm", confirm);
   const requests: unknown[] = [];
-  const { click } = open(root + "/exam", (url, method, body) => {
-    if (url === "/study/today") return { courses: [] };
-    if (method === "POST") requests.push(body);
-    return mock;
-  });
-  await click("Start sealed paper");
+  const { click, user } = open(
+    root + "/exam",
+    (url, method, body) => {
+      if (url === "/study/today") return { courses: [] };
+      if (method === "POST") requests.push(body);
+      return mock;
+    },
+    [],
+    [],
+    {
+      question_count: 2,
+      estimated_minutes: 30,
+      minutes: 30,
+      needs_confirmation: true,
+      open_mock_id: null,
+    },
+  );
+  await user.click(await screen.findByLabelText("Reserved past exam"));
+  await screen.findByText("2 questions");
+  expect(screen.queryByLabelText("Minutes")).toBeNull();
+  await click("Start practice exam");
   expect(requests).toHaveLength(0);
   expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/outside/i));
-  await click("Start sealed paper");
+  await click("Start practice exam");
   expect(requests).toEqual([
     {
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -59,18 +75,19 @@ it("limits an ordinary mock to selected concepts and controls generated items", 
     if (method === "POST") requests.push(body);
     return mock;
   });
-  await user.click(await screen.findByText("Mock scope"));
+  await user.click(await screen.findByText(/Choose topics/));
   await user.click(await screen.findByLabelText("Slopes"));
   const checkbox = screen.getByLabelText("Include generated questions") as HTMLInputElement;
   await user.click(checkbox);
   const generated = checkbox.checked;
-  await click("Start mock");
+  await click("Start practice exam");
   expect(requests).toEqual([
     {
       kind: "mock",
       delivery: "browser",
       timed: true,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      minutes: 60,
       concept_ids: ["c"],
       include_generated: generated,
     },

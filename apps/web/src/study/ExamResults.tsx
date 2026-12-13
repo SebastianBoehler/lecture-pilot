@@ -1,22 +1,50 @@
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { attemptPath, write } from "./api";
+import { ReviewNavigation } from "./ReviewNavigation";
+import { Checklist, Reference } from "./Rubric";
 import { browserGradesPending } from "./query";
-import { useCopy, Withheld } from "./ui";
+import { useCopy, Withheld, Problem } from "./ui";
 import { Stem } from "./AnswerEditor";
-import { GradeSummary } from "./Feedback";
+import { GradeSummary, Submitted } from "./Feedback";
 import type { Attempt, Mock } from "./attemptTypes";
 
 import type { Go } from "../shell/appRoute";
 export function Results({
   cid,
+  refresh,
   go,
   results,
   summary,
 }: {
   summary: Mock["summary"];
   cid: string;
+  refresh: () => Promise<unknown>;
   go: Go;
   results: Attempt[];
 }) {
   const c = useCopy();
+  const [selected, select] = useState<number>();
+  const index =
+    selected ??
+    Math.max(
+      0,
+      results.findIndex((a) => a.self_mark === "pending"),
+    );
+  const a = results[index];
+  const client = useQueryClient();
+  const mark = useMutation({
+    mutationFn: ({ aid, ids }: { aid: string; ids?: string[] }) =>
+      write<Attempt>(
+        attemptPath(cid, aid) + "/self-mark",
+        ids ? { criteria_met: ids } : { skip: true },
+      ),
+    onSuccess: async (updated) => {
+      client.setQueryData([attemptPath(cid, updated.attempt_id)], updated);
+      await refresh();
+      select(undefined);
+    },
+  });
   const withheld =
     summary?.withheld || results.some((a) => a.self_mark === "pending" || a.grade?.withheld);
   const incomplete = results.some(
@@ -59,24 +87,78 @@ export function Results({
             {row.named_errors.join(", ")}
           </p>
         ))}
-      {results.map((a, i) => (
-        <section className="line" key={a.attempt_id}>
-          <h3>
-            {c("Question", "Aufgabe")} {i + 1}
-          </h3>
-          <Stem item={a.item} />
-          {a.grade?.withheld && <Withheld />}
-          {a.self_mark !== "pending" && a.grade?.status === "done" && !a.grade.withheld && (
-            <GradeSummary grade={a.grade} />
-          )}
-          {a.self_mark !== "pending" && !a.grade?.withheld && a.grade?.status === "failed" && (
-            <p role="alert">{a.grade.error}</p>
-          )}
-          <button onClick={() => go({ view: "attempt", courseId: cid, attemptId: a.attempt_id })}>
-            {c("Review answer", "Antwort prüfen")}
+      {a && (
+        <div className="study-spread">
+          <div className="study">
+            <section className="line" key={a.attempt_id}>
+              <h3>
+                {c("Question", "Aufgabe")} {index + 1}
+              </h3>
+              <Stem item={a.item} />
+              {a.self_mark === "pending" && a.reveal ? (
+                <Mark
+                  a={a}
+                  pending={mark.isPending}
+                  save={(ids) => mark.mutate({ aid: a.attempt_id, ids })}
+                />
+              ) : (
+                a.grade?.withheld && <Withheld />
+              )}
+              <Problem error={mark.error} />
+              {a.self_mark !== "pending" && a.grade?.status === "done" && !a.grade.withheld && (
+                <GradeSummary grade={a.grade} />
+              )}
+              {a.self_mark !== "pending" && !a.grade?.withheld && a.grade?.status === "failed" && (
+                <p role="alert">{a.grade.error}</p>
+              )}
+              <button
+                onClick={() => go({ view: "attempt", courseId: cid, attemptId: a.attempt_id })}
+              >
+                {c("Review answer", "Antwort prüfen")}
+              </button>
+            </section>
+          </div>
+          <ReviewNavigation
+            cid={cid}
+            index={index}
+            results={results}
+            select={(i) => {
+              if (!mark.isPending) {
+                mark.reset();
+                select(i);
+              }
+            }}
+          />
+        </div>
+      )}
+    </>
+  );
+}
+function Mark({
+  a,
+  pending,
+  save,
+}: {
+  a: Attempt;
+  pending: boolean;
+  save: (ids?: string[]) => void;
+}) {
+  const c = useCopy();
+  const [met, setMet] = useState<string[]>([]);
+  if (!a.reveal) return null;
+  return (
+    <>
+      {a.answer && <Submitted item={a.item} answer={a.answer} />}
+      <Reference item={a.item} reveal={a.reveal} />
+      <fieldset disabled={pending}>
+        <Checklist met={met} setMet={setMet} reveal={a.reveal} />
+        <div className="row">
+          <button className="primary-button" onClick={() => save(met)}>
+            {c("Save self-mark", "Bewertung speichern")}
           </button>
-        </section>
-      ))}
+          <button onClick={() => save()}>{c("Skip self-mark", "Bewertung überspringen")}</button>
+        </div>
+      </fieldset>
     </>
   );
 }

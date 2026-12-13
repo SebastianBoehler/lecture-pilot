@@ -1,6 +1,6 @@
 import type { Go } from "../shell/appRoute";
 import { Confidence } from "./Confidence";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { apiUrl } from "../shared/api";
 import { id, write } from "./api";
@@ -8,6 +8,7 @@ import type { Mock } from "./attemptTypes";
 import { Problem, useCopy } from "./ui";
 import { PaperQuestion } from "./PaperQuestion";
 import { ExamTimer, useSeconds } from "./ExamTimer";
+import { ReviewNavigation } from "./ReviewNavigation";
 
 export type PaperView = Pick<
   Mock,
@@ -26,9 +27,8 @@ export function Paper({ paper, path, refresh, error, worksheet, go }: Props) {
   const finished = !!paper.finished_at;
   const left = useSeconds(paper);
   const [ratings, setRatings] = useState<Record<string, number>>({});
-  const [locked, lock] = useState(false);
   const finish = useMutation({
-    mutationFn: (confidence: Record<string, number>) => write(path + "/finish", { confidence }),
+    mutationFn: () => write(path + "/finish", { confidence: ratings }),
     onSuccess: () => refresh(),
   });
   const waiting = !worksheet && paper.timed && !paper.ends_at;
@@ -36,56 +36,35 @@ export function Paper({ paper, path, refresh, error, worksheet, go }: Props) {
     mutationFn: () => write(path + "/start"),
     onSuccess: () => refresh(),
   });
-
+  const [selected, select] = useState<number>();
+  const editingRef = useRef(false);
+  function jump(to: number) {
+    if (to === index) return;
+    if (
+      editingRef.current &&
+      !window.confirm(
+        c(
+          "Leave this question and discard unsaved changes?",
+          "Aufgabe wechseln und ungespeicherte Änderungen verwerfen?",
+        ),
+      )
+    )
+      return;
+    editingRef.current = false;
+    select(to);
+  }
+  const results = paper.results ?? [];
+  const next = results.findIndex((a) => a.self_mark !== "saved");
+  const index = selected ?? Math.max(0, next);
+  const a = results[index];
+  const count = paper.items.length;
   return (
-    <section className="study item">
+    <section className="study paper-exam">
       <h2>
         {worksheet
           ? c("Today's worksheet", "Heutiges Aufgabenblatt")
           : c("Paper exam", "Klausur auf Papier")}
       </h2>
-      {!finished && (
-        <ol>
-          <li>
-            {c(
-              "Print the questions or view them on screen.",
-              "Drucke die Aufgaben oder öffne sie am Bildschirm.",
-            )}
-          </li>
-          <li>
-            {waiting
-              ? c(
-                  "Select “Start writing” after printing to start the timer. Write by hand.",
-                  "Wähle nach dem Drucken „Schreiben starten“, um die Uhr zu starten. Schreibe von Hand.",
-                )
-              : c("Write your answers by hand.", "Schreibe deine Antworten von Hand.")}
-          </li>
-          <li>
-            {c(
-              "Select “I finished” before opening the solutions.",
-              "Wähle vor dem Öffnen der Lösungen „Ich bin fertig“.",
-            )}
-          </li>
-          <li>
-            {c(
-              "Rate your confidence for each answer.",
-              "Bewerte deine Sicherheit für jede Antwort.",
-            )}
-          </li>
-          <li>
-            {c(
-              "Check your answers against the grading criteria.",
-              "Prüfe deine Antworten anhand der Bewertungskriterien.",
-            )}
-          </li>
-          <li>
-            {c(
-              "Optionally add photos for a second opinion.",
-              "Füge bei Bedarf Fotos für eine Zweitmeinung hinzu.",
-            )}
-          </li>
-        </ol>
-      )}
       {!finished && <ExamTimer left={left} />}
       {!finished && left === 0 && (
         <p role="alert">
@@ -95,31 +74,35 @@ export function Paper({ paper, path, refresh, error, worksheet, go }: Props) {
           )}
         </p>
       )}
-      <p>
-        {paper.items.length} {c("questions", "Aufgaben")}
-      </p>
       <div className="row">
-        <a target="_blank" rel="noopener" href={apiUrl(path + "/pdf")}>
-          {c("Print exam", "Aufgaben drucken")}
-        </a>
-        <a target="_blank" rel="noopener" href={apiUrl(path + "/pdf?format=html")}>
-          {c("View questions on screen", "Aufgaben am Bildschirm ansehen")}
-        </a>
         {finished && (
           <a target="_blank" rel="noopener" href={apiUrl(path + "/solutions/pdf")}>
             {c("Print solutions", "Lösungen drucken")}
           </a>
         )}
+        <a target="_blank" rel="noopener" href={apiUrl(path + "/pdf")}>
+          {worksheet
+            ? c("Print worksheet", "Aufgabenblatt drucken")
+            : c("Print exam", "Aufgaben drucken")}
+        </a>
+        <a target="_blank" rel="noopener" href={apiUrl(path + "/pdf?format=html")}>
+          {c("View questions on screen", "Aufgaben am Bildschirm ansehen")}
+        </a>
       </div>
       {!finished ? (
-        <>
+        <div className="study">
           <p>
-            {c(
-              "Finish all answers before opening solutions.",
-              "Schließe alle Antworten vor dem Öffnen der Lösungen ab.",
-            )}
+            {count} {count === 1 ? c("question", "Aufgabe") : c("questions", "Aufgaben")}.{" "}
+            {waiting
+              ? c(
+                  "Print first. Start the timer when you are ready to write.",
+                  "Drucke zuerst die Aufgaben. Starte die Uhr, wenn du bereit bist.",
+                )
+              : c(
+                  "Write your answers by hand. Finishing is final and unlocks the separate solutions.",
+                  "Schreibe deine Antworten von Hand. Der Abschluss ist endgültig und gibt die separaten Lösungen frei.",
+                )}
           </p>
-          <Problem error={start.error} />
           {waiting ? (
             <button
               className="primary-button"
@@ -128,52 +111,44 @@ export function Paper({ paper, path, refresh, error, worksheet, go }: Props) {
             >
               {c("Start writing", "Schreiben starten")}
             </button>
-          ) : locked ? (
-            <Confidence
-              paper
-              ids={paper.items.map((item) => item.id)}
-              disabled={finish.isPending}
-              ratings={ratings}
-              setRatings={setRatings}
-              submit={() => finish.mutate(ratings)}
-            />
           ) : (
-            <button
-              className="primary-button"
-              disabled={finish.isPending}
-              onClick={() => {
-                if (
-                  window.confirm(
-                    c(
-                      "Finish all answers and rate your confidence? You cannot undo this.",
-                      "Alle Antworten abschließen und Sicherheit bewerten? Das ist endgültig.",
-                    ),
-                  )
-                )
-                  lock(true);
-              }}
-            >
-              {c("I finished", "Ich bin fertig")}
-            </button>
+            <>
+              <details>
+                <summary>
+                  {c("Rate confidence (optional)", "Sicherheit einschätzen (optional)")}
+                </summary>
+                <Confidence
+                  items={paper.items}
+                  disabled={finish.isPending}
+                  ratings={ratings}
+                  setRatings={setRatings}
+                />
+              </details>
+              <button
+                className="primary-button"
+                disabled={finish.isPending}
+                onClick={() => finish.mutate()}
+              >
+                {c("I finished", "Ich bin fertig")}
+              </button>
+            </>
           )}
-          <Problem error={finish.error} />
-        </>
-      ) : (
-        <>
-          <p>
-            {c(
-              "Tick only the ideas you wrote down. Self-grades guide scheduling. Verification requires agreement with a second opinion or a resolved grade.",
-              "Markiere nur aufgeschriebene Gedanken. Die Selbstbewertung steuert die Planung. Ein Nachweis braucht ein übereinstimmendes Zweiturteil oder eine geklärte Bewertung.",
-            )}
-          </p>
-          {!paper.results?.length && (
-            <p role="alert">{c("Missing exam results.", "Prüfungsergebnisse fehlen.")}</p>
-          )}
-          {paper.results?.map((a, i) => (
+          <Problem error={start.error ?? finish.error} />
+        </div>
+      ) : a ? (
+        <div className="study-spread">
+          <div className="study">
+            <p>
+              {c(
+                "Tick only the ideas you wrote down. Self-grades guide scheduling.",
+                "Markiere nur aufgeschriebene Gedanken. Die Selbstbewertung steuert die Planung.",
+              )}
+            </p>
             <PaperQuestion
               key={a.attempt_id}
+              editingRef={editingRef}
               a={a}
-              number={i + 1}
+              number={index + 1}
               path={path + "/items/" + id(a.item.id)}
               agree={
                 !paper.summary?.withheld
@@ -181,10 +156,27 @@ export function Paper({ paper, path, refresh, error, worksheet, go }: Props) {
                   : null
               }
               go={go}
-              refresh={refresh}
+              refresh={async () => {
+                select(index);
+                return refresh();
+              }}
             />
-          ))}
-        </>
+            {a.self_mark === "saved" && next !== -1 && (
+              <button className="primary-button" onClick={() => jump(next)}>
+                {c("Next unmarked question", "Nächste unbewertete Aufgabe")}
+              </button>
+            )}
+          </div>
+          <ReviewNavigation
+            cid={paper.course_id}
+            results={results}
+            index={index}
+            select={jump}
+            paper
+          />
+        </div>
+      ) : (
+        <p role="alert">{c("Missing exam results.", "Prüfungsergebnisse fehlen.")}</p>
       )}
       <Problem error={error} retry={refresh} />
     </section>

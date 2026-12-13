@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { allocation, attempt, cid, entry, mock, open, reveal, root } from "./testStudy";
 import type { Entry, Ingestion } from "./types";
 
@@ -108,20 +108,18 @@ it("disables unbuilt and failed roles, shows unknown progress, and retries an in
   expect(await screen.findByText("Complete")).toBeVisible();
 });
 
-it("enforces both mock duration limits on ordinary and sealed starts", async () => {
+it("enforces both mock duration limits on timed course practice", async () => {
   const { user } = open(root + "/exam", () => ({ courses: [] }));
-  const minutes = await screen.findByLabelText("Minutes (optional)");
+  const minutes = await screen.findByLabelText("Minutes");
   expect(minutes).toHaveAttribute("min", "5");
   expect(minutes).toHaveAttribute("max", "600");
   expect(screen.getByText(/5–600 minutes/)).toBeVisible();
   for (const n of [4, 5, 600, 601, 5.5]) {
     await user.clear(minutes);
     await user.type(minutes, String(n));
-    for (const name of ["Start mock", "Start sealed paper"]) {
-      const start = screen.getByRole("button", { name });
-      if (n === 5 || n === 600) expect(start).toBeEnabled();
-      else expect(start).toBeDisabled();
-    }
+    const start = screen.getByRole("button", { name: "Start practice exam" });
+    if (n === 5 || n === 600) await waitFor(() => expect(start).toBeEnabled());
+    else expect(start).toBeDisabled();
   }
 });
 
@@ -162,12 +160,12 @@ it("reopens the remaining paper questions after saving the first mark and leavin
   );
   await user.click((await screen.findAllByLabelText(/Correct sign/))[0]);
   await user.click(screen.getAllByText("Save self-grade")[0]);
-  await screen.findByText("Save self-grade");
+  await screen.findByText("Next unmarked question");
   await click("Return to plan");
   await click(/Finish reviewing/);
-  const checks = await screen.findAllByLabelText(/Correct sign/);
-  expect(checks[0]).toBeChecked();
-  expect(checks[0]).toBeDisabled();
-  expect(checks[1]).toBeEnabled();
+  expect(await screen.findByLabelText(/Correct sign/)).toBeEnabled();
   expect(screen.getByText("Save self-grade")).toBeEnabled();
+  await click(/Question 1/);
+  expect(screen.getByLabelText(/Correct sign/)).toBeChecked();
+  expect(screen.getByLabelText(/Correct sign/)).toBeDisabled();
 });

@@ -1,8 +1,184 @@
-.study .timer {
+.study .timer,
+.study .exam-clock {
   position: sticky;
   top: var(--app-header-height);
   background: var(--color-bg-primary);
   padding: 10px 0;
   z-index: 2;
   font-variant-numeric: tabular-nums;
+}
+.study .exam-clock {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--color-border-primary);
+  margin-bottom: 14px;
+}
+.exam-clock .timer {
+  position: static;
+  padding: 0;
+}
+.study .exam-options {
+  gap: 24px;
+}
+.exam-options legend {
+  color: inherit;
+  font-size: 1.04rem;
+}
+.exam-options .option {
+  border-radius: var(--control-radius);
+  padding-inline: 12px;
+}
+.exam-options .scope-list {
+  max-height: 36vh;
+  overflow-y: auto;
+  margin-top: 12px;
+}
+.exam-setup .study-margin :is(span, strong) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.exam-setup .study-margin strong {
+  font-size: 1.26rem;
+}
+.exam-setup .study-margin svg {
+  color: var(--color-accent-primary);
+}
+.exam-setup .study-margin p,
+.exam-session aside p,
+.exam-answer [role="status"],
+.question-points {
+  color: var(--color-text-secondary);
+  font-size: 0.96rem;
+}
+.exam-session .study-margin h2 {
+  font-size: 1.16rem;
+}
+.exam-jump {
+  display: grid;
+  max-height: 46vh;
+  overflow: auto;
+  align-content: start;
+}
+.study .exam-jump button {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-bottom: 1px solid var(--color-border-primary);
+  border-radius: 0;
+  text-align: left;
+}
+.exam-jump button:focus-visible {
+  outline-offset: -3px;
+}
+.exam-jump span {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+.study .exam-jump :is(button[aria-current], button:hover) {
+  background: var(--color-bg-tertiary);
+  color: var(--color-accent-primary);
+}
+.study .exam-jump button[aria-current] {
+  box-shadow: inset 3px 0 currentColor;
+}
+.study .ratings label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+}
+.ratings label span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.exam-answer .stem .reading {
+  font-size: 1.23rem;
+  line-height: 1.6;
+}
+.exam-answer .stem p {
+  margin: 0;
+}
+.exam-answer textarea {
+  min-height: 180px;
+}
+.exam-answer [role="status"] {
+  text-align: right;
+}
+.exam-actions {
+  margin-top: 8px;
+}
+@media (max-width: 800px) {
+  .exam-setup .study-spread {
+    gap: 16px;
+  }
+  .study .exam-options {
+    gap: 16px;
+  }
+  .exam-options .option {
+    padding-inline: 6px;
+    gap: 7px;
+  }
+  .study .exam-clock {
+    font-size: 0.98rem;
+    margin-bottom: 4px;
+  }
+  .exam-answer .stem .reading {
+    font-size: 1.1rem;
+  }
+  .exam-jump {
+    max-height: none;
+  }
+}
+
+.question-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.exam-answer [role="status"] {
+  margin-left: auto;
+}
+@media (max-width: 800px) {
+  .exam-setup .study-margin {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    padding-top: 12px;
+  }
+  .exam-setup .study-margin p {
+    margin-block: 0;
+  }
+  .exam-setup .study-margin strong {
+    font-size: 1.04rem;
+  }
+  .exam-setup .study-margin button.primary-button {
+    width: 100%;
+  }
+  .exam-setup .exam-options label.option {
+    font-size: 0.94rem;
+    gap: 6px;
+    padding-inline: 5px;
+  }
+  .exam-setup .exam-options .row {
+    gap: 4px;
+  }
+  .exam-setup .exam-options {
+    gap: 12px;
+  }
+  .exam-options input[type="number"] {
+    width: 6em;
+  }
+  .exam-options input[type="radio"] {
+    margin: 0;
+  }
+  .exam-answer textarea {
+    min-height: 120px;
+  }
 }

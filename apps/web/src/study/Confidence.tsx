@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import type { Item } from "./types";
 import { useCopy } from "./ui";
 
 export function useConfidenceLabels() {
@@ -12,30 +13,31 @@ export function useConfidenceLabels() {
 }
 
 export function Confidence({
-  ids,
+  items,
   disabled,
   submit,
   ratings,
   setRatings,
-  paper = false,
 }: {
-  ids: string[];
+  items: Item[];
   disabled: boolean;
-  submit: () => void;
+  submit?: () => void;
   ratings: Record<string, number>;
   setRatings: (next: Record<string, number>) => void;
-  paper?: boolean;
 }) {
   const c = useCopy();
   const labels = useConfidenceLabels();
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), []);
+  const paper = !submit;
+  useEffect(() => {
+    if (!paper) heading.current?.focus();
+  }, [paper]);
   return (
     <form
       className="study line"
       onSubmit={(e) => {
         e.preventDefault();
-        submit();
+        submit?.();
       }}
     >
       <h3 ref={heading} tabIndex={-1}>
@@ -52,11 +54,15 @@ export function Confidence({
               "Die Einschätzung ist freiwillig. Die Prüfung läuft bis zur Abgabe weiter.",
             )}
       </p>
-      <fieldset className="row" disabled={disabled}>
-        {ids.map((id, i) => (
+      <fieldset className="ratings" disabled={disabled}>
+        {items.map(({ id, stem }, i) => (
           <label key={id}>
-            {c("Confidence", "Sicherheit")} · {i + 1}{" "}
+            <span>
+              {c("Question", "Aufgabe")} {i + 1}
+              {!paper && <small> · {stem}</small>}
+            </span>
             <select
+              aria-label={c("Confidence", "Sicherheit") + " · " + (i + 1)}
               name={id}
               value={ratings[id] ?? ""}
               onChange={(e) => {
@@ -75,9 +81,9 @@ export function Confidence({
             </select>
           </label>
         ))}
-        <button className="primary-button">
-          {paper ? c("Reveal criteria", "Kriterien anzeigen") : c("Submit exam", "Klausur abgeben")}
-        </button>
+        {submit && (
+          <button className="primary-button">{c("Submit exam", "Klausur abgeben")}</button>
+        )}
       </fieldset>
     </form>
   );
