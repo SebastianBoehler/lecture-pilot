@@ -96,6 +96,15 @@ export default function ItemCard({
     );
   const issued = a.stage === "issued";
   const feedback = !issued && a.stage !== "committed" && a.stage !== "rated";
+  // After the reveal the tutor offers the move this answer needs (it knows the evidence).
+  const starters =
+    !feedback || !a.reveal
+      ? []
+      : a.answer?.could_not_start
+        ? [c("Walk me through the first step", "Erklär mir den ersten Schritt")]
+        : a.grade && !a.grade.withheld && a.grade.named_error
+          ? [c("Where did my answer go wrong?", "Wo lag mein Fehler?")]
+          : [];
   const supported = a.mode === "lesson";
   const graded =
     feedback &&
@@ -253,6 +262,7 @@ export default function ItemCard({
         }
         cid={cid}
         scope={{ attempt_id: aid }}
+        starters={starters}
         showSources={feedback && !!a.reveal}
         assisted={issued}
         go={go}

@@ -9,6 +9,7 @@ import { useCopy } from "./ui";
 import { Consent } from "./Consent";
 import { AttemptConsentRequired, stream, type TutorScope } from "./tutorStream";
 import { Transcript, type Thread } from "./Transcript";
+import { TutorStarters } from "./TutorStarters";
 import type { CanvasControl } from "./view/useCanvasCommands";
 import { FollowControl } from "./view/ViewChips";
 import type { VoiceCall } from "./voice/useVoiceCall";
@@ -68,6 +69,7 @@ export function Tutor({
   showSources = true,
   onAssisted,
   onBusy,
+  starters,
 }: {
   cid: string;
   scope: TutorScope;
@@ -82,6 +84,7 @@ export function Tutor({
   disabled?: boolean;
   onAssisted?: () => void;
   onBusy?: (busy: boolean) => void;
+  starters?: string[]; // first questions offered while the conversation is empty
 }) {
   const { t } = useI18n();
   const c = useCopy();
@@ -166,6 +169,9 @@ export function Tutor({
       ? c("Waiting for the reply…", "Warte auf die Antwort…")
       : null;
   const voiceBlocked = voice.live && phase === "blocked";
+  // One-tap first questions, while the conversation is empty and help needs no consent.
+  const offered =
+    starters && !thread.entries.length && !assisted && !needsConsent && !sending ? starters : [];
   const liveCaptions = voice.live && calling ? call.state.captions : [];
   const controls = voice.live && !textMode && phase !== "idle" && phase !== "consent";
   const draft = {
@@ -210,6 +216,15 @@ export function Tutor({
         {!canvas.following && <FollowControl canvas={canvas} />}
         {voiceReason && <small id={region + "-voice"}>{voiceReason}</small>}
       </div>
+      <TutorStarters
+        starters={offered}
+        hidden={!!blocked}
+        disabled={disabled || sending || calling}
+        ask={(starter) => {
+          setOpen(true);
+          return send(starter);
+        }}
+      />
       {controls && !open && (
         <VoiceControls compact voice={call} onRetry={() => startVoice()} onUseText={useText} />
       )}

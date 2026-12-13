@@ -4,7 +4,7 @@ A wrong MCQ choice is corrected by choosing the right option plus a one-line why
 deterministically; repeatable until right). Other items get one correction, checked by one
 structured call (if that call fails, the correction is recorded as unchecked so the day goes on) that looks only at the first faulty step. After the cache boundary that call
 sees the learner's whole original answer (structured fields and photos), the missed criteria
-and the feedback given; paper work that was never uploaded limits it to checking the revised
+(unmet, unclear or not shown) and the feedback given; paper work that was never uploaded limits it to checking the revised
 step against the rubric.
 """
 
@@ -39,7 +39,14 @@ INSTRUCTIONS = """A learner revises the FIRST faulty step of an answer after fee
 Decide only whether this revision fixes that step (success) and give two or three sentences
 of feedback in Markdown: what is now right, or the one thing still wrong. Do not grade the
 rest of the answer and do not give the full solution. If the original work is not available,
-judge only whether the revised step is correct against the rubric and reference."""
+judge only whether the revised step is correct against the rubric and reference.
+A criterion marked unclear may have been right but ambiguous: then making it explicit is a
+fix. One marked not shown was missing: then adding it is a fix."""
+
+SHOWN = {
+    "unclear": " (unclear in the answer, not necessarily wrong)",
+    "not_elicited": " (not shown in the answer)",
+}
 
 
 def _prepare(store: StudyStore, course_id: str, attempt_id: str):
@@ -72,10 +79,15 @@ def _original(item, attempt_id: str, view) -> str:
     lines = ["Original answer:", describe_answer(item, attempt_id, view.answer)]
     grade = view.grade
     if grade is not None and grade.verdicts:
-        missed = {v.criterion_id for v in grade.verdicts if not v.met}
+        outcome = {v.criterion_id: v.outcome for v in grade.verdicts if not v.met}
     else:
-        missed = item.private.criterion_ids() - set(view.criteria_met or [])
-    texts = [f"- {c.text}" for c in item.private.criteria if c.id in missed]
+        unmet = item.private.criterion_ids() - set(view.criteria_met or [])
+        outcome = dict.fromkeys(unmet, "unmet")
+    texts = [
+        f"- {c.text}{SHOWN.get(outcome[c.id], '')}"
+        for c in item.private.criteria
+        if c.id in outcome
+    ]
     lines += ["", "Missed criteria:", *(texts or ["(none recorded)"])]
     if grade is not None and not grade.withheld:
         lines.append(f"Named error: {grade.named_error or 'none'}")

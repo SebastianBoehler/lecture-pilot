@@ -91,3 +91,22 @@ def test_a_correction_that_cannot_be_checked_is_recorded_and_the_day_goes_on(stu
     view = client.get(url).json()
     assert view["correction"]["success"] is None and view["correction_allowed"] is False
     assert view["stage"] == "done"
+
+
+def test_the_check_knows_an_unclear_or_unshown_criterion_is_not_a_wrong_one(monkeypatch):
+    from types import SimpleNamespace
+
+    from lecturepilot.study_api import corrections
+
+    monkeypatch.setattr(corrections, "describe_answer", lambda *_: "(answer)")
+    criteria = [SimpleNamespace(id=c, text=f"Criterion {c}") for c in "abc"]
+    item = SimpleNamespace(private=SimpleNamespace(criteria=criteria))
+    verdicts = [
+        SimpleNamespace(criterion_id=c, met=False, outcome=o)
+        for c, o in zip("abc", ("unmet", "unclear", "not_elicited"), strict=True)
+    ]
+    grade = SimpleNamespace(verdicts=verdicts, withheld=True)
+    text = corrections._original(item, "a1", SimpleNamespace(answer=None, grade=grade))
+    assert "- Criterion a\n" in text
+    assert "- Criterion b (unclear in the answer, not necessarily wrong)" in text
+    assert "- Criterion c (not shown in the answer)" in text

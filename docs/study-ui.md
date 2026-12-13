@@ -111,6 +111,9 @@ next_due_at, item_count, has_lesson, owner_flags.not_examined, delayed_passes, f
   finish. A self-marked paper can have grade status `none`. Before commitment
   assistance requires explicit consent. Show citations only for a normal lesson or
   after reveal. All tutor requests remain subject to server gating.
+- After the reveal, an empty attempt conversation offers one starter question in the tutor
+  row: "Walk me through the first step" after "I don't know", "Where did my answer go
+  wrong?" after a named error. The server picks the teaching move from the evidence.
 - `canvasTargets.ts` registers only mounted lesson, block, item and source elements.
   Focusing a missing target fails without opening or generating material.
 - One dock serves text and voice with one transcript (`Transcript.tsx`): text turns, voice

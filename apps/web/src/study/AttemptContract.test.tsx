@@ -285,3 +285,33 @@ it("honors withholding on the grade endpoint while the attempt snapshot lags", a
   expect(await screen.findByText(/grade appears after you mark/)).toBeVisible();
   expect(screen.queryByText(/Grading…|Sign inversion|Dispute grade/)).toBeNull();
 });
+
+it("offers the first step in the tutor after I didn't know", async () => {
+  const asked: unknown[] = [];
+  const { click } = open(path, (url, method, body) => {
+    if (url === "/study/tutor/stream" && method === "POST") {
+      asked.push(body);
+      const line = {
+        type: "result",
+        result: { message: "Start here.", citations: [], history_id: "h1" },
+      };
+      return new Response(JSON.stringify(line) + "\n", {
+        headers: { "Content-Type": "application/x-ndjson" },
+      });
+    }
+    return {
+      ...attempt,
+      stage: "done",
+      answer: { could_not_start: true, images: [] },
+      reveal,
+      self_mark: "skipped",
+      grade: { ...grade, grader: null, dispute_allowed: false },
+    };
+  });
+  await click("Walk me through the first step");
+  expect(await screen.findByText("Start here.")).toBeVisible();
+  expect(asked).toEqual([
+    expect.objectContaining({ message: "Walk me through the first step", attempt_id: "a" }),
+  ]);
+  expect(screen.queryByRole("button", { name: "Walk me through the first step" })).toBeNull();
+});
