@@ -19,7 +19,9 @@ def provider_json_schema(model) -> dict:
                 **{k: v for k, v in value.items() if k != "$ref"},
             }
         result = {
-            key: expand(item) for key, item in value.items() if key not in {"title", "default"}
+            key: expand_properties(item) if key == "properties" else expand(item)
+            for key, item in value.items()
+            if key not in {"title", "default"}  # metadata keys; property names are kept below
         }
         variants = result.get("anyOf", [])
         if len(variants) == 2 and {"type": "null"} in variants:
@@ -35,5 +37,8 @@ def provider_json_schema(model) -> dict:
             result["additionalProperties"] = False
             result["required"] = list(result.get("properties", {}))
         return result
+
+    def expand_properties(properties):
+        return {name: expand(item) for name, item in properties.items()}
 
     return expand(schema)
