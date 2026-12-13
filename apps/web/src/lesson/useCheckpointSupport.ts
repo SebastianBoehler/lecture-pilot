@@ -1,13 +1,10 @@
 import { useState } from "react";
 import { requestCheckpointSupport } from "./learnerLessonStateApi";
 import type { LearnerLessonState } from "./learnerLessonStateTypes";
-import type { LearnerWorkspaceMode, LoginSession } from "../shared/types";
 
 export function useCheckpointSupport(
   courseId: string,
   lectureId: string,
-  session: LoginSession,
-  mode: LearnerWorkspaceMode,
   state: LearnerLessonState | null,
 ) {
   const [replacement, setReplacement] = useState<{
@@ -22,13 +19,7 @@ export function useCheckpointSupport(
     setBusy(true);
     setError(null);
     try {
-      const value = await requestCheckpointSupport(
-        courseId,
-        lectureId,
-        session,
-        mode,
-        current.pending_check,
-      );
+      const value = await requestCheckpointSupport(courseId, lectureId, current.pending_check);
       setReplacement({ base: state, value });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Help could not be recorded.");

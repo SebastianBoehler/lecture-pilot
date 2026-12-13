@@ -1,4 +1,4 @@
-import type { LearnerQuizAnswerResult } from "../shared/analyticsApi";
+import type { LearnerQuizAnswerResult } from "./quizAnswerApi";
 import type { LearnerQuizState } from "../lesson/learnerLessonStateTypes";
 import type { CanvasBlock } from "../shared/types";
 

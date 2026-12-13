@@ -1,16 +1,16 @@
 import { useI18n } from "../i18n/i18n";
-import { findProfileCourse, humanizeCourseId } from "../profile/profileCourseDisplay";
-import type { LearnerCourseProfile, LearnerFile, UniversityCourse } from "../shared/types";
+import type { Course, LearnerCourseProfile } from "../shared/types";
 
 export function LearnerCourseFiles({
   courses,
   profiles,
 }: {
-  courses: UniversityCourse[];
+  courses: Course[];
   profiles: LearnerCourseProfile[];
 }) {
   const { t } = useI18n();
-  const entries = mergeCourses(courses, profiles).filter(({ files }) => files.length > 0);
+  const titles = new Map(courses.map((course) => [course.id, course.title]));
+  const entries = profiles.filter(({ files }) => files.length > 0);
   if (!entries.length) return null;
 
   return (
@@ -21,11 +21,11 @@ export function LearnerCourseFiles({
       </div>
       <div className="profile-section-content">
         <div className="learner-course-files">
-          {entries.map(({ course, files }) => (
-            <details key={course.id}>
+          {entries.map(({ course_id, files }) => (
+            <details key={course_id}>
               <summary>
                 <span>
-                  <strong>{course.title}</strong>
+                  <strong>{titles.get(course_id) ?? course_id}</strong>
                   <small>{t("profile.files.count", { count: files.length })}</small>
                 </span>
               </summary>
@@ -50,31 +50,6 @@ export function LearnerCourseFiles({
       </div>
     </section>
   );
-}
-
-function mergeCourses(courses: UniversityCourse[], profiles: LearnerCourseProfile[]) {
-  const entries = new Map<string, { course: UniversityCourse; files: LearnerFile[] }>(
-    courses.map((course) => [course.id, { course, files: [] }]),
-  );
-  for (const profile of profiles) {
-    const matchedCourse = findProfileCourse(profile.course_id, courses);
-    const key = matchedCourse?.id ?? profile.course_id;
-    const entry = entries.get(key) ?? {
-      course: matchedCourse ?? {
-        id: profile.course_id,
-        title: humanizeCourseId(profile.course_id),
-        professor: "",
-        term: "",
-      },
-      files: [],
-    };
-    const knownPaths = new Set(entry.files.map((file) => file.path));
-    for (const file of profile.files) {
-      if (!knownPaths.has(file.path)) entry.files.push(file);
-    }
-    entries.set(key, entry);
-  }
-  return Array.from(entries.values());
 }
 
 function formatBytes(bytes: number) {

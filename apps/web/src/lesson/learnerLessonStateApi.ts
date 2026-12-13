@@ -1,18 +1,11 @@
-import { apiUrl, readApiError } from "../shared/api";
-import { learnerRequestInit } from "../shared/authz";
+import { apiUrl, jsonPost, readApiError } from "../shared/api";
 import type { LearnerLessonState } from "./learnerLessonStateTypes";
-import type { LearnerWorkspaceMode, LoginSession } from "../shared/types";
 
 export async function getLearnerLessonState(
   courseId: string,
   lectureId: string,
-  session: LoginSession,
-  mode: LearnerWorkspaceMode,
 ): Promise<LearnerLessonState> {
-  const response = await fetch(
-    apiUrl(`/courses/${courseId}/lectures/${lectureId}/learner-state`),
-    learnerRequestInit(session, mode),
-  );
+  const response = await fetch(apiUrl(`/courses/${courseId}/lectures/${lectureId}/learner-state`));
   const payload: unknown = await response.json();
   if (!response.ok) throw new Error(readApiError(payload, "Learner state loading failed."));
   if (!isLearnerLessonState(payload, courseId, lectureId)) {
@@ -48,23 +41,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export async function requestCheckpointSupport(
   courseId: string,
   lectureId: string,
-  session: LoginSession,
-  mode: LearnerWorkspaceMode,
   pending: NonNullable<LearnerLessonState["pending_check"]>,
 ): Promise<LearnerLessonState> {
   if (!pending.task_id || !pending.issued_at)
     throw new Error("Reload this lecture before requesting help.");
   const response = await fetch(
     apiUrl(`/courses/${courseId}/lectures/${lectureId}/learner-state/support`),
-    learnerRequestInit(session, mode, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        gate_id: pending.gate_id,
-        gate_revision: pending.gate_revision,
-        task_id: pending.task_id,
-        issued_at: pending.issued_at,
-      }),
+    jsonPost({
+      gate_id: pending.gate_id,
+      gate_revision: pending.gate_revision,
+      task_id: pending.task_id,
+      issued_at: pending.issued_at,
     }),
   );
   const payload: unknown = await response.json();

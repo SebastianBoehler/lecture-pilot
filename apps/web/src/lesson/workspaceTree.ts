@@ -21,7 +21,7 @@ export function buildWorkspaceTree(canvasDocument: CanvasDocument): WorkspaceTre
   const learnerFiles = group("learner-course-files", "Learner course files", "learner");
   const sourceMaterial = group("course-source-material", "Course source material", "course");
   const learnerMemory = group("learner-memory", "Learner memory", "memory");
-  const courseCanvasDir = `.lecturepilot/courses/tenant-tuebingen/${canvasDocument.course_id}/canvas/lectures/${canvasDocument.lecture_id}`;
+  const courseCanvasDir = `.lecturepilot/courses/${canvasDocument.course_id}/canvas/lectures/${canvasDocument.lecture_id}`;
   const learnerDir = `.lecturepilot/users/<account>/courses/${canvasDocument.course_id}/lectures/${canvasDocument.lecture_id}`;
   addFile(
     courseCanvas.children,

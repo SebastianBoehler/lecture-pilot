@@ -124,11 +124,6 @@
   padding: 42px 48px;
 }
 
-.lead {
-  max-width: 680px;
-  font-size: 18px;
-}
-
 .canvas-section {
   margin-top: 32px;
   border: 1px solid transparent;
@@ -182,18 +177,6 @@
     outline-color: transparent;
     box-shadow: none;
   }
-}
-
-.focus-chip {
-  display: inline-flex;
-  margin-bottom: 8px;
-  border: 1px solid var(--color-highlight-border);
-  border-radius: 999px;
-  padding: 2px 8px;
-  color: var(--color-text-secondary);
-  background: var(--color-bg-primary);
-  font-size: 12px;
-  font-weight: 700;
 }
 
 code {

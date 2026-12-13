@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { getLearnerLessonState } from "./learnerLessonStateApi";
-import type { LearnerQuizAnswerResult } from "../shared/analyticsApi";
+import type { LearnerQuizAnswerResult } from "../canvas/quizAnswerApi";
 import type { LearnerLessonState } from "./learnerLessonStateTypes";
-import type { LessonMode, LoginSession } from "../shared/types";
 
 type Snapshot = {
   key: string;
@@ -23,20 +22,13 @@ type TutorStateUpdate = {
 export function useLessonState({
   courseId,
   lectureId,
-  session,
-  mode,
   enabled,
 }: {
   courseId: string;
   lectureId: string;
-  session: LoginSession | null;
-  mode: LessonMode;
   enabled: boolean;
 }) {
-  const key =
-    enabled && session && mode !== "draft"
-      ? JSON.stringify([mode, session.tenant_id ?? "", session.username, courseId, lectureId])
-      : "";
+  const key = enabled ? JSON.stringify([courseId, lectureId]) : "";
   const [snapshot, setSnapshot] = useState<Snapshot>({
     key: "",
     data: null,
@@ -52,7 +44,7 @@ export function useLessonState({
 
   const refresh = useCallback(async () => {
     if (activeKey.current !== key) return;
-    if (!key || !session || mode === "draft") {
+    if (!key) {
       setSnapshot({ key, data: null, loading: false, error: null });
       return;
     }
@@ -65,7 +57,7 @@ export function useLessonState({
       error: null,
     }));
     try {
-      const data = await getLearnerLessonState(courseId, lectureId, session, mode);
+      const data = await getLearnerLessonState(courseId, lectureId);
       if (activeKey.current === key && requestVersions.current.get(key) === version) {
         setSnapshot({ key, data, loading: false, error: null });
       }
@@ -79,7 +71,7 @@ export function useLessonState({
         });
       }
     }
-  }, [courseId, key, lectureId, mode, session]);
+  }, [courseId, key, lectureId]);
 
   useEffect(() => {
     const versions = requestVersions.current;

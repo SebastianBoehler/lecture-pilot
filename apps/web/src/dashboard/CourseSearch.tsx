@@ -8,7 +8,7 @@ import {
   searchCourse,
   type CourseSearchResult,
 } from "./studyApi";
-import type { Lecture, LoginSession, UniversityCourse } from "../shared/types";
+import type { Lecture, Course } from "../shared/types";
 
 const SEARCH_DELAY_MS = 250;
 
@@ -21,12 +21,10 @@ type SearchState =
 export function CourseSearch({
   course,
   lectures,
-  session,
   onOpenSection,
 }: {
-  course: UniversityCourse;
+  course: Course;
   lectures: Lecture[];
-  session: LoginSession;
   onOpenSection: (lecture: Lecture, sectionId: string) => void;
 }) {
   const { t } = useI18n();
@@ -41,7 +39,7 @@ export function CourseSearch({
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       setState({ status: "loading", query: trimmed });
-      searchCourse(course.id, trimmed, session, controller.signal)
+      searchCourse(course.id, trimmed, controller.signal)
         .then((result) => setState({ status: "done", query: trimmed, result }))
         .catch(() => {
           if (!controller.signal.aborted) setState({ status: "error", query: trimmed });
@@ -51,7 +49,7 @@ export function CourseSearch({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [course.id, session, trimmed]);
+  }, [course.id, trimmed]);
 
   const current = active && state.status !== "idle" && state.query === trimmed ? state : null;
   const lecturesById = new Map(lectures.map((lecture) => [lecture.id, lecture]));

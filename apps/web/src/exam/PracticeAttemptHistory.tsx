@@ -5,19 +5,16 @@ import {
   deletePracticeAttempt,
   type PracticeAttempt,
 } from "./practiceAttemptApi";
-import type { LoginSession } from "../shared/types";
 
 export function PracticeAttemptHistory({
   courseId,
   examId,
-  session,
   onReview,
   disabled,
   onDelete,
 }: {
   courseId: string;
   examId: string;
-  session: LoginSession;
   onReview: (attempt: PracticeAttempt) => void;
   disabled: boolean;
   onDelete: (id: string) => void;
@@ -31,10 +28,10 @@ export function PracticeAttemptHistory({
     setError(null);
     try {
       if (deleteId) {
-        await deletePracticeAttempt(courseId, examId, session, deleteId);
+        await deletePracticeAttempt(courseId, examId, deleteId);
         onDelete(deleteId);
       }
-      setRecords(await listPracticeAttempts(courseId, examId, session));
+      setRecords(await listPracticeAttempts(courseId, examId));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : t("practice.history.failed"));
     } finally {

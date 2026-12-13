@@ -8,7 +8,7 @@ import {
   MIN_PRACTICE_EXAM_QUESTIONS,
 } from "./practiceExamLimits";
 import type { PracticeExamGenerationInput } from "./practiceExamTypes";
-import type { UniversityCourse } from "../shared/types";
+import type { Course } from "../shared/types";
 import { useModalDialog } from "../shared/useModalDialog";
 
 export function PracticeExamSetup({
@@ -18,7 +18,7 @@ export function PracticeExamSetup({
   onClose,
   onGenerate,
 }: {
-  course: UniversityCourse;
+  course: Course;
   error: string | null;
   generating: boolean;
   onClose: () => void;

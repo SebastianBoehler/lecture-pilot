@@ -1,8 +1,6 @@
-import { apiUrl, getDraftLectureCanvas, readApiError } from "../shared/api";
-import { localDemoSession } from "../shell/appDefaults";
-import { learnerRequestInit } from "../shared/authz";
+import { apiUrl, readApiError } from "../shared/api";
 import type { LearnerLessonState, LearnerQuizState } from "./learnerLessonStateTypes";
-import type { CanvasDocument, LearnerWorkspaceMode, LoginSession } from "../shared/types";
+import type { CanvasDocument } from "../shared/types";
 
 export type PublishedCanvasView = {
   document: CanvasDocument;
@@ -10,38 +8,11 @@ export type PublishedCanvasView = {
   learning_map_revision: string;
 };
 
-export async function loadCanvasForMode(
-  courseId: string,
-  lectureId: string,
-  session: LoginSession | null,
-  mode: LearnerWorkspaceMode | "draft",
-): Promise<{ document: CanvasDocument; publishedView: PublishedCanvasView | null }> {
-  if (mode === "draft") {
-    if (!session) throw new Error("Professor session is required to load a draft canvas.");
-    return {
-      document: await getDraftLectureCanvas(courseId, lectureId, session),
-      publishedView: null,
-    };
-  }
-  const publishedView = await getPublishedCanvasView(
-    courseId,
-    lectureId,
-    session ?? localDemoSession,
-    mode,
-  );
-  return { document: publishedView.document, publishedView };
-}
-
 export async function getPublishedCanvasView(
   courseId: string,
   lectureId: string,
-  session: LoginSession,
-  mode: LearnerWorkspaceMode = "learner",
 ): Promise<PublishedCanvasView> {
-  const response = await fetch(
-    apiUrl(`/courses/${courseId}/lectures/${lectureId}/canvas`),
-    learnerRequestInit(session, mode),
-  );
+  const response = await fetch(apiUrl(`/courses/${courseId}/lectures/${lectureId}/canvas`));
   const payload: unknown = await response.json();
   if (!response.ok) throw new Error(readApiError(payload, "Canvas loading failed."));
   if (!isPublishedCanvasView(payload, courseId, lectureId)) {

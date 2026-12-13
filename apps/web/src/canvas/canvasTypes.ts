@@ -113,11 +113,3 @@ export type CanvasDocument = {
   sections: CanvasSection[];
   warnings?: string[];
 };
-
-export type CanvasPublicationResult = {
-  course_id: string;
-  lecture_id: string;
-  published: boolean;
-  version?: number | null;
-  published_at?: string | null;
-};

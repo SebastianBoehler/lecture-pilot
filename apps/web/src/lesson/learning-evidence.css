@@ -16,59 +16,10 @@
   font-size: 13px;
   margin-top: 8px;
 }
-.teaching-language-control {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  font-size: 13px;
-}
-.teaching-language-control small {
-  color: var(--color-text-tertiary);
-  font-size: 12px;
-}
-.language-review,
-.implementation-changes {
-  padding: 1rem 0;
-}
-.language-review summary,
-.implementation-changes summary {
-  cursor: pointer;
-}
-.language-review button,
-.language-review select {
-  margin: 0.5rem;
-}
-.language-preview {
-  max-height: 32rem;
-  overflow-y: auto;
-}
-.language-comparison {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 1rem;
-  padding: 1rem 0;
-  border-bottom: 1px solid var(--color-border-primary);
-}
-.language-comparison pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.language-comparison > div {
-  min-width: 0;
-}
 @media (max-width: 640px) {
-  .language-comparison {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .focused-checkpoint {
     padding: 1rem;
   }
-}
-
-.created-course-lectures .language-review {
-  grid-column: 1 / -1;
-  width: 100%;
 }
 
 .focused-checkpoint {
@@ -140,33 +91,6 @@
   .focused-checkpoint textarea {
     font-size: 16px;
   }
-}
-
-.teaching-language-control label {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-size: 13px;
-}
-.teaching-language-control select {
-  max-width: 100%;
-  min-height: 30px;
-  appearance: none;
-  border: 1px solid var(--color-border-primary);
-  border-radius: 999px;
-  padding: 4px 28px 4px 12px;
-  color: var(--color-text-primary);
-  background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23808080' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
-      no-repeat right 10px center,
-    var(--color-bg-primary);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-.teaching-language-control select:hover {
-  border-color: var(--color-border-strong);
 }
 .lesson-toolbar-actions {
   flex-shrink: 0;

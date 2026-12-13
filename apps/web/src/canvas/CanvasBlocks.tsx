@@ -14,7 +14,6 @@ import type {
   CanvasDocument,
   CanvasSection,
   DocumentAnchorId,
-  LoginSession,
   WorkspaceResource,
 } from "../shared/types";
 
@@ -25,7 +24,6 @@ type CanvasBlocksProps = {
   highlightedText: string | null;
   outlinePulseId: DocumentAnchorId | null;
   outlinePulseVersion: number;
-  session: LoginSession;
   onOpenResource: (resource: WorkspaceResource) => void;
 } & CanvasLearningActions;
 
@@ -34,7 +32,6 @@ type RenderBlockOptions = {
   highlightedText: string | null;
   outlinePulseId: DocumentAnchorId | null;
   outlinePulseVersion: number;
-  session: LoginSession;
   onOpenResource: (resource: WorkspaceResource) => void;
   sourceLabel: string;
   sectionId: string;
@@ -49,7 +46,6 @@ export function CanvasBlocks({
   highlightedText,
   outlinePulseId,
   outlinePulseVersion,
-  session,
   onOpenResource,
   onSubmitCheckpoint,
   onSubmitQuizAnswer,
@@ -61,7 +57,6 @@ export function CanvasBlocks({
     highlightedText,
     outlinePulseId,
     outlinePulseVersion,
-    session,
     onOpenResource,
     onSubmitCheckpoint,
     onSubmitQuizAnswer,
@@ -137,7 +132,6 @@ function renderBlockWithOptions(block: CanvasBlock, options: RenderBlockOptions)
         isPulsed: options.outlinePulseId === block.id,
         highlightedText: options.highlightedText,
         outlinePulseVersion: options.outlinePulseVersion,
-        session: options.session,
         onOpenResource: options.onOpenResource,
         onSubmitQuizAnswer: options.onSubmitQuizAnswer,
         onSubmitCheckpoint: options.onSubmitCheckpoint,
@@ -168,14 +162,12 @@ function renderBlock(
     onSubmitCheckpoint,
     publicationVersion,
     quizStates,
-    session,
   }: {
     isHighlighted: boolean;
     isPulsed: boolean;
     highlightedText: string | null;
     outlinePulseVersion: number;
     onOpenResource: (resource: WorkspaceResource) => void;
-    session: LoginSession;
     showSourceMarker: boolean;
     sourceLabel: string;
     sectionId: string;
@@ -210,11 +202,11 @@ function renderBlock(
   }
 
   if (block.type === "asset" && block.asset_url) {
-    return renderAssetBlock(block, { className, session, sourceMarker });
+    return renderAssetBlock(block, { className, sourceMarker });
   }
 
   if (block.type === "video" && block.asset_url) {
-    return renderVideoBlock(block, { className, session, sourceMarker });
+    return renderVideoBlock(block, { className, sourceMarker });
   }
 
   if (block.type === "callout") {

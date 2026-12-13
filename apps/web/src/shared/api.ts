@@ -1,46 +1,14 @@
 import type {
-  Attendance,
-  CanvasPublicationResult,
-  CanvasDocument,
   CanvasSection,
   CanvasSectionPlacement,
   ExamReadinessAnswer,
   ExamReadinessAttemptResult,
   ExamReadinessCheck,
-  Lecture,
-  LearnerWorkspaceMode,
-  LoginSession,
-  UniversityCourse,
 } from "./types";
-import type { LearningDesignApprovalInput } from "../professor/learningDesignTypes";
-import { authRequestInit, learnerRequestInit } from "./authz";
 import { readApiError } from "./apiError";
 import { resolveApiBaseUrl } from "./apiBaseUrl";
-import { normalizeLectureList } from "../professor/lectureMapping";
 
 export { readApiError } from "./apiError";
-
-export class CanvasDraftLoadError extends Error {
-  readonly generationStatus: "running" | "completed" | "failed" | null;
-  readonly repairable: boolean;
-  readonly status: number;
-  readonly errorCode?: string;
-
-  constructor(
-    message: string,
-    status: number,
-    repairable = false,
-    generationStatus: "running" | "completed" | "failed" | null = null,
-    errorCode?: string,
-  ) {
-    super(message);
-    this.name = "CanvasDraftLoadError";
-    this.generationStatus = generationStatus;
-    this.status = status;
-    this.repairable = repairable;
-    this.errorCode = errorCode;
-  }
-}
 
 type CanvasCommand = {
   type: "focus_section" | "highlight_span" | "open_artifact" | "append_section" | "update_section";
@@ -70,7 +38,6 @@ export type AgentTurnResult = {
 export type AgentTurnInput = {
   course_id: string;
   lecture_id: string;
-  attendance: Attendance;
   message: string;
   checkpoint_gate_id?: string;
   camera_frame?: string;
@@ -97,19 +64,8 @@ export function apiUrl(path: string): string {
   return `${apiBaseUrl}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
-async function sendAgentTurn(
-  input: AgentTurnInput,
-  session: LoginSession,
-  mode: LearnerWorkspaceMode = "learner",
-): Promise<AgentTurnResult> {
-  const response = await fetch(
-    `${apiBaseUrl}/agent/turn`,
-    learnerRequestInit(session, mode, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(input),
-    }),
-  );
+async function sendAgentTurn(input: AgentTurnInput): Promise<AgentTurnResult> {
+  const response = await fetch(`${apiBaseUrl}/agent/turn`, jsonPost(input));
 
   const payload = await response.json();
   if (!response.ok) {
@@ -122,27 +78,16 @@ async function sendAgentTurn(
 
 export async function sendAgentTurnStream(
   input: AgentTurnInput,
-  session: LoginSession,
-  {
-    onActivity,
-    mode = "learner",
-  }: { onActivity?: (tag: string) => void; mode?: LearnerWorkspaceMode } = {},
+  { onActivity }: { onActivity?: (tag: string) => void } = {},
 ): Promise<AgentTurnResult> {
-  const response = await fetch(
-    `${apiBaseUrl}/agent/turn/stream`,
-    learnerRequestInit(session, mode, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(input),
-    }),
-  );
+  const response = await fetch(`${apiBaseUrl}/agent/turn/stream`, jsonPost(input));
 
   if (!response.ok) {
     const payload = await response.json().catch(() => null);
     throw new Error(readApiError(payload, "Tutor stream failed."));
   }
   if (!response.body) {
-    return sendAgentTurn(input, session, mode);
+    return sendAgentTurn(input);
   }
 
   return readAgentTurnStream(response.body, onActivity);
@@ -192,61 +137,8 @@ function readAgentTurnStreamLine(line: string, onActivity?: (tag: string) => voi
   return event.result;
 }
 
-export async function getDraftLectureCanvas(
-  courseId: string,
-  lectureId: string,
-  session: LoginSession,
-): Promise<CanvasDocument> {
-  const response = await fetch(
-    apiUrl(`/admin/courses/${courseId}/lectures/${lectureId}/canvas/draft`),
-    authRequestInit(session),
-  );
-  const payload = await response.json();
-  if (!response.ok) {
-    throw new CanvasDraftLoadError(
-      readApiError(payload, "Canvas draft loading failed."),
-      response.status,
-      response.headers.get("X-Generation-Repairable") === "true",
-      readCanvasGenerationStatus(response.headers.get("X-Generation-Status")),
-      response.headers.get("X-Generation-Error-Code") ?? undefined,
-    );
-  }
-  return payload as CanvasDocument;
-}
-
-function readCanvasGenerationStatus(value: string | null) {
-  return value === "running" || value === "completed" || value === "failed" ? value : null;
-}
-
-/** Approve & publish the exact reviewed draft in one backend action. */
-export async function publishLectureCanvas(
-  courseId: string,
-  lectureId: string,
-  session: LoginSession,
-  approval: LearningDesignApprovalInput,
-): Promise<CanvasPublicationResult> {
-  const response = await fetch(
-    apiUrl(`/admin/courses/${courseId}/lectures/${lectureId}/canvas/publish`),
-    authRequestInit(session, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(approval),
-    }),
-  );
-  const payload = await response.json();
-  if (!response.ok) throw new Error(readApiError(payload, "Canvas publish failed."));
-  return payload as CanvasPublicationResult;
-}
-
-export async function getExamReadinessCheck(
-  courseId: string,
-  session: LoginSession,
-  mode: LearnerWorkspaceMode = "learner",
-): Promise<ExamReadinessCheck> {
-  const response = await fetch(
-    apiUrl(`/courses/${courseId}/exam-readiness`),
-    learnerRequestInit(session, mode),
-  );
+export async function getExamReadinessCheck(courseId: string): Promise<ExamReadinessCheck> {
+  const response = await fetch(apiUrl(`/courses/${courseId}/exam-readiness`));
   const payload = await response.json();
   if (!response.ok) throw new Error(readApiError(payload, "Exam readiness check loading failed."));
   return payload as ExamReadinessCheck;
@@ -255,38 +147,22 @@ export async function getExamReadinessCheck(
 export async function submitExamReadinessAttempt(
   courseId: string,
   answers: ExamReadinessAnswer[],
-  session: LoginSession,
-  mode: LearnerWorkspaceMode = "learner",
   feedbackLocale?: "en" | "de",
 ): Promise<ExamReadinessAttemptResult> {
   const response = await fetch(
     apiUrl(`/courses/${courseId}/exam-readiness/attempts`),
-    learnerRequestInit(session, mode, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ answers, feedback_locale: feedbackLocale }),
-    }),
+    jsonPost({ answers, feedback_locale: feedbackLocale }),
   );
   const payload = await response.json();
   if (!response.ok) throw new Error(readApiError(payload, "Exam readiness submission failed."));
   return payload as ExamReadinessAttemptResult;
 }
 
-export async function getCourseLectures(
-  courseId: string,
-  session: LoginSession,
-): Promise<Lecture[]> {
-  const response = await fetch(apiUrl(`/courses/${courseId}/lectures`), authRequestInit(session));
-  const payload = await response.json();
-  if (!response.ok) throw new Error(readApiError(payload, "Course lecture loading failed."));
-  return normalizeLectureList(payload);
-}
-
-export async function getCourses(session: LoginSession): Promise<UniversityCourse[]> {
-  const response = await fetch(apiUrl("/courses"), {
-    ...authRequestInit(session),
-  });
-  const payload = await response.json();
-  if (!response.ok) throw new Error(readApiError(payload, "Course loading failed."));
-  return payload as UniversityCourse[];
+/** A JSON POST request init. */
+export function jsonPost(body: unknown, method = "POST"): RequestInit {
+  return {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  };
 }

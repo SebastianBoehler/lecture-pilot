@@ -1,7 +1,7 @@
 import type { CourseReviewQueue, GateReviewQueueItem, ReviewQueueItem } from "./reviewQueueTypes";
 import type { Lecture } from "../shared/types";
 
-export type LectureReason = "missed" | "diagnostic" | "continue" | "review";
+export type LectureReason = "continue" | "review";
 
 export type NextUpAction =
   | { kind: "queue"; item: ReviewQueueItem; lecture: Lecture }
@@ -26,10 +26,6 @@ export function bestNextAction(
   if (!lectures.length) return null;
   const passed = new Set(passedLectureIds);
   const incomplete = lectures.filter((lecture) => !passed.has(lecture.id));
-  const missed = incomplete.find((lecture) => lecture.attendance === "absent");
-  if (missed) return { kind: "lecture", lecture: missed, reason: "missed" };
-  const diagnostic = incomplete.find((lecture) => lecture.attendance === "unknown");
-  if (diagnostic) return { kind: "lecture", lecture: diagnostic, reason: "diagnostic" };
   if (incomplete[0]) return { kind: "lecture", lecture: incomplete[0], reason: "continue" };
   return { kind: "lecture", lecture: lectures.at(-1)!, reason: "review" };
 }

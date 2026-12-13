@@ -1,18 +1,12 @@
 import type { ReactNode } from "react";
 
-import { apiUrl } from "../shared/api";
 import { assetPreviewUrl } from "./assetMedia";
-import {
-  AuthenticatedAssetLink,
-  AuthenticatedImage,
-  AuthenticatedVideo,
-} from "./AuthenticatedAsset";
-import type { CanvasBlock, LoginSession } from "../shared/types";
+import { ApiAssetLink, ApiImage, ApiVideo } from "./ApiAsset";
+import type { CanvasBlock } from "../shared/types";
 import { youtubeEmbedUrl } from "./youtubeEmbedUrl";
 
 type MediaBlockOptions = {
   className: string;
-  session: LoginSession;
   sourceMarker: ReactNode;
 };
 
@@ -23,7 +17,7 @@ export function renderAssetBlock(block: CanvasBlock, options: MediaBlockOptions)
   const caption = block.caption ?? "Course figure";
   return (
     <figure className={`${options.className} canvas-asset`} id={block.id} key={block.id}>
-      <AuthenticatedImage alt={caption} session={options.session} src={url} />
+      <ApiImage alt={caption} src={url} />
       <figcaption>
         {block.caption}
         {options.sourceMarker}
@@ -49,11 +43,9 @@ export function renderVideoBlock(block: CanvasBlock, options: MediaBlockOptions)
             title={title}
           />
         ) : nativeVideo ? (
-          <AuthenticatedVideo session={options.session} src={assetUrl} title={title} />
+          <ApiVideo src={assetUrl} title={title} />
         ) : (
-          <AuthenticatedAssetLink session={options.session} src={apiUrl(assetUrl)}>
-            Open video
-          </AuthenticatedAssetLink>
+          <ApiAssetLink src={assetUrl}>Open video</ApiAssetLink>
         )}
       </div>
       <figcaption>

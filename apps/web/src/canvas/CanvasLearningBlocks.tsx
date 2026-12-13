@@ -5,7 +5,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { MathText } from "./MathText";
 import { CheckpointSequence } from "./CheckpointSequence";
 import { useI18n } from "../i18n/i18n";
-import type { LearnerQuizAnswerResult } from "../shared/analyticsApi";
+import type { LearnerQuizAnswerResult } from "./quizAnswerApi";
 import type { LearnerQuizState } from "../lesson/learnerLessonStateTypes";
 import type { CanvasBlock } from "../shared/types";
 import { errorMessage } from "../shared/errorMessage";

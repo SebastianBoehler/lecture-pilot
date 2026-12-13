@@ -1,25 +1,21 @@
 import { useState } from "react";
 
-import { recordQuizAnswer, type LearnerQuizAnswerResult } from "../shared/analyticsApi";
+import { recordQuizAnswer, type LearnerQuizAnswerResult } from "./quizAnswerApi";
 import type { TutorMessageOptions } from "./canvasLearningActions";
 import { useI18n } from "../i18n/i18n";
 import { canonicalQuizId } from "./quizIdentity";
-import type { CanvasBlock, LearnerWorkspaceMode, LoginSession, Lecture } from "../shared/types";
+import type { CanvasBlock, Lecture } from "../shared/types";
 import { errorMessage } from "../shared/errorMessage";
 
 export function useCanvasLearningAttempts({
   courseId,
   lecture,
-  session,
-  workspaceMode,
   openChat,
   onPracticeSubmitted,
   onSendMessage,
 }: {
   courseId: string;
   lecture: Lecture;
-  session: LoginSession;
-  workspaceMode: LearnerWorkspaceMode;
   openChat: () => void;
   onPracticeSubmitted: (result: LearnerQuizAnswerResult) => void | Promise<void>;
   onSendMessage: (message: string, options?: TutorMessageOptions) => Promise<string | void>;
@@ -37,13 +33,10 @@ export function useCanvasLearningAttempts({
     const result = await recordQuizAnswer({
       courseId,
       lectureId: lecture.id,
-      attendance: lecture.attendance,
       attemptId,
       blockId: canonicalQuizId(block),
       optionIndex,
       publicationVersion,
-      session,
-      mode: workspaceMode,
     });
     await onPracticeSubmitted(result);
     openChat();

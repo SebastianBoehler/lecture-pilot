@@ -9,27 +9,19 @@ import type {
   ExamReadinessAttemptResult,
   ExamReadinessCheck,
   Lecture,
-  LearnerWorkspaceMode,
-  LoginSession,
-  UniversityCourse,
+  Course,
 } from "../shared/types";
 
 export function ExamReadinessPanel({
   course,
   lectures,
-  mode = "learner",
   onOpenLecture,
   onProgress,
-  session,
-  compact = false,
 }: {
-  course: UniversityCourse;
-  compact?: boolean;
+  course: Course;
   lectures: Lecture[];
-  mode?: LearnerWorkspaceMode;
   onOpenLecture: (lecture: Lecture) => void;
   onProgress?: () => void | Promise<void>;
-  session: LoginSession | null;
 }) {
   const { locale, t } = useI18n();
   const [check, setCheck] = useState<ExamReadinessCheck | null>(null);
@@ -43,10 +35,6 @@ export function ExamReadinessPanel({
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   async function startCheck() {
-    if (!session) {
-      setError(t("exam.signInRequired"));
-      return;
-    }
     setLoading(true);
     setError(null);
     setCheck(null);
@@ -54,7 +42,7 @@ export function ExamReadinessPanel({
     setAnswers({});
     setActiveQuestion(0);
     try {
-      setCheck(await getExamReadinessCheck(course.id, session, mode));
+      setCheck(await getExamReadinessCheck(course.id));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : t("exam.loadFailed"));
     } finally {
@@ -73,15 +61,13 @@ export function ExamReadinessPanel({
   }
 
   async function submitCheck() {
-    if (!check || !session) return;
+    if (!check) return;
     setSubmitting(true);
     setError(null);
     try {
       const result = await submitExamReadinessAttempt(
         course.id,
         answersForCheck(check, answers),
-        session,
-        mode,
         locale,
       );
       setAttemptResult(result);
@@ -117,23 +103,6 @@ export function ExamReadinessPanel({
       onSubmit={() => void submitCheck()}
     />
   ) : null;
-
-  if (compact) {
-    return (
-      <>
-        <button
-          ref={triggerRef}
-          className="refresh-button"
-          disabled={loading}
-          type="button"
-          onClick={openCheck}
-        >
-          {t("professor.preview.readiness")}
-        </button>
-        {modal}
-      </>
-    );
-  }
 
   return (
     <section

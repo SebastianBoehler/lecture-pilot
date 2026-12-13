@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import QRCode from "qrcode";
 import { useI18n } from "../i18n/i18n";
 import { useVersionUpdateActivity } from "../shell/VersionUpdateBoundary";
-import { lessonPath } from "../shell/appRoute";
+import { routePath } from "../shell/appRoute";
 import { useModalDialog } from "../shared/useModalDialog";
 import { pollUntil } from "../shared/polling";
 import { RecallCorrection } from "./RecallCorrection";
@@ -86,7 +86,10 @@ export function RecallDialog({
         );
         code = result.code;
         if (controller.signal.aborted) return;
-        const url = new URL(lessonPath(target.courseId, target.lectureId), window.location.origin);
+        const url = new URL(
+          routePath({ view: "lesson", courseId: target.courseId, lectureId: target.lectureId }),
+          window.location.origin,
+        );
         url.hash = `ink=${code}`;
         const qrImage = await QRCode.toDataURL(url.href, { width: 210, margin: 2 });
         if (controller.signal.aborted) return;

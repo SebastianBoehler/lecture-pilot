@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { MathText } from "./MathText";
-import { StaleQuizPublicationError, type LearnerQuizAnswerResult } from "../shared/analyticsApi";
+import { StaleQuizPublicationError, type LearnerQuizAnswerResult } from "./quizAnswerApi";
 import { useI18n } from "../i18n/i18n";
 import type { MessageKey } from "../i18n/i18nMessages";
 import type { LearnerQuizState } from "../lesson/learnerLessonStateTypes";

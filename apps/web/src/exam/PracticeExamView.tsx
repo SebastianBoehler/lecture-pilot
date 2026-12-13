@@ -14,23 +14,20 @@ import type {
   PracticeExamSolutionSheet,
 } from "./practiceExamTypes";
 import { PracticeExamSolutionSheet as SolutionSheetView } from "./PracticeExamSolutionSheet";
-import type { LoginSession } from "../shared/types";
 import { useModalDialog } from "../shared/useModalDialog";
 
 export function PracticeExamView({
   courseId,
   exam,
-  session,
   onClose,
 }: {
   courseId: string;
   exam: PracticeExam;
-  session: LoginSession;
   onClose: () => void;
 }) {
   const { t } = useI18n();
   const [answers, setAnswers] = useState<PracticeExamAnswers>(() =>
-    readPracticeExamDraft(session.username, courseId, exam.id),
+    readPracticeExamDraft(courseId, exam.id),
   );
   const [pdfBusy, setPdfBusy] = useState(false);
   const [reviewBusy, setReviewBusy] = useState(false);
@@ -45,14 +42,14 @@ export function PracticeExamView({
   function answer(questionId: string, value: PracticeExamAnswers[string]) {
     const next = { ...answers, [questionId]: value };
     setAnswers(next);
-    savePracticeExamDraft(session.username, courseId, exam.id, next);
+    savePracticeExamDraft(courseId, exam.id, next);
   }
 
   async function downloadPdf() {
     setPdfBusy(true);
     setError(null);
     try {
-      await savePracticeExamPdf(courseId, exam.id, session);
+      await savePracticeExamPdf(courseId, exam.id);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : t("practice.pdfFailed"));
     } finally {
@@ -68,13 +65,13 @@ export function PracticeExamView({
       setSubmittedAnswers(snapshot);
       if (!savedAttempt) {
         setSavedAttempt(
-          await savePracticeAttempt(courseId, exam.id, session, {
+          await savePracticeAttempt(courseId, exam.id, {
             id: submissionId,
             answers: snapshot,
           }),
         );
       }
-      setSolutions(await loadPracticeExamSolutions(courseId, exam.id, session));
+      setSolutions(await loadPracticeExamSolutions(courseId, exam.id));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : t("practice.solutions.loadFailed"));
     } finally {
@@ -86,7 +83,7 @@ export function PracticeExamView({
     setReviewBusy(true);
     setError(null);
     try {
-      const sheet = await loadPracticeExamSolutions(courseId, exam.id, session);
+      const sheet = await loadPracticeExamSolutions(courseId, exam.id);
       setAnswers(attempt.answers);
       setSubmittedAnswers(attempt.answers);
       setSavedAttempt(attempt);
@@ -102,7 +99,7 @@ export function PracticeExamView({
     setSolutionPdfBusy(true);
     setError(null);
     try {
-      await savePracticeExamSolutionPdf(courseId, exam.id, session);
+      await savePracticeExamSolutionPdf(courseId, exam.id);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : t("practice.solutions.pdfFailed"));
     } finally {
@@ -156,7 +153,6 @@ export function PracticeExamView({
           key={savedAttempt?.id ?? "unsaved"}
           courseId={courseId}
           examId={exam.id}
-          session={session}
           disabled={reviewBusy}
           onDelete={(id) => {
             if (savedAttempt?.id === id) setSavedAttempt(null);

@@ -4,7 +4,6 @@ import { CheckpointDrafts } from "../canvas/CheckpointDrafts";
 import { FocusedCheckpoint } from "./LearningEvidenceFlow";
 import { CheckpointGuidanceContext } from "../canvas/CheckpointGuidance";
 import { useCheckpointSupport } from "./useCheckpointSupport";
-import { useTeachingLanguage } from "../canvas/useTeachingLanguage";
 import { LessonControlRail } from "./LessonControlRail";
 import { useEffect, useRef, useState } from "react";
 
@@ -12,11 +11,10 @@ import { useI18n } from "../i18n/i18n";
 import { canvasWithPendingCheck } from "../canvas/canvasPendingCheck";
 import { LessonCanvas } from "./LessonCanvas";
 import { LessonAnnotations } from "./LessonAnnotations";
-import { ProfessorLearnerPreviewBanner } from "../professor/ProfessorLearnerPreviewBanner";
 import { reconcileCanvasLearnerState, type PublishedCanvasView } from "./publishedCanvasView";
 import { OutlinePanel } from "./LessonSidePanels";
 import { scrollToCanvasAnchor } from "../canvas/canvasNavigation";
-import type { LearnerQuizAnswerResult } from "../shared/analyticsApi";
+import type { LearnerQuizAnswerResult } from "../canvas/quizAnswerApi";
 import type { TutorMessageOptions } from "../canvas/canvasLearningActions";
 import type { LearnerLessonState } from "./learnerLessonStateTypes";
 import { getRecallTarget } from "./recallTarget";
@@ -32,15 +30,12 @@ import type {
   DocumentAnchorId,
   Lecture,
   LessonPanelMode,
-  LearnerWorkspaceMode,
-  LoginSession,
   WorkspaceResource,
 } from "../shared/types";
 
 export function LessonWorkspace({
   lecture,
   courseId,
-  session,
   canvasDocument,
   publishedCanvasView,
   canvasError,
@@ -53,9 +48,6 @@ export function LessonWorkspace({
   learnerState,
   learnerStateError,
   tutorModel,
-  previewMode = false,
-  draftMode = false,
-  workspaceMode = "learner",
   onSendMessage,
   onPracticeSubmitted,
   onTogglePanel,
@@ -63,7 +55,6 @@ export function LessonWorkspace({
 }: {
   lecture: Lecture;
   courseId: string;
-  session: LoginSession;
   canvasDocument: CanvasDocument | null;
   publishedCanvasView: PublishedCanvasView | null;
   canvasError: string | null;
@@ -76,9 +67,6 @@ export function LessonWorkspace({
   learnerState: LearnerLessonState | null;
   learnerStateError: string | null;
   tutorModel: string | null;
-  previewMode?: boolean;
-  draftMode?: boolean;
-  workspaceMode?: LearnerWorkspaceMode;
   onSendMessage: (message: string, options?: TutorMessageOptions) => Promise<string | void>;
   onPracticeSubmitted: (result: LearnerQuizAnswerResult) => void | Promise<void>;
   onTogglePanel: (mode: LessonPanelMode) => void;
@@ -87,7 +75,7 @@ export function LessonWorkspace({
   const { t } = useI18n();
   const layoutRef = useRef<HTMLElement>(null);
   const sidebar = useLessonSidebarWidth(layoutRef);
-  const support = useCheckpointSupport(courseId, lecture.id, session, workspaceMode, learnerState);
+  const support = useCheckpointSupport(courseId, lecture.id, learnerState);
   const waitingForState = Boolean(
     publishedCanvasView &&
     canvasDocument &&
@@ -99,14 +87,6 @@ export function LessonWorkspace({
         support.state.publication_version !== publishedCanvasView.publication_version)),
   );
   const focused = waitingForState || support.state?.pending_check?.focus_required === true;
-  const language = useTeachingLanguage(
-    courseId,
-    lecture.id,
-    session,
-    canvasDocument,
-    publishedCanvasView?.publication_version ?? null,
-    !focused && !draftMode,
-  );
   const layoutClass = focused
     ? "lesson-layout is-focused"
     : panelMode
@@ -121,17 +101,17 @@ export function LessonWorkspace({
   const learningAttempts = useCanvasLearningAttempts({
     courseId,
     lecture,
-    session,
-    workspaceMode,
     openChat: () => panelMode !== "chat" && onTogglePanel("chat"),
     onPracticeSubmitted,
     onSendMessage,
   });
-  const inkLecture = { courseId, lectureId: lecture.id, session };
-  const recallTarget =
-    previewMode || draftMode
-      ? undefined
-      : getRecallTarget(inkLecture, publishedCanvasView, focusedSectionId, activeAnchorId);
+  const inkLecture = { courseId, lectureId: lecture.id };
+  const recallTarget = getRecallTarget(
+    inkLecture,
+    publishedCanvasView,
+    focusedSectionId,
+    activeAnchorId,
+  );
   const [annotationRevision, setAnnotationRevision] = useState(0);
   const canvasLearnerState = reconcileCanvasLearnerState(publishedCanvasView, support.state);
 
@@ -165,23 +145,19 @@ export function LessonWorkspace({
     scrollToCanvasAnchor(targetId);
   }
 
+  const lessonKey = `${courseId}:${lecture.id}:${publishedCanvasView?.publication_version}`;
+
   return (
-    <CheckpointDrafts
-      key={`${session.tenant_id}:${session.username}:${workspaceMode}:${courseId}:${lecture.id}:${publishedCanvasView?.publication_version}`}
-      storageKey={`lecturepilot:drafts:${session.tenant_id}:${session.username}:${workspaceMode}:${courseId}:${lecture.id}:${publishedCanvasView?.publication_version}`}
-    >
+    <CheckpointDrafts key={lessonKey} storageKey={`lecturepilot:drafts:${lessonKey}`}>
       <main
         ref={layoutRef}
         style={sidebar.style}
         className={`${layoutClass}${sidebar.dragging ? " is-resizing-sidebar" : ""}`}
       >
         <section className="lesson-main">
-          {previewMode ? <ProfessorLearnerPreviewBanner /> : null}
-          {draftMode ? <p role="status">{t("lesson.draftPreview")}</p> : null}
           <LessonToolbar
             lecture={lecture}
-            languageControl={language.control}
-            resetDisabled={!canvasDocument || draftMode}
+            resetDisabled={!canvasDocument}
             onReset={onResetWorkspace}
           />
           {canvasError ? <p className="form-error">{canvasError}</p> : null}
@@ -219,31 +195,23 @@ export function LessonWorkspace({
             />
           ) : canvasDocument ? (
             <LessonAnnotations
-              enabled={!draftMode}
-              key={`${session.tenant_id}:${session.username}:${workspaceMode}:${courseId}:${lecture.id}:${publishedCanvasView?.publication_version}`}
+              key={lessonKey}
               courseId={courseId}
               lectureId={lecture.id}
-              session={session}
-              mode={workspaceMode}
               revision={navigationVersion + annotationRevision}
             >
               <LessonPredictions
                 courseId={courseId}
                 lectureId={lecture.id}
-                session={session}
-                mode={workspaceMode}
                 publicationVersion={canvasLearnerState.publicationVersion}
-                enabled={
-                  !draftMode &&
-                  canvasDocument.sections.some((section) =>
-                    section.blocks.some((block) => block.type === "prediction"),
-                  )
-                }
+                enabled={canvasDocument.sections.some((section) =>
+                  section.blocks.some((block) => block.type === "prediction"),
+                )}
               >
                 <CheckpointGuidanceContext.Provider value={canvasLearnerState.currentLearnerState}>
                   <LessonCanvas
                     canvasDocument={canvasWithPendingCheck(
-                      language.document ?? canvasDocument,
+                      canvasDocument,
                       canvasLearnerState.currentLearnerState?.pending_check,
                     )}
                     focusedSectionId={focusedSectionId}
@@ -253,11 +221,10 @@ export function LessonWorkspace({
                     navigationVersion={navigationVersion}
                     outlinePulseId={outlinePulse?.id ?? null}
                     outlinePulseVersion={outlinePulse?.version ?? 0}
-                    session={session}
                     quizStates={canvasLearnerState.quizStates}
                     publicationVersion={canvasLearnerState.publicationVersion}
                     onOpenResource={openWorkspaceResource}
-                    onSubmitCheckpoint={draftMode ? undefined : learningAttempts.submitCheckpoint}
+                    onSubmitCheckpoint={learningAttempts.submitCheckpoint}
                     onSubmitQuizAnswer={learningAttempts.submitQuiz}
                   />
                 </CheckpointGuidanceContext.Provider>
@@ -272,13 +239,10 @@ export function LessonWorkspace({
           </LessonControlRail>
         ) : null}
 
-        {!focused && !previewMode && !draftMode && publishedCanvasView ? (
-          <LessonInkPair lecture={inkLecture} />
-        ) : null}
+        {!focused && publishedCanvasView ? <LessonInkPair lecture={inkLecture} /> : null}
         {!focused && panelMode === "chat" ? (
           <TutorDrawer
-            key={JSON.stringify([courseId, lecture.id, workspaceMode])}
-            readOnlyNotice={draftMode ? t("lesson.draftTutor") : undefined}
+            key={JSON.stringify([courseId, lecture.id])}
             messages={messages}
             recallTarget={recallTarget}
             onRecallSaved={() => setAnnotationRevision((revision) => revision + 1)}
@@ -300,8 +264,6 @@ export function LessonWorkspace({
         {!focused && panelMode === "files" ? (
           <WorkspaceFilesPanel
             canvasDocument={canvasDocument}
-            mode={workspaceMode}
-            session={session}
             selectedResource={selectedResource}
             onClose={() => onTogglePanel("files")}
             onSelectResource={selectWorkspaceResource}

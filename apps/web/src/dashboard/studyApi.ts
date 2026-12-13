@@ -1,8 +1,6 @@
 import { apiUrl, readApiError } from "../shared/api";
-import { authRequestInit, learnerRequestInit } from "../shared/authz";
-import type { LearnerWorkspaceMode, LoginSession } from "../shared/types";
 
-export type CourseSearchHit = {
+type CourseSearchHit = {
   lecture_id: string;
   lecture_title: string;
   section_id: string;
@@ -24,12 +22,11 @@ function coursePath(courseId: string, suffix: string) {
 export async function searchCourse(
   courseId: string,
   query: string,
-  session: LoginSession,
   signal?: AbortSignal,
 ): Promise<CourseSearchResult> {
   const response = await fetch(
     coursePath(courseId, `/search?${new URLSearchParams({ q: query })}`),
-    authRequestInit(session, { signal }),
+    { signal },
   );
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) throw new Error(readApiError(payload, "Search failed."));
@@ -37,40 +34,25 @@ export async function searchCourse(
   return payload;
 }
 
-export async function recordCourseVisit(
-  courseId: string,
-  session: LoginSession,
-): Promise<CourseVisit | null> {
-  const response = await fetch(
-    coursePath(courseId, "/visits"),
-    authRequestInit(session, { method: "POST" }),
-  );
+export async function recordCourseVisit(courseId: string): Promise<CourseVisit | null> {
+  const response = await fetch(coursePath(courseId, "/visits"), { method: "POST" });
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) throw new Error(readApiError(payload, "Visit could not be recorded."));
   return isCourseVisit(payload, courseId) ? payload : null;
 }
 
-export async function recordLectureVisit(
-  courseId: string,
-  lectureId: string,
-  session: LoginSession,
-): Promise<void> {
+export async function recordLectureVisit(courseId: string, lectureId: string): Promise<void> {
   const response = await fetch(
     coursePath(courseId, `/lectures/${encodeURIComponent(lectureId)}/visits`),
-    authRequestInit(session, { method: "POST" }),
+    { method: "POST" },
   );
   if (!response.ok) throw new Error("Lecture visit could not be recorded.");
 }
 
-export async function downloadLectureNotes(
-  courseId: string,
-  lectureId: string,
-  session: LoginSession,
-  mode: LearnerWorkspaceMode = "learner",
-): Promise<void> {
+export async function downloadLectureNotes(courseId: string, lectureId: string): Promise<void> {
   const response = await fetch(
     coursePath(courseId, `/lectures/${encodeURIComponent(lectureId)}/notes.md`),
-    learnerRequestInit(session, mode),
+    {},
   );
   if (!response.ok) {
     const payload = await response.json().catch(() => null);

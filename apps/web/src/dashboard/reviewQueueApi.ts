@@ -1,28 +1,23 @@
 import { apiUrl, readApiError } from "../shared/api";
-import { authRequestInit } from "../shared/authz";
 import type {
   CourseReviewQueue,
   GateReviewOpening,
   GateReviewQueueItem,
   ReviewQueueItem,
 } from "./reviewQueueTypes";
-import type { LoginSession } from "../shared/types";
 
-export async function getReviewQueue(courseId: string, session: LoginSession) {
-  const response = await fetch(
-    apiUrl(`/courses/${courseId}/review-queue`),
-    authRequestInit(session),
-  );
+export async function getReviewQueue(courseId: string) {
+  const response = await fetch(apiUrl(`/courses/${courseId}/review-queue`), {});
   const payload: unknown = await response.json();
   if (!response.ok) throw new Error(readApiError(payload, "Review queue loading failed."));
   if (!isReviewQueue(payload, courseId)) throw new Error("Review queue response is invalid.");
   return payload;
 }
 
-export async function openGateReview(item: GateReviewQueueItem, session: LoginSession) {
+export async function openGateReview(item: GateReviewQueueItem) {
   const response = await fetch(
     apiUrl(`/courses/${item.course_id}/review-queue/gates/${item.lecture_id}/${item.gate_id}/open`),
-    authRequestInit(session, { method: "POST" }),
+    { method: "POST" },
   );
   const payload: unknown = await response.json();
   if (!response.ok) throw new Error(readApiError(payload, "Gate review opening failed."));

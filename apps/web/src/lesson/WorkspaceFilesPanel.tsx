@@ -2,29 +2,20 @@ import { useI18n } from "../i18n/i18n";
 import { useMemo } from "react";
 
 import { assetPreviewUrl } from "../canvas/assetMedia";
-import { AuthenticatedImage } from "../canvas/AuthenticatedAsset";
+import { ApiImage } from "../canvas/ApiAsset";
 import { LessonDrawerClose } from "./LessonDrawerClose";
 import { NotesExportButton } from "./NotesExportButton";
 import { WorkspaceFileTree } from "./WorkspaceFileTree";
-import type {
-  CanvasDocument,
-  LearnerWorkspaceMode,
-  LoginSession,
-  WorkspaceResource,
-} from "../shared/types";
+import type { CanvasDocument, WorkspaceResource } from "../shared/types";
 import { buildWorkspaceTree } from "./workspaceTree";
 
 export function WorkspaceFilesPanel({
   canvasDocument,
-  mode,
-  session,
   selectedResource,
   onClose,
   onSelectResource,
 }: {
   canvasDocument: CanvasDocument | null;
-  mode: LearnerWorkspaceMode;
-  session: LoginSession;
   selectedResource: WorkspaceResource | null;
   onClose: () => void;
   onSelectResource: (resource: WorkspaceResource) => void;
@@ -42,7 +33,7 @@ export function WorkspaceFilesPanel({
         <h2>Workspace files</h2>
         {canvasDocument ? (
           <>
-            <WorkspacePreview selectedResource={selectedResource} session={session} />
+            <WorkspacePreview selectedResource={selectedResource} />
             <details className="workspace-browser">
               <summary>{t("files.browse")}</summary>
               <WorkspaceFileTree
@@ -54,8 +45,6 @@ export function WorkspaceFilesPanel({
             <NotesExportButton
               courseId={canvasDocument.course_id}
               lectureId={canvasDocument.lecture_id}
-              mode={mode}
-              session={session}
             />
           </>
         ) : (
@@ -66,13 +55,7 @@ export function WorkspaceFilesPanel({
   );
 }
 
-function WorkspacePreview({
-  selectedResource,
-  session,
-}: {
-  selectedResource: WorkspaceResource | null;
-  session: LoginSession;
-}) {
+function WorkspacePreview({ selectedResource }: { selectedResource: WorkspaceResource | null }) {
   if (!selectedResource)
     return <p className="drawer-note">Open a source from the canvas, or browse the files below.</p>;
   return (
@@ -89,9 +72,8 @@ function WorkspacePreview({
         selectedResource.kind === "video" ? (
           <VideoPreview label={selectedResource.label} url={selectedResource.url} />
         ) : (
-          <AuthenticatedImage
+          <ApiImage
             alt={selectedResource.label}
-            session={session}
             src={assetPreviewUrl(selectedResource.url, selectedResource.path)}
           />
         )
