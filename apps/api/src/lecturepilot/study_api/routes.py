@@ -9,6 +9,8 @@ from lecturepilot.study_api import (
     routes_knowledge,
     routes_mocks,
     routes_plan,
+    routes_progress,
+    routes_tutor,
     routes_worksheets,
 )
 from lecturepilot.study_api.context import StudyServices
@@ -26,5 +28,13 @@ def register_study_routes(app: FastAPI, models: StudyModels | None = None) -> No
     if not hasattr(app.state, "ingestion"):
         app.state.ingestion = ingestion_service(app)
     register_error_handlers(app)
-    for module in (routes_attempts, routes_knowledge, routes_mocks, routes_plan, routes_worksheets):
+    for module in (
+        routes_attempts,
+        routes_knowledge,
+        routes_mocks,
+        routes_plan,
+        routes_progress,
+        routes_tutor,
+        routes_worksheets,
+    ):
         app.include_router(module.router)

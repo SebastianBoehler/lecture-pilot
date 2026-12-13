@@ -1,0 +1,109 @@
+"""Progress (observed-only views) and the experimental shadow-model diagnostics.
+
+Progress is `study/views.py`'s shape plus coverage fractions and a `self_graded` section:
+self-marked successes that no grade verified schedule reviews but earn no mastery credit,
+so they are counted apart rather than hidden.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends
+
+from lecturepilot.study.shadow_models import ShadowPrediction, shadow_models
+from lecturepilot.study.views import CalibrationRow, Coverage, ErrorLogEntry, OffloadingCounts
+from lecturepilot.study.views import derive_views
+from lecturepilot.study_api.concept_views import concepts_view, self_graded_pass
+from lecturepilot.study_api.context import study_store
+from lecturepilot.study_api.item_wire import Wire
+from lecturepilot.study_api.knowledge_models import ConceptView
+from lecturepilot.study_api.plan_entries import course_plan
+from lecturepilot.study_api.store import StudyStore, now
+
+router = APIRouter(prefix="/courses/{course_id}/study")
+Store = Annotated[StudyStore, Depends(study_store)]
+
+
+class CoverageView(Wire):
+    detail: Coverage
+    by_weight: float  # share of exam weight with any pass (0..1)
+    independent_weight: float  # share with an independent pass
+    demonstrated_weight: float  # share demonstrated after a delay
+    touched_weight: float  # share attempted at least once
+
+
+class SelfGraded(Wire):
+    passes: int  # unverified self-marked full-rubric successes
+    verified_passes: int  # full credit confirmed by a grade
+    by_concept: dict[str, int]
+
+
+class ProgressView(Wire):
+    coverage: CoverageView
+    calibration: list[CalibrationRow]
+    offloading: OffloadingCounts
+    error_log: list[ErrorLogEntry]
+    self_graded: SelfGraded
+    concepts: list[ConceptView]
+
+
+class DiagnosticsView(Wire):
+    experimental: bool = True
+    as_of: datetime
+    log_loss: dict[str, float | None]
+    predictions: list[ShadowPrediction]
+    fsrs_retrievability: dict[str, float]
+    elo_theta: dict[str, float]
+    elo_b: dict[str, float]
+
+
+@router.get("/progress")
+def progress(course_id: str, store: Store) -> ProgressView:
+    snapshot = store.require_snapshot(course_id)
+    state = store.state(course_id)
+    views = derive_views(state, snapshot)
+    total = views.coverage.total_weight or 0.0
+    touched = sum(c.exam_weight for c in views.coverage.concepts if c.attempts)
+
+    def share(weight: float) -> float:
+        return weight / total if total else 0.0
+
+    items = {i.id: i for i in [*snapshot.items, *snapshot.item_history]}
+    self_passes = [a for a in state.committed() if self_graded_pass(a, items.get(a.item_id))]
+    lessons = {c.id for c in snapshot.concepts if store.paths(course_id).lesson(c.id).is_file()}
+    concepts = concepts_view(snapshot, state, course_plan(store, course_id), lessons).concepts
+    return ProgressView(
+        coverage=CoverageView(
+            detail=views.coverage,
+            by_weight=share(views.coverage.weight_with_any_pass),
+            independent_weight=share(views.coverage.weight_with_independent_pass),
+            demonstrated_weight=share(views.coverage.weight_demonstrated),
+            touched_weight=share(touched),
+        ),
+        calibration=views.calibration,
+        offloading=views.offloading,
+        error_log=views.error_log,
+        self_graded=SelfGraded(
+            passes=len(self_passes),
+            verified_passes=sum(1 for a in state.committed() if a.full_credit),
+            by_concept=dict(Counter(c for a in self_passes for c in a.concept_ids)),
+        ),
+        concepts=concepts,
+    )
+
+
+@router.get("/diagnostics")
+def diagnostics(course_id: str, store: Store) -> DiagnosticsView:
+    at = now()
+    report = shadow_models(store.state(course_id, at), at)
+    return DiagnosticsView(
+        as_of=report.as_of,
+        log_loss=report.log_loss,
+        predictions=report.predictions,
+        fsrs_retrievability=report.fsrs_retrievability,
+        elo_theta=report.elo_theta,
+        elo_b=report.elo_b,
+    )
