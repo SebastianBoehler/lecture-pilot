@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from contextvars import ContextVar
 import os
 
-import httpx2 as httpx
+from httpx2 import AsyncClient, HTTPError, Response
 from anthropic import AsyncAnthropic, APIError as AnthropicAPIError
 from openai import APIError, AsyncOpenAI
 from pydantic_ai.exceptions import ModelAPIError
@@ -98,7 +98,7 @@ class MeteredModel(WrapperModel):
                 timeout=NATIVE_REQUEST_TIMEOUT_SECONDS,
                 before_request=before_request,
             )
-        except (ModelAPIError, APIError, AnthropicAPIError, httpx.HTTPError, TimeoutError) as exc:
+        except (ModelAPIError, APIError, AnthropicAPIError, HTTPError, TimeoutError) as exc:
             raise ModelExecutionError(
                 model_provider_error_message(
                     exc,
@@ -143,7 +143,7 @@ async def native_model(
         raise ProviderConfigurationError(f"{settings.api_key_env} is required.")
     response_usage: ContextVar[dict | None] = ContextVar("native_provider_usage", default=None)
 
-    async def observe_response(response: httpx.Response):
+    async def observe_response(response: Response):
         from lecturepilot.llm.model_rate_limits import observe_provider_response
 
         observe_provider_response(settings.model, response)
@@ -159,7 +159,7 @@ async def native_model(
             if settings.provider == "openrouter"
             else os.environ.get("OPENAI_BASE_URL")
         )
-        async with httpx.AsyncClient(event_hooks={"response": [observe_response]}) as http_client:
+        async with AsyncClient(event_hooks={"response": [observe_response]}) as http_client:
             async with AsyncOpenAI(
                 api_key=api_key, base_url=base_url, max_retries=0, http_client=http_client
             ) as client:

@@ -5,10 +5,6 @@ import httpx2
 import pytest
 from anthropic import AsyncAnthropic
 from pydantic_ai import Agent
-from pydantic_ai.models.google import GoogleModel
-from pydantic_ai.models.openai import OpenAIResponsesModel
-from pydantic_ai.providers.google import GoogleProvider
-from pydantic_ai.providers.openai import OpenAIProvider
 
 from lecturepilot.llm.model_usage import ModelUsageRecorder
 from lecturepilot.llm.native_completion import native_completion
@@ -36,12 +32,11 @@ def test_anthropic_tiers_and_sampling(monkeypatch):
         assert "temperature" not in options
 
 
-async def complete(settings, recorder, model=None):
+async def complete(settings, recorder):
     return await native_completion(
         settings=settings,
         stage="items",
         recorder=recorder,
-        model=model,
         messages=[
             {"role": "system", "content": "Extract items."},
             {"role": "user", "content": "Lesson", "cache_boundary": True},
@@ -157,19 +152,30 @@ async def test_native_image_transport(provider, monkeypatch, tmp_path):
             },
         )
 
-    async with httpx2.AsyncClient(transport=httpx2.MockTransport(respond), timeout=120) as http:
-        if provider == "openai":
-            monkeypatch.setenv("OPENAI_API_KEY", "fake")
-            model = OpenAIResponsesModel(
-                "gpt-4.1", provider=OpenAIProvider(api_key="fake", http_client=http)
-            )
-        else:
-            monkeypatch.setenv("GEMINI_API_KEY", "fake")
-            model = GoogleModel(
-                "gemini-3.1-flash-lite", provider=GoogleProvider(api_key="fake", http_client=http)
-            )
-        settings = ProviderRegistry(f"{provider}/{model.model_name}").require_ready([])
-        assert await complete(settings, ModelUsageRecorder(tmp_path), model) == {"number": 1}
+    transport = httpx2.MockTransport(respond)
+    if provider == "openai":
+        monkeypatch.setenv("OPENAI_API_KEY", "fake")
+        model_id = "gpt-4.1"
+        monkeypatch.setattr(
+            "lecturepilot.llm.native_provider.AsyncClient",
+            partial(httpx2.AsyncClient, transport=transport),
+        )
+    else:
+        from google import genai
+
+        monkeypatch.setenv("GEMINI_API_KEY", "fake")
+        model_id = "gemini-3.1-flash-lite"
+        create_client = genai.Client
+
+        def local_client(*, api_key, http_options):
+            http_options.httpx_async_client = httpx2.AsyncClient(transport=transport, timeout=120)
+            return create_client(api_key=api_key, http_options=http_options)
+
+        monkeypatch.setattr(genai, "Client", local_client)
+    settings = ProviderRegistry(f"{provider}/{model_id}").require_ready([])
+    recorder = ModelUsageRecorder(tmp_path)
+    assert await complete(settings, recorder) == {"number": 1}
+    assert json.loads(recorder.path.read_text())["total_tokens"] == 15
 
 
 async def test_anthropic_stream_preserves_deltas_and_usage(monkeypatch, tmp_path):
