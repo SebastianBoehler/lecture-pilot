@@ -13,6 +13,7 @@ Bastani et al. PNAS 2025 · Kestin et al. Sci Rep 2025 · Tutor CoPilot (Wang et
 ### Human-learner trials
 
 **1. Li, Bray, Martin, … H. Bastani, … Zhu. "Instructor-designed AI improves learning in a randomized trial across 19 universities."** arXiv 2611.19099, 14 Nov 2026. Preprint. https://arxiv.org/abs/2611.19099
+
 - Design: a preregistered cluster RCT. 55 classes were randomized, with control classes deferred by one term. About 7,200 students in mostly applied-STEM courses took part from spring 2025 to spring 2026.
 - Tools: instructors built their own AI tools, including Socratic coaches in 19 classes, practice and exam-prep tutors in 18, and course navigators in 25.
 - Results: on proctored, in-person, AI-proof exams, the effect was +0.32 SD at the student level (95% CI 0.06–0.59) and +0.26 SD at the class level. Engagement and satisfaction did not change.
@@ -20,6 +21,7 @@ Bastani et al. PNAS 2025 · Kestin et al. Sci Rep 2025 · Tutor CoPilot (Wang et
 - **Implication:** course-specific grounding and exam-aligned practice are the plausible active ingredients. This supports the "your materials, your exam" positioning. Satisfaction and engagement are not usable proxies for learning, so evaluate on closed-book, exam-format items.
 
 **2. LearnLM Team, Google & Eedi. "Measuring the impact of AI tutoring, from near transfer to standardised tests: An expanded RCT in UK mathematics classrooms."** Report dated 29 Oct 2026, covered by the press on 9–10 Dec. Company technical report, preregistered as AEARCTR-0018079. https://services.google.com/fh/files/misc/learnlm_oct26.pdf
+
 - Design: N = 1,179 students in Years 8–10 at 10 schools over 10 weeks. Four arms followed a wrong answer: standard remediation, expert human tutor, supervised Gemini, and supervised Gemini plus a personalized learner-history summary.
 - Near-term results: tutoring beat remediation on immediate correction and near transfer. On the mid-trial quiz, AI with personalized context scored 63.5% against 59.6% for remediation. On questions returning after more than 7 days, all tutored arms scored about 59–60%, against 47.6% for remediation.
 - Standardized test: there was **no gain on Star Maths**. AI with question context scored −0.01 SD [−0.15, +0.14], AI with personalized context +0.02 SD, and expert human tutors −0.09 SD.
@@ -28,32 +30,38 @@ Bastani et al. PNAS 2025 · Kestin et al. Sci Rep 2025 · Tutor CoPilot (Wang et
 - **Implication:** an exam-prep tutor must manage a depth-versus-breadth budget against the exam date and syllabus coverage. Pasting learner history into the prompt is not personalization. Treat a learner model as useful only when it changes the next task.
 
 **3. Yang, Van Alstyne, Dellarocas. "When AI Tutors Speak: Evidence from a Randomized Field Experiment."** arXiv 2609.23958, 21 Sep 2026. Preprint, preregistered. https://arxiv.org/abs/2609.23958
+
 - Design: 86 online-MBA corporate-finance students were randomized to a structured tutor grounded in course materials or to a holdout that kept free consumer AI.
 - Results: tutored students gained +6.63 points (p = .007). Answers reaching relational quality rose from 8% to 49%, against 8% to 27% in the holdout. The final exam moved +2.6/100 in the same direction.
 - Voice versus text, varied within students, made no learning difference. Voice cost 2.8× as much and students preferred it.
 - **Implication:** the right comparator for a standalone tutor is "student plus ChatGPT", not "no AI". Pedagogical structure beats a humanlike modality, so deprioritize voice for learning claims.
 
 **4. Chung, Zhang, Kung, H. Bastani, O. Bastani. "Effective Personalized AI Tutors via LLM-Guided Reinforcement Learning."** arXiv 2608.16907 (page shows v1 dated 10 Jul 2026). Preprint. https://arxiv.org/abs/2608.16907
+
 - Design: 1,047 students at 10 Taipei high schools in a 5-month Python course were individually randomized, and 770 were analyzed. Both arms used the same guarded chatbot. Treatment added RL-based problem sequencing that used LLM-judged chat quality (answer-seeking versus explanation-seeking), estimated serious attempts and code-edit traces.
 - Result: unassisted final exam +0.15 SD (SE 0.07). Mediation analysis points to engagement.
 - **Implication:** the learner model has shown causal value in **choosing the next problem**, not in rewriting chat replies. Log behavioural signals (attempt seriousness, answer-seeking) and feed them to the sequencer.
 
 **5. Harrison, Khowaja, Dobson, Uwimpuhwe, Higgins. "Evaluating AI Tutoring at the Speed of Innovation: Practitioner-Led Micro-Randomised Trials … in GCSE Science."** arXiv 2609.14789, 13 Sep 2026. Preprint. https://arxiv.org/abs/2609.14789
+
 - Design: a 4-week trial of an AI revision platform (Medly) against business-as-usual self-directed revision. 929 students took the baseline and 644 completed post-testing, so attrition was 30.7%.
 - Result: Hedges' g = 0.33 [0.18, 0.48] on curriculum-aligned, non-standardized tests.
 - **Implication:** AI-supported exam revision can beat self-directed revision. The study's fast, small micro-RCT model fits an open-source project's evaluation budget.
 
 **6. Asher, Cao, Carvalho. "Turning Errors into Successes: Designing LLM Tutoring Around Scaffolded Error Correction."** arXiv 2611.20061, 15 Nov 2026. Preprint, preregistered. https://arxiv.org/abs/2611.20061
+
 - Design: 400 adults practiced setting up constraint equations.
 - Results: Socratic error-resolution dialogue gave +0.24 SD on a practice-aligned posttest compared with explanations. It took about twice as long. Personalized LLM explanations were no better than generic ones, and neither beat simply showing the correct answer. There was no delayed test.
 - **Implication:** after an error, have the learner repair it in dialogue. Do not spend effort on polished personalized explanations as such.
 
 **7. Maier, Schwabe, Schneider, Feuerriegel. "Designing Against Deskilling: Metacognitive Feedback Reduces Cognitive Offloading to LLM Assistants."** arXiv 2609.20143, 17 Sep 2026. Preprint, preregistered. https://arxiv.org/abs/2609.20143
+
 - Design: N = 704 online participants in a 2×2 design plus a no-AI control, practicing fractions with an assistant that gave answers on request.
 - Results: metacognitive feedback about the consequences of offloading cut answer offloading (OR 0.47) and improved the unaided test (OR 1.51). An effort-based reward did nothing.
 - **Implication:** show learners their own offloading pattern next to their unaided accuracy. Do not gamify abstinence.
 
 **8. Rismanchian, Uzun, Matayoshi, Cosyn, Kurd-Misto. "Faster Completion, Less Learning…"** arXiv 2605.21629, v3 13 Jul 2026. Preprint; quasi-experimental ALEKS panel data. https://arxiv.org/abs/2605.21629
+
 - Time on task: after ChatGPT's release, college time on AI-susceptible word problems fell 26.9% over 11 quarters. The divergence vanished under proctoring.
 - Proctored retention items showed a 25% drop in the odds of a correct answer, while unproctored items moved in the opposite direction.
 - **Implication:** in-app correctness on unproctored practice is inflated. Mastery claims need closed-book attempts, and a sudden drop in time on task is a warning signal.
@@ -61,21 +69,25 @@ Bastani et al. PNAS 2025 · Kestin et al. Sci Rep 2025 · Tutor CoPilot (Wang et
 ### Mechanism and observational evidence
 
 **9. Ahtisham, Vanacore, …, Kizilcec. "Examining Variation in How Guided AI Tutors Resolve Student Impasses."** arXiv 2609.38346, 29 Sep 2026. Preprint. https://arxiv.org/abs/2609.38346
+
 - Data: 1,260 real chemistry-tutor sessions.
 - Results: each extra impasse turn lowered the odds of recovery (AOR 0.873). Repeated scripted Socratic questions became less useful as the impasse deepened, while directly addressing the error became more useful (AOR 1.14). Recovery was 39.8% when the tutor addressed the error and 28.1% after a repeated scripted question.
 - **Implication:** set an escalation rule. After about 2 failed guiding turns, address the specific error or show one worked step.
 
 **10. Kobler, Clemson, Sun, Kummerfeld. "Your Students Don't Use LLMs Like You Wish They Did."** ACL 2026; arXiv 2604.23486. https://arxiv.org/abs/2604.23486
+
 - Data: 12,650 messages in 4 courses.
 - Findings: students mostly extract answers, and use spikes near deadlines. Deployment context predicts usage more than system design does.
 - **Implication:** design for the cramming window. Apply guardrails turn by turn, since evaluating whole dialogues misses answer extraction.
 
 **11. Eleftheriou, Pallis, Constantinides. "Confidence Without Competence in AI-Assisted Knowledge Work."** arXiv 2604.09444, Apr 2026. Preprint. https://arxiv.org/abs/2604.09444
+
 - Design: N = 85 participants.
 - Results: a standard LLM gave the highest perceived understanding and the lowest objective learning. Guided hints gave the largest gains.
 - **Implication:** never use self-rated understanding as mastery. Show learners their predicted versus actual scores.
 
 **12. Fan, Tang, …, Gašević. "Beware of Metacognitive Laziness."** BJET 56(2), 2025; arXiv 2412.09315. Peer-reviewed. https://arxiv.org/abs/2412.09315
+
 - Design: 117 university students randomized to ChatGPT, a human expert, writing analytics or no support.
 - Results: ChatGPT improved essay scores but did not improve knowledge gain or transfer.
 - **Implication:** product quality and learning are separate outcomes.
@@ -83,45 +95,55 @@ Bastani et al. PNAS 2025 · Kestin et al. Sci Rep 2025 · Tutor CoPilot (Wang et
 ### Evaluating tutors, benchmarks and learner models
 
 **13. Domínguez Figaredo & Fernández De la Cruz. "The learner who does not learn: when optimizing a pedagogical metric degrades LLM tutoring."** arXiv 2610.12125, v2 9 Dec 2026. Preprint. https://arxiv.org/abs/2610.12125
+
 - Result: fine-tuning raised the automated pedagogy metric, while blind ratings by 31 educators fell from 4.46 to 3.03.
 - **Implication:** never optimize prompts or models against one LLM-judged score.
 
 **14. Fan, Deng, et al. "Rethinking LLM-Judged Helpfulness as a Pedagogy Signal."** arXiv 2607.28128, Jul 2026. Preprint, preregistered. https://arxiv.org/abs/2607.28128
+
 - Findings: helpfulness ratings could not separate answer-giving from pedagogical policies. Answer-revealing turns were followed by less independent student work.
 - **Implication:** pair a pedagogy rubric with deterministic leakage detectors in CI.
 
 **15. Li, Macina, Geiping, Sachan. "Optimizing Tutor LLMs for Pedagogy While Maintaining Student Engagement."** arXiv 2612.14193, 9 Dec 2026. Preprint, simulated learners only. https://arxiv.org/abs/2612.14193
+
 - Method: simulated students that can quit, plus an engagement reward. The authors report less solution leakage. No human learners were tested.
 - **Implication:** include a disengaging or quitting learner in simulator tests.
 
 **16. Srinivasa et al. (Scale AI). "TutorBench."** arXiv 2510.02663, Oct 2025. https://arxiv.org/abs/2510.02663
+
 - Data: 1,490 expert-written samples.
 - Result: no frontier model scored above 56%, and all models passed fewer than 60% of the diagnose/guide criteria.
 
 **17. Adak et al. "Do LLM Tutors Actually Teach?"** arXiv 2610.15692, Oct 2026. Survey. https://arxiv.org/abs/2610.15692
+
 - Finding: evidence is thinnest for tutoring that is conditioned on the learner and for delayed retention or transfer.
 
 **18. He et al. "CoLearn."** arXiv 2609.21154 (EMNLP 2026). https://arxiv.org/abs/2609.21154
+
 - Method: BKT with the LLM as the observation function.
 - Evidence: only preference ratings (68–69%) and persona simulations, with no learning outcome.
 
 **19. AlRabah et al. "InstructKG."** arXiv 2602.17111, v2 Nov 2026. https://arxiv.org/abs/2602.17111
+
 - Method: builds prerequisite and part-of graphs from lecture materials. I verified no quantitative results.
 - **Implication:** keep an explicit, inspectable prerequisite graph and mastery state outside the LLM. Graph edges extracted by an LLM need validation, because reversed prerequisites are a known failure.
 
 ### Generated questions and feedback
 
 **20. An & Wang. "Student Use of LLMs and the Limits of AI-Generated Question Difficulty in Data Science Courses."** arXiv 2609.27063, Sep 2026. https://arxiv.org/abs/2609.27063
+
 - Data: 7,888 responses to 311 LLM-written retrieval MCQs.
 - Results: the LLM's difficulty labels and Bloom levels did not predict empirical difficulty (ρ = 0.06 and 0.02).
 - **Implication:** calibrate difficulty from learner responses, using IRT-style item statistics, not LLM labels.
 
 **21. Zhao, Jiao, Xu. "Beyond Score Accuracy: … Diagnostic Quality of LLM-Generated Structured Assessment."** arXiv 2610.09460, Oct 2026. https://arxiv.org/abs/2610.09460
+
 - Data: 3,041 CS answers.
 - Results: LLM feedback flagged misconceptions in 5–7% of cases, against 15–31% for teachers. Its tone was uniformly positive and its rubric sub-scores were redundant (r = 0.82–0.99).
 - **Implication:** require an explicit misconception diagnosis and severity-calibrated feedback in the grading schema. Audit those fields, not just score agreement.
 
 **22. An et al. "LLM-Generated Retrieval Practice Questions."** arXiv 2507.05629, 2025.
+
 - Design: about 60 students, not randomized.
 - Result: 89% versus 73%.
 - This is weak evidence. I found no randomized delayed-test study of LLM-generated retrieval questions.
@@ -129,6 +151,7 @@ Bastani et al. PNAS 2025 · Kestin et al. Sci Rep 2025 · Tutor CoPilot (Wang et
 ### Vendor studies and meta-analyses
 
 **23. OpenAI, "Understanding AI and learning outcomes."** 4 Mar 2026. Vendor-reported. https://openai.com/index/understanding-ai-and-learning-outcomes/
+
 - Study Mode RCT: over 300 college students. Microeconomics scores were about 15% higher than a no-AI control, while neuroscience showed no distinguishable difference. OpenAI calls the results early.
 - **Google, "AI in Education Report" (Nov 2026):**
   - It cites a Japanese undergraduate Guided Learning RCT: a 4.5-hour session gave +0.14 SD against internet plus PDFs.
@@ -138,8 +161,9 @@ Bastani et al. PNAS 2025 · Kestin et al. Sci Rep 2025 · Tutor CoPilot (Wang et
 - **Anthropic:** I found no outcome study of Claude's learning mode.
 
 **24. Meta-analyses.**
+
 - **Wang & Fan (HSSC 2025, g = 0.867) was retracted on 22 Apr 2026** over discrepancies in the meta-analysis, so do not cite it. Wu et al. (HSSC 13, Dec 2026; 35 studies from 2022–2024, N = 4,193) report g = 0.670. Most included studies are short and measure immediate outcomes. https://ideas.repec.org/a/pal/palcom/v13y2026i1d10.1057_s41599-026-07019-z.html
-- Wei, *Front. Psychol.* 17:2029407 (11 Nov 2026), a mini-review: none of the 12 studies measured assisted, immediate unaided and delayed unaided performance with verified AI exclusion. In Barcaui 2025, ChatGPT users scored lower at day 45 (d = 0.68, 85 completers). https://pmc.ncbi.nlm.nih.gov/articles/PMC13797729/
+- Wei, _Front. Psychol._ 17:2029407 (11 Nov 2026), a mini-review: none of the 12 studies measured assisted, immediate unaided and delayed unaided performance with verified AI exclusion. In Barcaui 2025, ChatGPT users scored lower at day 45 (d = 0.68, 85 completers). https://pmc.ncbi.nlm.nih.gov/articles/PMC13797729/
 
 ## 3. Synthesis: design principles for durable learning rather than offloading
 
