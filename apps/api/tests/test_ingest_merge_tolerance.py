@@ -67,3 +67,19 @@ def test_candidates_left_after_the_follow_up_become_their_own_concepts(tmp_path)
     concepts = asyncio.run(merge_candidates(runner, paths(tmp_path), candidates))
     rnn = next(c for c in concepts if c["candidate_ids"] == ["c"])
     assert (rnn["title"], rnn["kind"]) == ("RNN", "procedure")
+
+
+def test_new_groups_with_an_existing_title_join_that_concept(tmp_path):
+    first = {"a": candidate("a", "Poisson"), "b": candidate("b", "Binomial")}
+    runner = Runner([{"groups": [group("Poisson-Verteilung", ["a"]), group("Binomial", ["b"])]}])
+    knowledge = paths(tmp_path)
+    asyncio.run(merge_candidates(runner, knowledge, first))
+    more = {**first, "c": candidate("c", "Poisson 2"), "d": candidate("d", "Poisson 3")}
+    # A later batch repeats the title instead of naming the existing id, twice.
+    runner.replies = [
+        {"groups": [group("poisson-verteilung ", ["c"]), group("Poisson-Verteilung", ["d"])]}
+    ]
+    concepts = asyncio.run(merge_candidates(runner, knowledge, more))
+    assert sorted(c["title"] for c in concepts) == ["Binomial", "Poisson-Verteilung"]
+    poisson = next(c for c in concepts if c["title"] == "Poisson-Verteilung")
+    assert poisson["candidate_ids"] == ["a", "c", "d"]

@@ -150,6 +150,7 @@ async def _merge_batch(
     output = (await runner.call(request, key))["output"]
     result = [dict(c) for c in concepts]
     by_id = {c["id"]: c for c in result}
+    by_title = {_norm(c["title"]): c for c in result}
     taken = set(by_id)
     unclaimed = set(ids)
     for group in output["groups"]:
@@ -158,7 +159,8 @@ async def _merge_batch(
         if not members:
             continue
         group = {**group, "candidate_ids": members}
-        target = by_id.get(group["existing_id"] or "")
+        # A new group that repeats a known title joins that concept instead of duplicating it.
+        target = by_id.get(group["existing_id"] or "") or by_title.get(_norm(group["title"]))
         if target is None:
             target = {
                 "id": concept_id(group["title"], taken),
@@ -169,9 +171,14 @@ async def _merge_batch(
             }
             taken.add(target["id"])
             by_id[target["id"]] = target
+            by_title[_norm(target["title"])] = target
             result.append(target)
         target["candidate_ids"] = sorted({*target["candidate_ids"], *group["candidate_ids"]})
     return result
+
+
+def _norm(title: str) -> str:
+    return " ".join(title.lower().split())
 
 
 def _own_concepts(concepts: list[dict], candidates: list[dict]) -> list[dict]:
