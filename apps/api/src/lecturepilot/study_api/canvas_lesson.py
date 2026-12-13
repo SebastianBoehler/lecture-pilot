@@ -19,6 +19,10 @@ from lecturepilot.study_api.store import StudyStore
 _FENCE = re.compile(r"^:::component[ \t]*\r?\n([\s\S]*?)^:::[ \t]*\r?$", re.MULTILINE)
 _HEADING = re.compile(r"^## +(.+)$", re.MULTILINE)
 _MARKUP = re.compile(r"[*_`#>$\\]|\[|\]\([^)]*\)")
+# Rendered math is not text on screen (the web skips KaTeX when it looks for a quote), so a
+# quote may neither contain math nor run across a formula.
+_MATH = re.compile(r"\$\$.*?\$\$|\\\[.*?\\\]|\\\(.*?\\\)|\$[^$\n]+?\$", re.DOTALL)
+_GAP = "\u2063"  # where a formula was: no quote matches across it
 _TYPOGRAPHY = str.maketrans({"“": '"', "”": '"', "„": '"', "‘": "'", "’": "'", "–": "-", "—": "-"})
 QUOTE_MIN, QUOTE_MAX = 3, 200
 OUTLINE_CHARS, TARGET_CHARS = 12_000, 2_500
@@ -60,9 +64,9 @@ def plain(text: str) -> str:
 
 def count_quote(target: LessonTarget, quote: str) -> int:
     needle = plain(quote)
-    if not needle:
+    if not needle or _MATH.search(quote) or "\\" in quote:
         return 0
-    haystack, count, start = plain(target.text), 0, 0
+    haystack, count, start = plain(_MATH.sub(f" {_GAP} ", target.text)), 0, 0
     while (index := haystack.find(needle, start)) >= 0:
         count, start = count + 1, index + 1
     return count

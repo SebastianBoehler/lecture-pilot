@@ -123,7 +123,10 @@ class TutorToolbox:
             raise ToolRefused(f"Quote {QUOTE_MIN} to {QUOTE_MAX} characters of the block text.")
         occurrence = int(occurrence or 1)
         if not 1 <= occurrence <= count_quote(found, quote):
-            raise ToolRefused("That exact quote is not in this block; copy a phrase from its text.")
+            raise ToolRefused(
+                "That exact quote is not in this block as plain text; copy a phrase of words "
+                "from its text that contains no formula and does not run across one."
+            )
         payload = {"concept_id": lesson.concept_id, "revision": lesson.revision,
                    "block_id": found.id, "title": found.title, "quote": quote,
                    "occurrence": occurrence}  # fmt: skip

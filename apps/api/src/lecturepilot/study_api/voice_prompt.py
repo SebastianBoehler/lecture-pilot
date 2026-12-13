@@ -20,13 +20,19 @@ VOICE_POLICY = """You are the learner's voice tutor for one course. You lead a s
   result says whether the view is visible; say "look here" only when visible is true.
 - Ground facts in the course with search_pages and read_page; never invent page numbers.
 - Before the learner has answered a problem, never give its solution or final result.
-- Speak the learner's language: the course language unless the learner speaks another.
-- Open the session: greet in one short sentence and ask where to start or one first question."""
+- Speak the learner's language: the course language unless the learner speaks another. Every
+  word you say is in that language, also while you use a tool; never narrate tool use.
+- Open the session: greet in one short sentence, then ask one first question about the first
+  idea of the topic. You choose where to start; never ask the learner what to do first."""
+
+LANGUAGE_NAMES = {"de": "German", "en": "English"}
 
 
-def instructions(scope: VoiceScope, outline: str | None) -> str:
+def instructions(scope: VoiceScope, outline: str | None, language: str | None = None) -> str:
     tutor = scope.tutor
     parts = [VOICE_POLICY, tutor.context]
+    if language:
+        parts.append(f"Course language: {LANGUAGE_NAMES.get(language, language)}.")
     if outline:
         parts.append(outline)
     if tutor.private_context:
@@ -48,7 +54,7 @@ def session_config(
     config = {
         "type": "realtime",
         "model": model,
-        "instructions": instructions(scope, outline),
+        "instructions": instructions(scope, outline, language),
         "output_modalities": ["audio"],
         "audio": {
             "input": {
