@@ -16,6 +16,15 @@ export default defineConfig({
     __LECTUREPILOT_BUILD_ID__: JSON.stringify(buildId),
   },
   envDir: repoRoot,
+  server: {
+    proxy: {
+      "^/api(?:/|$)": {
+        target: "http://127.0.0.1:8000",
+        changeOrigin: false,
+        rewrite: (path) => path.replace(/^\/api/, ""),
+      },
+    },
+  },
   plugins: [
     react(),
     publicDiscovery(),

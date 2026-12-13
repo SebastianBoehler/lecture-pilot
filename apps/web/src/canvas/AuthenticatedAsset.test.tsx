@@ -39,7 +39,7 @@ describe("AuthenticatedImage", () => {
     const image = await screen.findByAltText("Risk diagram");
     expect(image).toHaveAttribute("src", "blob:lecturepilot-asset");
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://127.0.0.1:8000/course-assets/demo-course/lecture-01/figures/risk.png",
+      "/api/course-assets/demo-course/lecture-01/figures/risk.png",
       expect.objectContaining({ credentials: "include" }),
     );
     expect(new Headers(fetchMock.mock.calls[0][1]?.headers).get("authorization")).toBe(
