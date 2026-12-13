@@ -177,3 +177,18 @@ def test_a_lesson_in_an_older_format_regenerates(study):
     meta = json.loads(meta_path.read_text())
     meta_path.write_text(json.dumps({k: v for k, v in meta.items() if k != "format"}))
     assert client.get(url(course_id)).status_code == 202
+
+
+def test_a_component_after_the_last_section_counted_from_one_stays_at_the_end(study):
+    client, course_id, fake = study
+    # Two sections: index 2 is the common one-based reading of "after the last section".
+    fake.handlers["study.lesson"] = lambda call: lesson_output(call, after_section=2)
+    ready = generate(client, course_id)
+    assert ready.status_code == 200, ready.text
+    markdown = ready.json()["markdown"]
+    assert markdown.index("## Practice") < markdown.index('"formula_answer"')
+
+    fake.handlers["study.lesson"] = lambda call: lesson_output(call, after_section=3)
+    client.post(url(course_id, tail="regenerate"))
+    client.portal.call(client.app.state.study.lessons.wait)
+    assert client.get(url(course_id)).status_code == 502

@@ -52,7 +52,7 @@ class SectionOut(_Out):
 
 
 class ComponentOut(_Out):
-    after_section: int  # 0-based index of the section it follows
+    after_section: int  # 0-based index of the section it follows (one past the end: last)
     type: ComponentType
     title: str | None
     prompt: str | None

@@ -39,8 +39,8 @@ INSTRUCTIONS = """You write one short interactive lesson page for a university c
 - Teach only from the supplied course excerpts; explain definitions, intuition, one worked
   illustration and common mistakes. Write in the course language, Markdown with $...$ math.
 - 2 to 5 sections, each under about 250 words. No HTML, no ':::' fences, no external links.
-- Add 2 to 5 components after the section they practise. Retrieval practice should follow
-  the teaching it checks:
+- Add 2 to 5 components after the section they practise (after_section is the 0-based
+  index: 0 = after the first section). Retrieval practice should follow the teaching it checks:
   mcq_check / numeric_answer / ordering / formula_answer: set item_id to a listed check of
   that form (formula_answer for free_response, derivation, explain and recall checks);
   faded_worked_example: item_id of a listed check plus the first steps of its solution as
@@ -192,15 +192,18 @@ def assemble(parsed: LessonOut, inputs: LessonInputs) -> dict:
     blocks: dict[int, list[str]] = {}
     ids: set[str] = set()
     for component in parsed.components:
-        if not 0 <= component.after_section < len(parsed.sections):
-            raise ValueError("after_section must index a section")
+        # One past the end is the one-based "after the last section"; keep it at the end.
+        last = len(parsed.sections) - 1
+        if not 0 <= component.after_section <= last + 1:
+            raise ValueError("after_section must be the 0-based index of a section")
+        after = min(component.after_section, last)
         payload = component_payload(component, inputs.candidates)
         base, n = payload["id"], 1
         while payload["id"] in ids:
             n += 1
             payload["id"] = f"{base}-{n}"
         ids.add(payload["id"])
-        blocks.setdefault(component.after_section, []).append(fence(payload))
+        blocks.setdefault(after, []).append(fence(payload))
     chunks = [f"# {inputs.concept.title}"]
     for index, section in enumerate(parsed.sections):
         chunks += [f"## {section.heading.strip()}", section.markdown.strip()]
