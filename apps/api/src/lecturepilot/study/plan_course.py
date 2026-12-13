@@ -73,7 +73,8 @@ def plan_course(ctx: CourseContext, minutes: int) -> CoursePlan:
         if entry.kind == "sealed_mock" or entry.est_minutes <= minutes - used:
             entries.append(entry)
             used += entry.est_minutes
-            taken.update(entry.item_ids)
+            if entry.kind != "error_review":  # reviewing past errors spends no fresh problem
+                taken.update(entry.item_ids)
         else:
             displaced.append(DisplacedEntry(entry=entry, reason="Does not fit today's minutes"))
 
