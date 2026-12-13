@@ -1,8 +1,8 @@
 import { course, id } from "../api";
 import { useJob } from "../query";
-import { Text } from "../AnswerEditor";
 import { CurveGraphic } from "./CurveGraphic";
 import { FlowGraphic } from "./FlowGraphic";
+import { FormulaGraphic } from "./FormulaGraphic";
 import type { Visual } from "./visuals";
 
 type Result =
@@ -43,15 +43,7 @@ function Graphic({ v }: { v: Visual }) {
         </svg>
       );
     case "formula":
-      return (
-        <svg viewBox="0 0 500 180">
-          <foreignObject width="500" height="180">
-            <div className="poster-math">
-              <Text text={"$$\n" + v.tex + "\n$$"} />
-            </div>
-          </foreignObject>
-        </svg>
-      );
+      return <FormulaGraphic tex={v.tex} />;
     case "timeline":
       return (
         <svg viewBox={`0 0 500 ${v.events.length * 62}`}>
