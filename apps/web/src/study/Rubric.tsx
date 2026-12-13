@@ -75,8 +75,12 @@ export function Checklist({
               setMet(e.target.checked ? [...met, x.id] : met.filter((k) => k !== x.id))
             }
           />
-          <Text text={x.text} />
-          <small>{x.points} P</small>
+          <div className="criterion">
+            <Text text={x.text} />
+            <small>
+              {x.points} P{x.required ? " · " + c("Required", "Erforderlich") : ""}
+            </small>
+          </div>
         </label>
       ))}
     </>

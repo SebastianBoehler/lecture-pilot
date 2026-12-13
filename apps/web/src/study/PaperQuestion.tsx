@@ -1,3 +1,4 @@
+import { Verdicts } from "./Verdicts";
 import { lazy, Suspense, useState, useEffect, type RefObject } from "react";
 import { useMutation } from "@tanstack/react-query";
 import type { Go } from "../shell/appRoute";
@@ -88,6 +89,7 @@ export function PaperQuestion({
           {g?.status === "done" ? (
             <>
               <GradeSummary grade={g} />
+              <Verdicts grade={g} reveal={r} />
               {(g.disputed || agree === false) && (
                 <button onClick={review}>{c("Review disagreement", "Abweichung prüfen")}</button>
               )}

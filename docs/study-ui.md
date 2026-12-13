@@ -38,7 +38,11 @@ pages_extracted, status, error`. PATCH one of `role`, `pairs_with` or `sealed` a
   progress. Poll only while running. On `state: "interrupted"`, **Retry** posts to `ingest`.
 - `concepts` supplies `concepts[]` and `edges[{from,to,kind}]`. Concepts carry
   `id, title, summary, kind, exam_weight, weight_basis, evidence_state, counts, last_attempt_at,
-next_due_at, item_count, has_lesson, owner_flags.not_examined`. Weights are fractions.
+next_due_at, item_count, has_lesson, owner_flags.not_examined, delayed_passes, facets`. Weights are fractions.
+  Progress groups each practised topic by skill. Each facet has `facet, state, delayed_passes, observations`.
+  Show **Mastered** only at `demonstrated_after_delay` with two delayed passes on different
+  later days. Apply this separately to the whole topic and each skill. Never infer mastery
+  from an immediate pass, assisted work, a self-mark or a total score.
   Counts include `attempts, unaided_passes, failures, self_graded_passes`. Rename and
   exclusion use PATCH. Merge posts `{into,from[]}`. Both return the surviving concept.
 - `items?concept_id=` returns `items[{item,status,reserved,origin,form,est_minutes,evidence_state}]`.
@@ -86,8 +90,10 @@ next_due_at, item_count, has_lesson, owner_flags.not_examined`. Weights are frac
 ## Attempts, lessons and tutor
 
 - An item carries `id, revision, family_id, concept_ids, form, origin, points, est_minutes,
-stem, subparts[{label,stem,points?}], choices[{id,text}], anchors, variant, ordering_steps`.
-  Numeric and multiple-choice forms also accept optional working and photos.
+stem, subparts[{label,stem,points?}], choices[{id,text}], anchors, variant, ordering_steps, final_answer?, asks_working`.
+  Final answers (`number` or `expression`) use the numeric field. Numeric and choice
+  questions accept working as Markdown and photos. Prompt for the reasoning explicitly
+  when `asks_working` is true because those steps count toward the grade.
   Only after reveal show attempt anchors and tutor citations.
   Ordering uses shuffled `ordering_steps[{id,text}]` with opaque IDs. A move or **Keep this
   order** records a response. An MCQ with `without_choices` uses free response.
@@ -107,13 +113,16 @@ criteria_met, grade, correction_allowed, correction`. Nullable values can be abs
   inability to start goes directly to `rated`. A 409 `confidence_required` on reveal or
   help restores the confidence step and hides feedback.
 - `reveal` returns the attempt with `reference_markdown, worked_solution_markdown,
-criteria[{id,text,points}], criteria_source, option_explanations, correct_choice, correct_choice_text,
+criteria[{id,text,points,facet?,required}], criteria_source, option_explanations, correct_choice, correct_choice_text,
 numeric_answer, ordering_solution` in its reveal object. The UI uses `self_mark` for
   gating across `revealed, graded, correcting, done`. Only `saved` or `skipped` exposes
   feedback. POST `self-mark` with `{criteria_met}`. Only non-paper items allow `{skip:true}`.
-- `grade` carries `status, grader, withheld, verdicts[{criterion_id,met,quote?}], score,
+- `grade` carries `status, grader, withheld, verdicts[{criterion_id,met,outcome,basis?,quote?,region?}], score,
 max_score, named_error, error_severity, correction_hint, uncertain, disputed, verified,
 outcome, error, dispute_allowed`. Only `dispute_allowed: true` offers **Dispute grade**.
+  Match verdicts to criterion text by ID. Display `met`, `unmet`, `unclear` (couldn’t
+  verify) and `not_elicited` (not assessed) separately. An unclear required criterion
+  withholds evidence. Show supporting quotes and number the photos from one.
   Severity is `minor|major|conceptual`. Poll `pending`, retry `failed` via
   `regrade`. With `withheld: true`, display **Grade withheld** without any grade, error,
   correction or verdict. Set totals and concept scores wait for all marks. After grading,
@@ -178,7 +187,10 @@ started_at,ends_at,submitted_at,finished_at,now,gating,exam_conditions_until`.
   with repeated multipart `images[]`. Both mocks and worksheets use item IDs here.
   Enable photos only after `self_mark: "saved"` with `criteria_met` (possibly empty).
   On 409 `self_grade_required`, refresh the checklist and keep the selected photos.
-  Refetch after each write and poll pending grades. Match
+  Refetch after each write and poll pending grades.
+  `summary.unresolved_items` gates the totals for both formats. After every mark, distinguish
+  `verified_score` from `self_graded_score` when reporting the final score. Use
+  `summary.unresolved_item_ids` to flag outstanding questions. Match
   `summary.agreement[{item_id,agree}]` by item. Corrections and disputes open the attempt.
 
 ## Reports and checks

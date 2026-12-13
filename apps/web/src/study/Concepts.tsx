@@ -1,3 +1,4 @@
+import { useEvidence } from "./evidence";
 import { lazy, Suspense, useState, useRef } from "react";
 import { ConceptEditor, Items } from "./TopicDetail";
 import { ApiRequestError } from "../shared/apiRequest";
@@ -11,6 +12,7 @@ const ConceptGraph = lazy(() => import("./ConceptGraph"));
 type Props = { cid: string; go: Go };
 export default function Concepts({ cid, go, lessons }: Props & { lessons: boolean }) {
   const c = useCopy();
+  const evidence = useEvidence();
   const searchBox = useRef<HTMLInputElement>(null);
   const detail = useRef<HTMLHeadingElement>(null);
   const [search, filter] = useState("");
@@ -37,14 +39,6 @@ export default function Concepts({ cid, go, lessons }: Props & { lessons: boolea
     );
   if (!query.data) return <Loading query={query} />;
   const { concepts, edges } = query.data;
-  const labels = {
-    untested: c("Untested", "Ungeprüft"),
-    needs_work: c("Needs work", "Übung nötig"),
-    supported: c("With help", "Mit Hilfe"),
-    independent_once: c("Independent once", "Einmal selbstständig"),
-    demonstrated_after_delay: c("Demonstrated after delay", "Mit Abstand nachgewiesen"),
-    relearning: c("Relearning", "Erneut lernen"),
-  };
   function lesson(conceptId: string) {
     go({ view: "lesson", courseId: cid, conceptId });
   }
@@ -141,7 +135,7 @@ export default function Concepts({ cid, go, lessons }: Props & { lessons: boolea
             {current.title}
           </h2>
           <small>
-            {labels[current.evidence_state]} ·{" "}
+            {evidence(current.evidence_state, current.delayed_passes)} ·{" "}
             {current.owner_flags.not_examined
               ? c("Not examined", "Nicht prüfungsrelevant")
               : c("Exam weight", "Prüfungsgewicht") + " " + percent(current.exam_weight)}
@@ -170,7 +164,7 @@ export default function Concepts({ cid, go, lessons }: Props & { lessons: boolea
             <Suspense fallback={<p role="status">{c("Loading graph…", "Karte wird geladen…")}</p>}>
               <ConceptGraph
                 graph={{ edges: links, concepts: concepts.filter((x) => connected.has(x.id)) }}
-                labels={labels}
+                evidence={evidence}
                 select={choose}
               />
             </Suspense>

@@ -13,6 +13,7 @@ it("keeps client fields within the plan and attempt schemas", () => {
   expectTypeOf<keyof Attempt>().toExtend<keyof typeof schema.AttemptView>();
   expectTypeOf<keyof Item>().toExtend<keyof typeof schema.ItemView>();
   expectTypeOf<keyof Answer>().toExtend<keyof typeof schema.AnswerView>();
+  expect(schema.ItemView.asks_working).toBe("boolean");
   expect(schema.UncoveredTopic.exam_weight).toBe("number");
   expect(schema.AttemptView.item).toBe("#/$defs/ItemView");
   expect(schema.AnswerView.markdown).toBe("string");

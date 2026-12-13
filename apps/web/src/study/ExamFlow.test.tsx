@@ -160,7 +160,11 @@ it.each(["worksheet", "mock"])(
                 self_mark: marked ? "saved" : "pending",
                 criteria_met: marked ? ["s"] : null,
                 grade: photo
-                  ? { ...grade, score: 1, verdicts: [{ criterion_id: "s", met: true }] }
+                  ? {
+                      ...grade,
+                      score: 1,
+                      verdicts: [{ criterion_id: "s", met: true, outcome: "met" }],
+                    }
                   : null,
               },
             ]

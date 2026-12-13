@@ -1,4 +1,4 @@
-import type { Entry, Item, Mode } from "./types";
+import type { Entry, Item, Mode, Facet } from "./types";
 export type Answer = {
   markdown?: string;
   choice?: string | null;
@@ -12,7 +12,7 @@ export type Reveal = {
   reference_markdown?: string | null;
   worked_solution_markdown?: string | null;
   ordering_solution?: string[] | null;
-  criteria: { id: string; text: string; points: number }[];
+  criteria: { id: string; text: string; points: number; facet?: Facet | null; required: boolean }[];
   criteria_source: string;
   option_explanations?: Record<string, string> | null;
   correct_choice_text?: string | null;
@@ -28,8 +28,15 @@ export type Grade = {
       withheld: false;
       grader: "deterministic" | "model" | "owner" | null;
       verified: boolean;
-      outcome: string;
-      verdicts: { criterion_id: string; met: boolean; quote?: string | null }[];
+      outcome: string | null;
+      verdicts: {
+        criterion_id: string;
+        met: boolean;
+        outcome: "met" | "unmet" | "unclear" | "not_elicited";
+        basis?: "deterministic" | "quote" | "region" | "judgement" | "owner" | null;
+        region?: { image: number; box?: number[] | null } | null;
+        quote?: string | null;
+      }[];
       score: number | null;
       max_score: number;
       named_error?: string | null;
@@ -96,6 +103,9 @@ export type Mock = {
         score: number;
         max_score: number;
         verified_score: number;
+        self_graded_score: number;
+        unresolved_items: number;
+        unresolved_item_ids: string[];
         by_concept: {
           concept_id: string;
           title: string;

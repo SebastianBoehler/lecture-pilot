@@ -1,3 +1,4 @@
+import { SetTotal } from "./SetTotal";
 import type { Go } from "../shell/appRoute";
 import { Confidence } from "./Confidence";
 import { useRef, useState } from "react";
@@ -144,6 +145,9 @@ export function Paper({ paper, path, refresh, error, worksheet, go }: Props) {
                 "Markiere nur aufgeschriebene Gedanken. Die Selbstbewertung steuert die Planung.",
               )}
             </p>
+            {next === -1 && !results.some((x) => x.grade?.withheld) && (
+              <SetTotal summary={paper.summary} />
+            )}
             <PaperQuestion
               key={a.attempt_id}
               editingRef={editingRef}
@@ -168,6 +172,11 @@ export function Paper({ paper, path, refresh, error, worksheet, go }: Props) {
             )}
           </div>
           <ReviewNavigation
+            unresolved={
+              paper.summary && !paper.summary.withheld
+                ? paper.summary.unresolved_item_ids
+                : undefined
+            }
             cid={paper.course_id}
             results={results}
             index={index}

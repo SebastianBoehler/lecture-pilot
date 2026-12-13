@@ -22,6 +22,8 @@ export type Item = {
   points: number | null;
   est_minutes: number;
   anchors: Anchor[];
+  final_answer?: "number" | "expression" | null;
+  asks_working: boolean;
 };
 export type Evidence =
   | "untested"
@@ -30,7 +32,10 @@ export type Evidence =
   | "independent_once"
   | "demonstrated_after_delay"
   | "relearning";
+export type Facet = "recall" | "explain" | "apply" | "transfer" | "discriminate" | "unknown";
 export type Concept = {
+  delayed_passes: number;
+  facets: { facet: Facet; state: Evidence; delayed_passes: number; observations: number }[];
   id: string;
   title: string;
   summary: string;

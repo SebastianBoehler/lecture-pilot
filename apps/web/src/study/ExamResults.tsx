@@ -1,6 +1,8 @@
+import { SetTotal } from "./SetTotal";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { attemptPath, write } from "./api";
+import { Verdicts } from "./Verdicts";
 import { ReviewNavigation } from "./ReviewNavigation";
 import { Checklist, Reference } from "./Rubric";
 import { browserGradesPending } from "./query";
@@ -47,12 +49,8 @@ export function Results({
   });
   const withheld =
     summary?.withheld || results.some((a) => a.self_mark === "pending" || a.grade?.withheld);
-  const incomplete = results.some(
-    ({ grade }) =>
-      !grade ||
-      grade.status !== "done" ||
-      (!grade.withheld && (grade.uncertain || grade.disputed || grade.score == null)),
-  );
+  const unresolved = summary && !summary.withheld ? summary.unresolved_item_ids : undefined;
+  const incomplete = summary && !summary.withheld && summary.unresolved_items > 0;
   return (
     <>
       <h2>{c("Exam results", "Prüfungsergebnis")}</h2>
@@ -65,28 +63,18 @@ export function Results({
           )}
         </p>
       )}
-      {!withheld && incomplete && (
-        <p role="status">
-          {c(
-            "Result incomplete. Review the outstanding answers.",
-            "Ergebnis unvollständig. Prüfe die offenen Antworten.",
-          )}
-        </p>
+      {!withheld && <SetTotal summary={summary} />}
+      {!withheld && !incomplete && summary && summary.by_concept.length > 0 && (
+        <details open={summary.by_concept.length <= 3}>
+          <summary>{c("Results by topic", "Ergebnisse nach Thema")}</summary>
+          {summary.by_concept.map((row) => (
+            <p key={row.concept_id}>
+              <strong>{row.title}</strong> · {row.score}/{row.max_score}
+              {row.named_errors.length > 0 && " · " + row.named_errors.join(", ")}
+            </p>
+          ))}
+        </details>
       )}
-      {!withheld && !incomplete && summary && (
-        <p>
-          {c("Total", "Gesamt")} · {summary.score} / {summary.max_score} ·{" "}
-          {c("Verified", "Bestätigt")} {summary.verified_score}
-        </p>
-      )}
-      {!withheld &&
-        !incomplete &&
-        summary?.by_concept.map((row) => (
-          <p key={row.concept_id}>
-            <strong>{row.title}</strong> · {row.score}/{row.max_score} ·{" "}
-            {row.named_errors.join(", ")}
-          </p>
-        ))}
       {a && (
         <div className="study-spread">
           <div className="study">
@@ -106,7 +94,10 @@ export function Results({
               )}
               <Problem error={mark.error} />
               {a.self_mark !== "pending" && a.grade?.status === "done" && !a.grade.withheld && (
-                <GradeSummary grade={a.grade} />
+                <>
+                  <GradeSummary grade={a.grade} />
+                  <Verdicts grade={a.grade} reveal={a.reveal} />
+                </>
               )}
               {a.self_mark !== "pending" && !a.grade?.withheld && a.grade?.status === "failed" && (
                 <p role="alert">{a.grade.error}</p>
@@ -119,6 +110,7 @@ export function Results({
             </section>
           </div>
           <ReviewNavigation
+            unresolved={unresolved}
             cid={cid}
             index={index}
             results={results}

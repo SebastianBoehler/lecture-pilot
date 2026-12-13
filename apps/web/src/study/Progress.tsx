@@ -1,3 +1,4 @@
+import { Mastery } from "./Mastery";
 import { ApiRequestError } from "../shared/apiRequest";
 import { useState } from "react";
 import type { Go } from "../shell/appRoute";
@@ -100,7 +101,7 @@ export default function Progress({ cid, go }: { cid: string; go: Go }) {
   const total = high.reduce((n, x) => n + x.verified, 0);
   const bars = [
     [c("Practised", "Geübt"), coverage.touched_weight],
-    [c("Demonstrated after delay", "Mit Abstand nachgewiesen"), coverage.demonstrated_weight],
+    [c("Mastered", "Beherrscht"), coverage.demonstrated_weight],
   ] as const;
   return (
     <div className="study-spread report">
@@ -108,8 +109,8 @@ export default function Progress({ cid, go }: { cid: string; go: Go }) {
         <h2>{c("Exam coverage", "Prüfungsabdeckung")}</h2>
         <p>
           {c(
-            "Topics count in proportion to their weight in the exam. A correct answer today is a first step. Later checks show what you can recall without help.",
-            "Themen zählen nach ihrem Prüfungsgewicht. Eine richtige Antwort heute ist ein erster Schritt. Spätere Aufgaben zeigen, was du ohne Hilfe abrufen kannst.",
+            "Topics count by exam weight. A correct answer today moves you on. Mastered means you recalled the topic without help on two different later days.",
+            "Themen zählen nach Prüfungsgewicht. Eine richtige Antwort heute bringt dich weiter. Als beherrscht zählt ein Thema erst nach selbstständigem Abruf an zwei verschiedenen späteren Tagen.",
           )}
         </p>
         {bars.map(([label, value]) => (
@@ -135,6 +136,7 @@ export default function Progress({ cid, go }: { cid: string; go: Go }) {
             </button>
           </div>
         )}
+        <Mastery concepts={concepts} />
         {o.attempts_committed > 0 && (
           <div className="study line">
             <h3>{c("Error log", "Fehlerprotokoll")}</h3>
@@ -172,6 +174,7 @@ export default function Progress({ cid, go }: { cid: string; go: Go }) {
         <p>
           {c("Answers submitted", "Abgegebene Antworten")} · {o.attempts_committed}
         </p>
+
         {o.attempts_committed > 0 && (
           <>
             <h3 className="line">{c("Self-graded passes", "Selbst bewertete Erfolge")}</h3>

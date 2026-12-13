@@ -8,12 +8,14 @@ export function ReviewNavigation({
   index,
   select,
   paper = false,
+  unresolved,
 }: {
   cid: string;
   results: Attempt[];
   index: number;
   select: (index: number) => void;
   paper?: boolean;
+  unresolved?: string[];
 }) {
   const c = useCopy();
   const current = results[index];
@@ -33,9 +35,11 @@ export function ReviewNavigation({
             <span>
               {a.self_mark === "pending"
                 ? c("Unmarked", "Offen")
-                : a.self_mark === "skipped"
-                  ? c("Skipped", "Übersprungen")
-                  : c("Marked", "Bewertet")}
+                : unresolved?.includes(a.item.id)
+                  ? c("Needs review", "Prüfen")
+                  : a.self_mark === "skipped"
+                    ? c("Skipped", "Übersprungen")
+                    : c("Marked", "Bewertet")}
             </span>
           </button>
         ))}

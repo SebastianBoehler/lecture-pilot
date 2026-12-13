@@ -89,13 +89,50 @@ export default function ItemCard({
   const feedback = !issued && a.stage !== "committed" && a.stage !== "rated";
   const supported = a.mode === "lesson";
   const visible = gate.available && (issued || feedback);
+  const step = issued
+    ? 0
+    : a.stage === "committed"
+      ? 1
+      : a.stage === "rated"
+        ? 2
+        : a.self_mark === "pending"
+          ? 3
+          : 4;
+  const question = (
+    <div ref={registerTarget("item", a.item.id)}>
+      <Stem item={a.item} />
+    </div>
+  );
+  const answer = a.answer && <Submitted item={a.item} answer={a.answer} />;
   return (
     <article className="study item" ref={article}>
       <Problem error={query.error} retry={query.refetch} />
-      <div ref={registerTarget("item", a.item.id)}>
-        <Stem item={a.item} />
-      </div>
-      {feedback && a.reveal && <Sources sources={a.item.anchors} />}
+      <ol className="attempt-steps" aria-label={c("Practice steps", "Übungsschritte")}>
+        {[
+          c("Answer", "Antwort"),
+          c("Rate", "Sicherheit"),
+          c("Reveal", "Lösung"),
+          c("Check", "Prüfen"),
+          c("Result", "Ergebnis"),
+        ].map((label, i) => (
+          <li key={label} aria-current={step === i ? "step" : undefined}>
+            {label}
+          </li>
+        ))}
+      </ol>
+      {issued ? (
+        question
+      ) : (
+        <details>
+          <summary>
+            {step === 4
+              ? c("Review question and answer", "Aufgabe und Antwort ansehen")
+              : c("Review question", "Aufgabe ansehen")}
+          </summary>
+          {question}
+          {step === 4 && answer}
+        </details>
+      )}
       {supported ? (
         <strong>
           {c(
@@ -116,10 +153,10 @@ export default function ItemCard({
           commit={(body) => action.mutate({ step: "answer", body })}
         />
       ) : (
-        a.answer && <Submitted item={a.item} answer={a.answer} />
+        step !== 4 && answer
       )}
       {a.stage === "committed" && (
-        <fieldset disabled={action.isPending}>
+        <fieldset className="rate-answer" disabled={action.isPending}>
           <legend tabIndex={-1} data-stage-focus>
             {c("How confident are you?", "Wie sicher bist du?")}
           </legend>
@@ -135,7 +172,7 @@ export default function ItemCard({
           </div>
         </fieldset>
       )}
-      {a.confidence && (
+      {step === 2 && a.confidence && (
         <p>
           {c("Confidence", "Sicherheit")} · {a.confidence}/4
         </p>
@@ -186,6 +223,7 @@ export default function ItemCard({
           void query.refetch();
         }}
       />
+      {feedback && a.reveal && <Sources sources={a.item.anchors} />}
       <Conversation
         title={
           issued

@@ -70,7 +70,7 @@
   border: 1px solid var(--color-border-strong);
   border-radius: var(--control-radius);
 }
-.study :where(button:not([class]), button.secondary-button) {
+.study :where(button:not([class]), button.secondary-button, .attach-photo) {
   color: var(--color-text-primary);
   background: transparent;
   min-height: var(--control-height);
@@ -115,6 +115,12 @@
   cursor: pointer;
   padding: 10px 8px;
   min-height: 44px;
+}
+.study .option > input {
+  flex-shrink: 0;
+}
+.study .option > .criterion {
+  min-width: 0;
 }
 .study .option:has(:checked) {
   background: var(--color-bg-tertiary);

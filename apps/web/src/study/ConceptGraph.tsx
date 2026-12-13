@@ -9,11 +9,11 @@ import { Loading, percent } from "./ui";
 export default function ConceptGraph({
   graph,
   select,
-  labels,
+  evidence,
 }: {
   graph: Graph;
   select: (id: string) => void;
-  labels: Record<Evidence, string>;
+  evidence: (state: Evidence, passes: number) => string;
 }) {
   const edges = graph.edges.map((e, i) => ({
     id: "edge" + i,
@@ -59,7 +59,7 @@ export default function ConceptGraph({
           <button onClick={() => select(n.id)}>
             {x.title}
             <br />
-            {percent(x.exam_weight)} · {labels[x.evidence_state]}
+            {percent(x.exam_weight)} · {evidence(x.evidence_state, x.delayed_passes)}
           </button>
         ),
       },
