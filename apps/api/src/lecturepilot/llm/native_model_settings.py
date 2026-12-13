@@ -53,11 +53,20 @@ def native_model_settings(
         options["openrouter_cache_tool_definitions"] = True
         options["openrouter_cache_instructions"] = True
         options["openrouter_cache_messages"] = True
+    if settings.provider == "anthropic":
+        options["anthropic_cache_instructions"] = "1h"
+        if tool_calls:
+            options["anthropic_cache_tool_definitions"] = "1h"
+        if settings.model.startswith(
+            ("anthropic/claude-sonnet-5", "anthropic/claude-haiku-5", "anthropic/claude-opus-5")
+        ):
+            options["anthropic_effort"] = reasoning_effort
+        return options
     if _is_openai_reasoning_model(settings):
         options["openai_reasoning_effort"] = (
             tool_reasoning_effort(settings) if tool_calls else reasoning_effort
         )
-    else:
+    elif settings.provider in {"google", "gemini"} or settings.model.startswith("openai/gpt-4"):
         options["temperature"] = temperature
     if tool_calls:
         options["parallel_tool_calls"] = True

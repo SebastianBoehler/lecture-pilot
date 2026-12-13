@@ -1,9 +1,12 @@
 FROM python:3.12-slim
 
 WORKDIR /app
-COPY apps/api/pyproject.toml apps/api/requirements.lock apps/api/README.md apps/api/
+COPY apps/api/pyproject.toml apps/api/uv.lock apps/api/README.md apps/api/
+COPY apps/web/src/speech/whistleAssets.json apps/web/src/speech/
 COPY apps/api/src apps/api/src
-RUN pip install --no-cache-dir -c apps/api/requirements.lock "apps/api[agent]"
+COPY --from=ghcr.io/astral-sh/uv:0.9.5 /uv /usr/local/bin/uv
+RUN uv sync --project apps/api --locked --no-editable --no-cache
+ENV PATH="/app/apps/api/.venv/bin:$PATH"
 
 ENV PYTHONDONTWRITEBYTECODE=1
 USER 10001:10001

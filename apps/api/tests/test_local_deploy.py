@@ -20,3 +20,10 @@ def test_only_loopback_web_port_is_published():
         assert not service.get("volumes")
         assert all(config["networks"][network]["internal"] for network in service["networks"])
         assert not any("KEY" in key for key in service.get("environment", {}))
+
+
+def test_converter_profile_is_optional():
+    deploy = Path(__file__).resolve().parents[3] / "deploy"
+    services = yaml.safe_load((deploy / "compose.yml").read_text())["services"]
+    assert services["document-converter"]["profiles"] == ["authoring"]
+    assert services["api"]["depends_on"]["document-converter"]["required"] is False

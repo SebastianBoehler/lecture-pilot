@@ -181,7 +181,9 @@ def _safe_relative_path(value: str) -> PurePosixPath:
 def _request_compilation(archive: BinaryIO, size: int, main_path: str) -> bytes:
     configured = os.getenv("LECTUREPILOT_LATEX_COMPILER_URL", "").strip()
     if not configured:
-        raise LatexCompilationError("The isolated LaTeX compiler service is not configured.")
+        from lecturepilot.sources.local_tectonic import compile_local
+
+        return compile_local(archive, main_path)
     parsed = urlsplit(configured)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username:
         raise LatexCompilationError("The isolated LaTeX compiler service URL is invalid.")

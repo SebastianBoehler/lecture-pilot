@@ -86,6 +86,8 @@ def test_scanned_pdf_preserves_page_and_warns_when_ocr_is_unavailable(
     result = _read(source)
 
     assert "[OCR-derived text]" not in result.text
+    assert result.vision_pages[0].number == 1
+    assert result.vision_pages[0].image.startswith(b"\x89PNG")
     assert result.warnings == (
         "OCR required but unavailable for page 1; the page image was preserved.",
     )

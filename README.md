@@ -1,68 +1,110 @@
 # LecturePilot
 
-LecturePilot is a self-hosted study workspace for one learner. Create a course,
-set an exam date and a daily study budget, and upload your own files or folders.
-This baseline stores your materials, learning profile and preferences locally.
-Study activities are being rebuilt on top of it.
+LecturePilot is a self-hosted study workspace for one learner. It keeps courses,
+materials, learning preferences and usage records on your machine. The study
+activities and frontend are being rebuilt.
 
 ## Start locally
 
-Use a private machine with Docker and Docker Compose. The first build needs
-internet access to download dependencies, speech assets and compiler packages.
-
-1. Copy the settings with `cp .env.local.example .env.local`.
-2. Edit `.env.local`. Set `LECTUREPILOT_MODEL` to a provider-prefixed model
-   you can access and set its key. Use `OPENAI_API_KEY` for `openai/`,
-   `GEMINI_API_KEY` for `gemini/` or `google/`, or `OPENROUTER_API_KEY` for
-   `openrouter/`. Only the API container receives these keys.
-3. Run `./scripts/start-local.sh` from the checkout.
-4. Open [LecturePilot](http://127.0.0.1:5173).
-   [Readiness](http://127.0.0.1:5173/api/ready) checks storage, provider
-   configuration and the two document services. It makes no paid request and
-   cannot verify model access or key validity.
-
-The script starts the web app, API, LaTeX compiler and document converter.
-Only the web port is published. The web server forwards `/api/` to the API
-on loopback and preserves the browser's Host header. Keep the app on this machine.
-There is no login. Local processes can read, change or delete your data.
-
-To inspect the API logs or stop the services, run the corresponding command.
+Use a private Mac or Linux machine with [uv](https://docs.astral.sh/uv/)
+and Node.js 22.12+ with npm. The first run downloads dependencies.
 
 ```sh
-docker compose --project-directory . --env-file .env.local -f deploy/compose.yml logs api
-docker compose --project-directory . --env-file .env.local -f deploy/compose.yml down
+git clone https://github.com/SebastianBoehler/lecture-pilot.git
+cd lecture-pilot
+cp .env.local.example .env.local
 ```
 
-## Workspace and provider use
+Set `OPENAI_API_KEY` in `.env.local` for the default model. Then run one command.
 
-The default workspace is `.lecturepilot/` in the checkout. Start with an empty
-directory. The API refuses existing unrecognized data and does not migrate it.
-Keep any previous workspace separate and set `LECTUREPILOT_WORKSPACE_ROOT` to
-a new empty directory. Back up the entire workspace while the app is stopped.
+```sh
+./scripts/start-local.sh
+```
+
+The script installs dependencies, builds the web app when needed and runs
+`lecturepilot serve`. It opens [LecturePilot](http://127.0.0.1:5173).
+Use Ctrl+C to stop it. Add `--no-browser` for a terminal-only launch.
+[Readiness](http://127.0.0.1:5173/api/ready) checks storage, provider configuration
+and any configured services without a paid request. It cannot verify key validity.
+
+**Keep the app on loopback.** There is no login. Local processes can read, change
+or delete data and spend provider credits. Read [Security](SECURITY.md) before
+opening documents.
+
+## Provider and workspace
+
+To select another provider, edit `LECTUREPILOT_MODEL` and set that provider's key.
+
+| Model prefix           | Key                  |
+| ---------------------- | -------------------- |
+| `openai/`              | `OPENAI_API_KEY`     |
+| `anthropic/`           | `ANTHROPIC_API_KEY`  |
+| `gemini/` or `google/` | `GEMINI_API_KEY`     |
+| `openrouter/`          | `OPENROUTER_API_KEY` |
+
+For Claude, set `LECTUREPILOT_MODEL=anthropic/claude-sonnet-5-5`.
+This selection uses Haiku 5.5 for utility calls and Opus 5.5 for authoring
+and critic calls. These models have different prices. To specify each tier,
+set `LECTUREPILOT_UTILITY_MODEL`, `LECTUREPILOT_AUTHORING_MODEL` or
+`LECTUREPILOT_CRITIC_MODEL` to a provider-prefixed ID.
+
+The workspace defaults to `.lecturepilot/`. To change it, set
+`LECTUREPILOT_WORKSPACE_ROOT` to an empty directory. The API rejects unrecognized
+data and does not migrate it. Back up the workspace with the app stopped.
 
 Uploading indexes files locally. Model requests can send selected course
-content, learner answers and images to your provider and may incur charges.
-The API records request metadata and token usage in `model-usage.jsonl`.
-See [Security](SECURITY.md) for the trust boundary.
+content, learner answers and images to your provider. [Usage](http://127.0.0.1:5173/api/usage)
+reports **estimated USD** from the installed price catalog, including cache tokens.
+Unpriced calls are counted separately. Your provider's bill is authoritative.
+
+## Optional downloads and services
+
+- First dictation downloads the pinned Whistle files from Hugging Face.
+  [Dictation](docs/browser-dictation.md) runs in the browser.
+- First TeX compilation downloads the pinned Tectonic archive and TeX bundle
+  resources. Additional packages may require internet later. Local TeX supports
+  arm64 and x86-64 on macOS and Linux. A matching PDF avoids compilation.
+- MarkItDown reads DOCX, PPTX and XLSX locally. Install LibreOffice with
+  `soffice` on PATH for slide rendering, or export slides as PDF.
+  Scanned pages are available for later vision processing. No automated vision
+  request runs during upload.
+- To use existing services, set `LECTUREPILOT_LATEX_COMPILER_URL` or
+  `LECTUREPILOT_DOCUMENT_CONVERTER_URL` to their reachable base URLs.
+  An unavailable configured service reports an error.
+
+The optional Compose stack keeps the compiler isolated. To include the
+document converter and local optical character recognition, run the following
+instead of the local script. Omit the converter URL and profile for local
+MarkItDown conversion inside the API container.
+
+```sh
+mkdir -p .lecturepilot
+LOCAL_UID=$(id -u) LOCAL_GID=$(id -g) \
+LECTUREPILOT_DOCUMENT_CONVERTER_URL=http://document-converter:8080 \
+docker compose --project-directory . --env-file .env.local -f deploy/compose.yml --profile authoring up --build
+```
 
 ## Development
 
-Use Python 3.12, Node.js 22, uv, and LibreOffice with Impress for the converter
-tests. From the repository root, run the following commands.
+From the checkout root, use uv for the API. Editable pip installation also works
+with `pip install -e "apps/api[test]"` in a virtual environment. The full
+converter test suite requires uv and LibreOffice Impress.
 
 ```sh
-python3.12 -m venv .venv
-source .venv/bin/activate
-pip install -c apps/api/requirements.lock -e "apps/api[test,agent]" -e apps/latex-compiler
+uv sync --project apps/api --locked --extra test
+source apps/api/.venv/bin/activate
 npm ci
 npm run verify:api
 npm run verify:web
 ```
 
-For direct API development, `npm run dev:api` listens at `http://127.0.0.1:8000`.
-Use a separate workspace if the Compose app is running. Set the two service URLs
-to reachable endpoints or leave them empty when testing only local file operations.
-The Compose stack supplies its own internal URLs.
+Run `npm run dev:api` and `npm run dev:web` in separate terminals.
+Vite forwards `/api` to port 8000 and preserves the browser's Host header.
+Use the Vite origin for browser requests.
+
+For the separate Chromium smoke test, run `npx playwright install chromium`
+and then `npm run test:e2e`. It builds the app and starts a disposable
+workspace on port 15173 and a fake provider on port 15174.
 
 See the [API contract](apps/api/README.md), [documentation](docs/README.md)
 and [contribution guide](CONTRIBUTING.md).

@@ -1,10 +1,12 @@
 # LecturePilot API
 
-Use the [local setup](../../README.md). The web proxy adds `/api` before
+Use the [local setup](../../README.md). The built server and Vite use `/api` before
 the following paths. Direct Uvicorn requests use the paths as shown.
 
 | Method        | Path                                     | Result                                                                      |
 | ------------- | ---------------------------------------- | --------------------------------------------------------------------------- |
+| GET           | `/usage`                                 | Local day, all-time and per-course token totals and estimated USD           |
+| GET           | `/speech/{version}/{name}`               | Checksum-verified dictation asset                                           |
 | GET           | `/health`                                | Liveness                                                                    |
 | GET           | `/ready`                                 | Named checks and HTTP 503 when a check fails                                |
 | GET, POST     | `/courses`                               | List courses or create one                                                  |
@@ -41,5 +43,24 @@ An indexed file has a content hash. Indexing does not extract or grade content.
 
 Use `app.state.layout` for paths and `app.state.model_usage` for provider requests.
 Stage uploads and parse documents outside course locks. Take blocking file locks
-in synchronous handlers or worker threads. Keep document conversion and TeX
-compilation in their isolated services.
+in synchronous handlers or worker threads.
+
+## Runtime integration
+
+- Run repository commands from the checkout root. `uv run --project apps/api --locked lecturepilot serve`
+  mounts the API at `/api` and serves `apps/web/dist`. The console command expects a built app.
+- `native_completion` accepts text or a list of text and `page_image(data, media_type)`
+  parts in user message content. Import the helper from `lecturepilot.llm.native_prompt`.
+  Put `cache_boundary: True` on the last shared context message before private content.
+  Anthropic receives a one-hour cache breakpoint there.
+- Use `normalize_selected_documents` for Office files. Its revision folder holds
+  `manifest.json`, `content.md` and the optional slide PDF `rendered.pdf`.
+  `read_pdf_page_range_result(...).vision_pages` retains numbered PNG records for
+  scans that still need recognition. Check material access and sealing before
+  passing any page image or handwriting to a model.
+- `GET /usage` returns `today` for the server's `local_date`, `total`, and all-time
+  `by_course` keyed by course ID. Each has token counters, `estimated_cost_usd`,
+  `calls`, `unpriced_calls` and `unknown_token_calls`. Missing values are excluded
+  from sums. `unreadable_rows` counts malformed log records.
+  Course routes bind `course_id` automatically. For detached jobs pass
+  `ModelUsageRecorder(workspace_root, course_id=course_id)` as `recorder`.

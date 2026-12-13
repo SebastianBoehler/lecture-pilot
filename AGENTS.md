@@ -31,6 +31,15 @@ See [README.md](README.md) for the local start, provider keys and workspace loca
 [apps/api/README.md](apps/api/README.md) for the HTTP contract. The frontend never talks
 to model providers; all model calls go through `lecturepilot.llm`.
 
+- Python env: `uv sync --project apps/api --locked --extra test`, then activate
+  `apps/api/.venv`. Run `uv lock --project apps/api` after dependency changes.
+- `lecturepilot serve` serves the built web app and the API on one loopback origin. In
+  development, Vite proxies `/api` to the API and preserves the Host header.
+- TeX compiles only in the bounded local Tectonic worker or the isolated compiler service.
+  MarkItDown reads Office documents locally. Whistle dictation assets download on first use.
+- `npm run test:e2e` runs the Playwright smoke test (install Chromium first); it is not part
+  of `verify:web`.
+
 ## Repository map
 
 ```txt

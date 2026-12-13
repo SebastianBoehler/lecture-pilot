@@ -14,6 +14,7 @@ from lecturepilot.sources.pdf_page_ocr import PdfPageRecord, page_text
 class PdfTextExtraction:
     text: str
     warnings: tuple[str, ...]
+    vision_pages: tuple[PdfPageRecord, ...] = ()
 
 
 def read_pdf_text(
@@ -51,13 +52,17 @@ def _assemble(
     separators_size = max(0, len(records) - 1) * 2
     content_budget = max(0, max_chars - sum(map(len, labels)) - separators_size)
     page_budget = content_budget // len(records) if records else 0
-    warnings, chunks = [], []
+    warnings, chunks, vision_pages = [], [], []
     for record, label in zip(records, labels, strict=True):
         text, warning = page_text(record, ocr_cache_dir)
         chunks.append(f"{label}{text[:page_budget]}")
         if warning:
             warnings.append(warning)
-    return PdfTextExtraction("\n\n".join(chunks), tuple(dict.fromkeys(warnings)))
+            if record.image is not None:
+                vision_pages.append(record)
+    return PdfTextExtraction(
+        "\n\n".join(chunks), tuple(dict.fromkeys(warnings)), tuple(vision_pages)
+    )
 
 
 def _sampled_page_records(path: str, max_pages: int) -> list[PdfPageRecord]:

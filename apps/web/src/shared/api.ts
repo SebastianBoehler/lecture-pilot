@@ -6,7 +6,6 @@ import type {
   ExamReadinessCheck,
 } from "./types";
 import { readApiError } from "./apiError";
-import { resolveApiBaseUrl } from "./apiBaseUrl";
 
 export { readApiError } from "./apiError";
 
@@ -55,7 +54,7 @@ type AgentTurnStreamEvent =
   | { type: "result"; result: AgentTurnResult }
   | { type: "error"; message: string };
 
-const apiBaseUrl = resolveApiBaseUrl(import.meta.env.PROD, import.meta.env.VITE_API_BASE_URL);
+const apiBaseUrl = "/api";
 
 export function apiUrl(path: string): string {
   if (path.startsWith("http://") || path.startsWith("https://")) {

@@ -23,7 +23,7 @@ MAX_OCR_IMAGE_BYTES = 20 * 1024 * 1024
 MAX_OCR_RESPONSE_BYTES = 128 * 1024
 
 
-CONVERTER_UNAVAILABLE_MESSAGE = "Document conversion is unavailable: the document-converter service is not running. Start it with scripts/start-local.sh."
+CONVERTER_UNAVAILABLE_MESSAGE = "Document conversion is unavailable: the document-converter service is not running. Start the authoring profile or unset LECTUREPILOT_DOCUMENT_CONVERTER_URL."
 
 
 class DocumentConverterError(RuntimeError):
