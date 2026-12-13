@@ -19,7 +19,7 @@ import {
 export type UploadItem = {
   path: string;
   size: number;
-  status: "queued" | "uploading" | "uploaded" | "rejected";
+  status: "ignored" | "queued" | "uploading" | "uploaded" | "rejected";
   /** A local preflight reason, translated by the view. */
   reason?: UploadRejectionReason;
   maxBytes?: number;
@@ -91,14 +91,16 @@ export function useCourseMaterials(courseId: string, refresh: () => Promise<void
         const stored = payload.files.filter((f) => f.status !== "rejected");
         setMaterials({ ...payload, files: stored });
         const results = new Map(
-          [...stored, ...payload.files.filter((f) => f.status === "rejected")].map((r) => [
-            r.path,
-            r,
-          ]),
+          [
+            ...stored,
+            ...(payload.results ?? []),
+            ...payload.files.filter((f) => f.status === "rejected"),
+          ].map((r) => [r.path, r]),
         );
         update(paths, (item) => {
           const result = results.get(item.path);
           if (!result) return { ...item, status: "rejected", error: t("materials.noResult") };
+          if (result.status === "ignored") return { ...item, status: "ignored" };
           return result.status !== "rejected"
             ? { ...item, status: "uploaded" }
             : { ...item, status: "rejected", error: result.error ?? undefined };

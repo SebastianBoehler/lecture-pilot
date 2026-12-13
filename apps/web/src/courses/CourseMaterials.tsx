@@ -18,7 +18,7 @@ export function CourseMaterials({
   const state = useCourseMaterials(course.id, refresh);
   const supported = state.materials?.supported_uploads ?? [];
   const done = state.uploads.filter(
-    (item) => item.status === "uploaded" || item.status === "rejected",
+    (item) => item.status !== "queued" && item.status !== "uploading",
   ).length;
 
   return (
@@ -33,7 +33,10 @@ export function CourseMaterials({
           {t("materials.backToCourse")}
         </button>
       </header>
-      <MaterialDropZone disabled={state.uploading} onFiles={(files) => void state.upload(files)} />
+      <MaterialDropZone
+        disabled={state.uploading || !state.materials}
+        onFiles={(files) => void state.upload(files)}
+      />
       {supported.length ? (
         <p className="material-format-note">
           {t("materials.limits", {

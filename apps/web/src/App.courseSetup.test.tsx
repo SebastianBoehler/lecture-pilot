@@ -38,8 +38,16 @@ function courseApi() {
       return json(created);
     }
     if (url.endsWith("/courses")) return json(courses);
+    if (url.endsWith("/knowledge/status"))
+      return json({ state: "idle", files: [], steps: [], counts: {}, warnings: [] });
     if (url.endsWith("/courses/stats/materials") && method === "POST") {
       const parts = (init?.body as FormData).getAll("files") as File[];
+      if (parts[0]?.name === "prior.pdf")
+        return json({
+          files: [{ path: "prior.pdf", size_bytes: 100, kind: "pdf", status: "ready" }],
+          supported_uploads,
+          results: [{ path: "prior.pdf", status: "rejected", error: "Replacement failed" }],
+        });
       files = parts
         .filter((part) => !part.name.endsWith("broken.pdf"))
         .map((part) => ({
@@ -70,6 +78,19 @@ function courseApi() {
 }
 
 describe("local course setup", () => {
+  it("keeps a previously stored file visible when its replacement is rejected", async () => {
+    window.history.pushState({}, "", "/courses/stats/materials");
+    const api = courseApi();
+    await api("/courses", { method: "POST" });
+    render(<App />);
+    await screen.findByText("Accepted: .pdf, .tex");
+    await userEvent.upload(
+      screen.getByTestId("material-folder-input"),
+      folderFile("prior.pdf", "new"),
+    );
+    expect(await screen.findByText("Replacement failed")).toBeVisible();
+    expect(screen.getByText("Ready")).toBeVisible();
+  });
   it("creates a course and opens its materials page", async () => {
     const fetchMock = courseApi();
     const user = userEvent.setup();

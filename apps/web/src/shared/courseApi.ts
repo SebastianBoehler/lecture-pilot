@@ -32,6 +32,10 @@ export type CourseMaterials = {
   supported_uploads: SupportedUpload[];
 };
 
+type UploadResponse = CourseMaterials & {
+  results?: { path: string; status: "uploaded" | "ignored" | "rejected"; error?: string | null }[];
+};
+
 export function listCourses() {
   return apiRequest<Course[]>("/courses", "Courses could not be loaded.");
 }
@@ -64,10 +68,10 @@ export function listMaterials(courseId: string, signal?: AbortSignal) {
 export async function uploadMaterials(
   courseId: string,
   files: { file: File; path: string }[],
-): Promise<CourseMaterials> {
+): Promise<UploadResponse> {
   const body = new FormData();
   for (const { file, path } of files) body.append("files", file, path);
-  return apiRequest<CourseMaterials>(`${coursePath(courseId)}/materials`, "Upload failed.", {
+  return apiRequest<UploadResponse>(`${coursePath(courseId)}/materials`, "Upload failed.", {
     method: "POST",
     body,
   });
