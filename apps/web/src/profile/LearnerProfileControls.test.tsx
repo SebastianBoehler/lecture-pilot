@@ -20,7 +20,7 @@ const profile: LearnerProfile = {
     {
       course_id: "ml-basics",
       memory: "Needs more Bayes examples.",
-      passed_lecture_ids: ["lecture-01"],
+
       files: [
         {
           path: "lectures/lecture-01/canvas/student/summary.md",
@@ -51,9 +51,7 @@ describe("LearnerProfileControls", () => {
 
     expect(screen.getByText("Stay current and close gaps from missed sessions.")).toBeVisible();
     expect(screen.getByText("Prioritize explanations, connections, and transfer.")).toBeVisible();
-    expect(
-      screen.getByText("Prioritize cumulative retrieval and exam-readiness tasks."),
-    ).toBeVisible();
+    expect(screen.getByText("Prioritize cumulative retrieval and exam practice.")).toBeVisible();
     expect(screen.getByRole("button", { name: /understand concepts deeply/i })).toHaveAttribute(
       "aria-pressed",
       "true",

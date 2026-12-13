@@ -34,7 +34,7 @@ type LearnerFile = {
 export type LearnerCourseProfile = {
   course_id: string;
   memory: string;
-  passed_lecture_ids: string[];
+
   files: LearnerFile[];
 };
 
