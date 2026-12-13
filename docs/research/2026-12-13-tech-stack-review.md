@@ -24,25 +24,25 @@ framework is needed.
 
 ## 1. Current stack inventory
 
-| Layer | Repo version → now | Used for | Cost / remarks |
-| --- | --- | --- | --- |
-| Python API | Python ≥3.11 (CI 3.12, local 3.14), FastAPI 0.135 → 0.168, uvicorn 0.38, Pydantic 2.12, PyYAML, jsonschema | About 50k LOC, 375 test files | pip `-e` without a lockfile. The converter already uses a uv lock, so there are two packaging styles. |
-| DB | SQLAlchemy 2.0, alembic 1.18, psycopg 3.3 | Identity, quotas, audit | The cleanup deletes it. |
-| PDF | PyMuPDF 1.27 → 2.2 | Text and page images (7 modules) | AGPL-3.0 or commercial licence (§2.1) |
-| LLM | pydantic-ai-slim[openai,google] **1.107.5 → 2.81.0** (v2 shipped 2026-06-23), openai 2.54 → 3.68, genai-prices (transitive) | Typed-tool tutor, `NativeOutput(strict=True)` calls, OpenAI/Gemini/OpenRouter, cache keys | About 2k LOC in `llm/`. About 30% of it is professor quota code. |
-| Images | Gemini, OpenRouter and HF FLUX adapters | Infographics | Three adapters |
-| Observability | optional mlflow ≥3 | Traces | Heavy for what it does |
-| TeX | Tectonic 0.16.9 in Docker with a pre-seeded bundle, plus a FastAPI wrapper | Uploaded `.tex`, practice-exam PDFs | **Any TeX use needs Docker** |
-| Converter | docling-slim 2.119, LibreOffice, rapidocr 3.10 + onnxruntime, Python pinned to 3.12 | Office → Markdown, PPTX → PDF, OCR | Image about 1.5–2 GB, 1.5 GB memory limit |
-| Web | React 19.2.7 → 19.3.1, Vite 7.3 → **8.4** (Rolldown), TypeScript 5.9 → **7.0** (native compiler) | SPA | About 40k LOC TS and 13k LOC CSS, 197 test files. About 17k TS and 5.7k CSS go with `professor/` and `performance/`. |
-| Routing | Hand-rolled `useAppRoute` (pushState) | About 6 routes after cleanup | Fine at this size |
-| Data/state | `fetch` wrappers, `polling.ts`, 176 `useEffect` calls, no store | Everything | Each feature reimplements caching, refetch and error handling |
-| Styling | Plain CSS, CSS variables, `[data-theme="dark"]` | Light and dark | No primitives. 11 hand-rolled dialogs. |
-| Markdown/math | react-markdown 10.1, remark-gfm/math, rehype-katex, KaTeX 0.19.0, rehype-highlight | Canvas, chat | Solid |
-| Charts | Hand-written SVG components | Canvas components | Each new chart type is new code |
-| Ink | Raw `<canvas>` polyline drawing exported to JPEG | Recall | No pressure, stroke model or undo |
-| Speech | Whistle WASM (about 17 MB) fetched in `predev`/`prebuild` | Dictation | **Every build needs Hugging Face** |
-| Tooling | vitest 4.1 → 5.1, ESLint 9 → 10, Prettier, knip, ruff (`ASYNC,E9,F` only), pytest 9 | `verify:*` | No end-to-end test |
+| Layer         | Repo version → now                                                                                                          | Used for                                                                                  | Cost / remarks                                                                                                       |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Python API    | Python ≥3.11 (CI 3.12, local 3.14), FastAPI 0.135 → 0.168, uvicorn 0.38, Pydantic 2.12, PyYAML, jsonschema                  | About 50k LOC, 375 test files                                                             | pip `-e` without a lockfile. The converter already uses a uv lock, so there are two packaging styles.                |
+| DB            | SQLAlchemy 2.0, alembic 1.18, psycopg 3.3                                                                                   | Identity, quotas, audit                                                                   | The cleanup deletes it.                                                                                              |
+| PDF           | PyMuPDF 1.27 → 2.2                                                                                                          | Text and page images (7 modules)                                                          | AGPL-3.0 or commercial licence (§2.1)                                                                                |
+| LLM           | pydantic-ai-slim[openai,google] **1.107.5 → 2.81.0** (v2 shipped 2026-06-23), openai 2.54 → 3.68, genai-prices (transitive) | Typed-tool tutor, `NativeOutput(strict=True)` calls, OpenAI/Gemini/OpenRouter, cache keys | About 2k LOC in `llm/`. About 30% of it is professor quota code.                                                     |
+| Images        | Gemini, OpenRouter and HF FLUX adapters                                                                                     | Infographics                                                                              | Three adapters                                                                                                       |
+| Observability | optional mlflow ≥3                                                                                                          | Traces                                                                                    | Heavy for what it does                                                                                               |
+| TeX           | Tectonic 0.16.9 in Docker with a pre-seeded bundle, plus a FastAPI wrapper                                                  | Uploaded `.tex`, practice-exam PDFs                                                       | **Any TeX use needs Docker**                                                                                         |
+| Converter     | docling-slim 2.119, LibreOffice, rapidocr 3.10 + onnxruntime, Python pinned to 3.12                                         | Office → Markdown, PPTX → PDF, OCR                                                        | Image about 1.5–2 GB, 1.5 GB memory limit                                                                            |
+| Web           | React 19.2.7 → 19.3.1, Vite 7.3 → **8.4** (Rolldown), TypeScript 5.9 → **7.0** (native compiler)                            | SPA                                                                                       | About 40k LOC TS and 13k LOC CSS, 197 test files. About 17k TS and 5.7k CSS go with `professor/` and `performance/`. |
+| Routing       | Hand-rolled `useAppRoute` (pushState)                                                                                       | About 6 routes after cleanup                                                              | Fine at this size                                                                                                    |
+| Data/state    | `fetch` wrappers, `polling.ts`, 176 `useEffect` calls, no store                                                             | Everything                                                                                | Each feature reimplements caching, refetch and error handling                                                        |
+| Styling       | Plain CSS, CSS variables, `[data-theme="dark"]`                                                                             | Light and dark                                                                            | No primitives. 11 hand-rolled dialogs.                                                                               |
+| Markdown/math | react-markdown 10.1, remark-gfm/math, rehype-katex, KaTeX 0.19.0, rehype-highlight                                          | Canvas, chat                                                                              | Solid                                                                                                                |
+| Charts        | Hand-written SVG components                                                                                                 | Canvas components                                                                         | Each new chart type is new code                                                                                      |
+| Ink           | Raw `<canvas>` polyline drawing exported to JPEG                                                                            | Recall                                                                                    | No pressure, stroke model or undo                                                                                    |
+| Speech        | Whistle WASM (about 17 MB) fetched in `predev`/`prebuild`                                                                   | Dictation                                                                                 | **Every build needs Hugging Face**                                                                                   |
+| Tooling       | vitest 4.1 → 5.1, ESLint 9 → 10, Prettier, knip, ruff (`ASYNC,E9,F` only), pytest 9                                         | `verify:*`                                                                                | No end-to-end test                                                                                                   |
 
 ## 2. Recommendations by layer
 
@@ -63,6 +63,7 @@ window. Docker stays optional.
   CORS, and makes the planned cross-site guard stricter. `./start` rebuilds `dist/` only when it
   is stale. A later PyPI wheel with `dist/` bundled lets people run `uvx lecturepilot` without
   Node.
+
 - **Load the Whistle assets lazily.** Download them on first dictation into the workspace cache,
   keeping the sha256 pins.
 - **Run Tectonic without Docker.**
@@ -90,6 +91,7 @@ window. Docker stays optional.
 
   Upstream `docling-serve` 1.42 in compose is the documented fully-offline option. Delete
   `apps/document-converter` (about 1k LOC and the 2 GB image).
+
 - **No desktop shell now.** Tauri 2 needs a frozen Python sidecar, signing, notarisation and
   updates: weeks of release engineering for a dock icon. Electron is heavier still. A PWA manifest
   gives an installable app window for almost nothing. `pywebview` 6.2 is the light option if a
@@ -157,6 +159,7 @@ window. Docker stays optional.
 
   No global store. Add `zustand` 5.1 only for real cross-page client state, such as answer
   drafts.
+
 - **Styling.** Keep the CSS variables and the roughly 6.5k CSS lines left after the cleanup; no
   rewrite. Build the new surfaces (item cards, concept map, planner, setup) with Tailwind 4.3,
   mapping `@theme` onto the existing `--color-*` tokens, plus shadcn components. That is the
@@ -170,21 +173,21 @@ window. Docker stays optional.
 
 ### 2.4 Learning-specific UI
 
-| Need | Pick | Notes |
-| --- | --- | --- |
-| Math rendering | **Keep KaTeX** (0.19.1) | Fast, synchronous, already has course macros. MathJax 4 (`@mathjax/src`) is async and heavier. |
-| Math input | **`mathlive` 0.111** | `<math-field>` with a virtual keyboard, LaTeX in and out. Check equivalence on the backend with `sympy` before any LLM grading. |
-| Ink | **`perfect-freehand` 1.2.3** in `HandwritingPad` | Pressure strokes stored as JSON (replay, undo), PNG for the model. **Avoid tldraw**: since SDK 4 it needs a production licence key, and hobby keys are watermarked and discretionary. `@excalidraw/excalidraw` (MIT) only for a later scratch-paper mode. |
-| Handwriting/math OCR | **Vision model** | The model transcribes to LaTeX, the learner confirms ("Did you write this?"), then the answer is graded. Local OCR can't read handwritten math. |
-| Charts | **`@observablehq/plot` 0.6.19** | Compact JSON spec → marks. Replaces most hand-written SVG. Recharts 3 is verbose; visx is low-level. |
-| Interactive math | **`jsxgraph` 1.14.4** (geometry, sliders, draggable points), **`function-plot` 1.26** (y=f(x) explorers) | Both released in December 2026. **Avoid `mafs`**: no publish since March 2025. |
-| Diagrams | **`mermaid` 12.4**, lazy-loaded, `securityLevel: "strict"` | Model-authored flow and state diagrams |
-| Code | Keep highlight.js. Lazy-load `shiki` 4.6 only for code-heavy courses. | |
-| Drag-and-drop | **`@atlaskit/pragmatic-drag-and-drop` 4.0** | `@dnd-kit/core` has had no publish since December 2024, and `@dnd-kit/react` is pre-1.0. Always add button alternatives. |
-| Scheduling | **`fsrs` 6.3.4** (Python) next to the event log. Add `ts-fsrs` 6.0.1 only for UI previews. | FSRS only for retrieval items, as in the synthesis draft. |
-| Concept map | **`@xyflow/react` 13.1** + **`elkjs` 0.12** layered layout | A prerequisite graph is a DAG, so use a layered layout, not force. React nodes make mastery rings and "practise" buttons trivial. Cytoscape is for heavier analytics. |
-| PDF viewing | Keep server-rendered page images. Add **`react-pdf` 11.1** only for an in-app viewer with search. | Source references stay in-app. |
-| Generated widgets | **Typed catalog first.** Sandboxed free-form widgets later. | Free-form widgets run in `<iframe sandbox="allow-scripts" srcdoc>` without `allow-same-origin`, with a CSP meta tag (`default-src 'none'`, inline scripts plus vetted self-hosted libraries only), no network, and only `postMessage` for answer events. Grading stays in the item contract. |
+| Need                 | Pick                                                                                                     | Notes                                                                                                                                                                                                                                                                                        |
+| -------------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Math rendering       | **Keep KaTeX** (0.19.1)                                                                                  | Fast, synchronous, already has course macros. MathJax 4 (`@mathjax/src`) is async and heavier.                                                                                                                                                                                               |
+| Math input           | **`mathlive` 0.111**                                                                                     | `<math-field>` with a virtual keyboard, LaTeX in and out. Check equivalence on the backend with `sympy` before any LLM grading.                                                                                                                                                              |
+| Ink                  | **`perfect-freehand` 1.2.3** in `HandwritingPad`                                                         | Pressure strokes stored as JSON (replay, undo), PNG for the model. **Avoid tldraw**: since SDK 4 it needs a production licence key, and hobby keys are watermarked and discretionary. `@excalidraw/excalidraw` (MIT) only for a later scratch-paper mode.                                    |
+| Handwriting/math OCR | **Vision model**                                                                                         | The model transcribes to LaTeX, the learner confirms ("Did you write this?"), then the answer is graded. Local OCR can't read handwritten math.                                                                                                                                              |
+| Charts               | **`@observablehq/plot` 0.6.19**                                                                          | Compact JSON spec → marks. Replaces most hand-written SVG. Recharts 3 is verbose; visx is low-level.                                                                                                                                                                                         |
+| Interactive math     | **`jsxgraph` 1.14.4** (geometry, sliders, draggable points), **`function-plot` 1.26** (y=f(x) explorers) | Both released in December 2026. **Avoid `mafs`**: no publish since March 2025.                                                                                                                                                                                                               |
+| Diagrams             | **`mermaid` 12.4**, lazy-loaded, `securityLevel: "strict"`                                               | Model-authored flow and state diagrams                                                                                                                                                                                                                                                       |
+| Code                 | Keep highlight.js. Lazy-load `shiki` 4.6 only for code-heavy courses.                                    |                                                                                                                                                                                                                                                                                              |
+| Drag-and-drop        | **`@atlaskit/pragmatic-drag-and-drop` 4.0**                                                              | `@dnd-kit/core` has had no publish since December 2024, and `@dnd-kit/react` is pre-1.0. Always add button alternatives.                                                                                                                                                                     |
+| Scheduling           | **`fsrs` 6.3.4** (Python) next to the event log. Add `ts-fsrs` 6.0.1 only for UI previews.               | FSRS only for retrieval items, as in the synthesis draft.                                                                                                                                                                                                                                    |
+| Concept map          | **`@xyflow/react` 13.1** + **`elkjs` 0.12** layered layout                                               | A prerequisite graph is a DAG, so use a layered layout, not force. React nodes make mastery rings and "practise" buttons trivial. Cytoscape is for heavier analytics.                                                                                                                        |
+| PDF viewing          | Keep server-rendered page images. Add **`react-pdf` 11.1** only for an in-app viewer with search.        | Source references stay in-app.                                                                                                                                                                                                                                                               |
+| Generated widgets    | **Typed catalog first.** Sandboxed free-form widgets later.                                              | Free-form widgets run in `<iframe sandbox="allow-scripts" srcdoc>` without `allow-same-origin`, with a CSP meta tag (`default-src 'none'`, inline scripts plus vetted self-hosted libraries only), no network, and only `postMessage` for answer events. Grading stays in the item contract. |
 
 ### 2.5 Storage
 
@@ -220,18 +223,18 @@ Use a **hybrid**.
 
 ## 3. Top 10 changes, ordered by experience gain ÷ effort
 
-| # | Change | Gain | Effort | When |
-| --- | --- | --- | --- | --- |
-| 1 | **uv workspace + `lecturepilot serve`**: SPA served by FastAPI, Vite proxy in dev, minimal `.env` | One-command clone-to-study, no CORS or base URL | S | **Now (cleanup)** |
-| 2 | **Lazy Whistle assets + lazy, checksum-pinned Tectonic binary** | Offline-friendly builds, TeX without Docker | S | **Now** |
-| 3 | **In-process ingestion ladder**: PyMuPDF + markitdown, `soffice` only if present, vision model for scans. `docling-serve` becomes optional. | Office files and scans work out of the box. Removes a 2 GB image and about 1k LOC. | M | **Now** |
-| 4 | **pydantic-ai 2.x + provider-aware settings** (no `temperature` for Claude, effort mapping), then **Anthropic + cache breakpoints** | Claude works, and tutor cost drops | M | Upgrade now. Anthropic right after Phase 0. |
-| 5 | **Usage JSONL + `genai-prices` spend view** | Bring-your-own-key users see their spend | S | **Now** |
-| 6 | **SQLite for events, items, schedule and plan** | Fast, transactional learner model with simpler code | M | Phase 1, first (schema before `study/` code) |
-| 7 | **TanStack Query** on new surfaces | Snappier UI, roughly half the hook code | S–M | Phase 1 |
-| 8 | **MathLive + sympy; perfect-freehand; vision transcribe → confirm → grade** | Item cards that accept real STEM answers | M | Phase 1 |
-| 9 | **Base UI primitives (+ Tailwind v4/shadcn for new screens), motion for reveals** | Accessible, consistent, faster to build | M | Phase 1, new surfaces |
-| 10 | **Playwright smoke test with a fake model** | Protects the core flow during refactors | S | Right after the cleanup |
+| #   | Change                                                                                                                                      | Gain                                                                               | Effort | When                                         |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------ | -------------------------------------------- |
+| 1   | **uv workspace + `lecturepilot serve`**: SPA served by FastAPI, Vite proxy in dev, minimal `.env`                                           | One-command clone-to-study, no CORS or base URL                                    | S      | **Now (cleanup)**                            |
+| 2   | **Lazy Whistle assets + lazy, checksum-pinned Tectonic binary**                                                                             | Offline-friendly builds, TeX without Docker                                        | S      | **Now**                                      |
+| 3   | **In-process ingestion ladder**: PyMuPDF + markitdown, `soffice` only if present, vision model for scans. `docling-serve` becomes optional. | Office files and scans work out of the box. Removes a 2 GB image and about 1k LOC. | M      | **Now**                                      |
+| 4   | **pydantic-ai 2.x + provider-aware settings** (no `temperature` for Claude, effort mapping), then **Anthropic + cache breakpoints**         | Claude works, and tutor cost drops                                                 | M      | Upgrade now. Anthropic right after Phase 0.  |
+| 5   | **Usage JSONL + `genai-prices` spend view**                                                                                                 | Bring-your-own-key users see their spend                                           | S      | **Now**                                      |
+| 6   | **SQLite for events, items, schedule and plan**                                                                                             | Fast, transactional learner model with simpler code                                | M      | Phase 1, first (schema before `study/` code) |
+| 7   | **TanStack Query** on new surfaces                                                                                                          | Snappier UI, roughly half the hook code                                            | S–M    | Phase 1                                      |
+| 8   | **MathLive + sympy; perfect-freehand; vision transcribe → confirm → grade**                                                                 | Item cards that accept real STEM answers                                           | M      | Phase 1                                      |
+| 9   | **Base UI primitives (+ Tailwind v4/shadcn for new screens), motion for reveals**                                                           | Accessible, consistent, faster to build                                            | M      | Phase 1, new surfaces                        |
+| 10  | **Playwright smoke test with a fake model**                                                                                                 | Protects the core flow during refactors                                            | S      | Right after the cleanup                      |
 
 **Later:**
 
