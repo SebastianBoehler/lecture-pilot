@@ -198,3 +198,14 @@ def test_asks_working_flags_result_items_that_grade_more_than_the_result() -> No
     assert not with_criteria("free_response", result, working).asks_working  # always written
     legacy = item("legacy", ["a"]).model_copy(update={"form": "numeric"})
     assert not legacy.asks_working  # one unchecked criterion
+
+
+def test_the_item_wire_says_which_answer_field_to_show_and_whether_working_counts() -> None:
+    from lecturepilot.study.ingest.records import MaterialsFile
+    from lecturepilot.study_api.item_wire import attempt_item_view, bank_item_view
+
+    task, materials = physics(), MaterialsFile()
+    issued = attempt_item_view(task, "a1", "review", "standard", materials, show_sources=False)
+    for view in (issued, bank_item_view(task, materials)):
+        assert view.asks_working and view.final_answer == "number"
+        assert "criteria" not in view.model_dump()  # the flag, never the rubric

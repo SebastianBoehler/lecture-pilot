@@ -57,10 +57,11 @@ written.
   `confidence_rated{attempt_id, confidence 1..4}` (after commit, before feedback),
   `reference_revealed{attempt_id}`,
   `self_marked{attempt_id, criteria_met[]}`, `self_mark_skipped{attempt_id}` (never on paper),
-  `graded{attempt_id, grader ∈ deterministic|model|owner, model?, criteria_verdicts[{id, met, quote?}], named_error?, error_severity? ∈ minor|major|conceptual, correction_hint?, score, uncertain}`,
+  `graded{attempt_id, grader ∈ deterministic|model|owner, model?, criteria_verdicts[{id, met, outcome?, basis?, quote?, region?}], named_error?, error_severity? ∈ minor|major|conceptual, correction_hint?, score, uncertain}`,
   `grade_disputed{attempt_id}` / `grade_resolved{attempt_id, resolution}`,
   `correction_submitted{attempt_id, success?}`, `item_flagged{reason}`,
-  `plan_overridden{skip_placement | set_course_minutes}`, `session_started/ended`.
+  `plan_overridden{set_course_minutes | deprioritise | reprioritise}` (`skip_placement` replays
+  as a legacy end of placement), `session_started/ended`.
 - A model grade stays withheld (the `published` projection) until the learner self-marks or
   skips; paper attempts require photos and a self-mark before grading.
 - Write-time binding (`event_rules.py`, under the log lock): a commit, grade, rating, dispute,
@@ -73,8 +74,21 @@ written.
 
 Per criterion and per concept, evidence states (the ONLY source of mastery labels):
 `untested → needs_work → supported (success with help) → independent_once → demonstrated_after_delay`
-(≥2 fresh unaided passes on distinct items, ≥24 h apart, ≥1 applied/exam-style) → `relearning`
-after a later verified unaided failure (prior successes preserved in history).
+(two one-sleep mastery steps, below) → `relearning` after a later verified unaided failure
+(prior successes preserved in history).
+
+One-sleep rule (`evidence.after_sleep`): a step counts only on a later local day (the
+settings timezone) **and** at least 12 h after the previous step, so a 23 h next-morning pass
+counts and same-day repeats never do. The epoch starts at the first observation or the last
+unaided failure. Step 1 is a fresh unaided pass one sleep after that start; step 2 is a pass on
+a distinct item one sleep after step 1, with at least one of the two applied/exam-style
+(`demonstrated_after_delay`). `delayed_passes` (0..2) and `step_at` are kept per track.
+
+Credit only what was tested (`credit.py`): each criterion credits its mapped concept (else all
+the item's concepts) under its facet (`recall, explain, apply, transfer, discriminate`). A
+group passes when all its required criteria are met, fails when any is unmet, and gives no
+observation while one is `unclear` or `not_elicited`. Concept and (concept, facet) tracks run
+the same state machine; attempts graded before rubrics were bound replay as facet `unknown`.
 
 Rules: a pass needs a grade that is not `uncertain` and not disputed (owner/model disagreement
 flags a dispute; resolution is explicit and recorded). Help opened before commit makes the
@@ -120,14 +134,14 @@ error log (named errors with links), coverage by exam weight (observed, no readi
 
 ## 4. Planner = pure `plan(state, knowledge, courses, now, budget) -> Plan`
 
-- Global daily minutes split across courses by urgency (days to exam) × uncovered exam weight;
-  show the split and allow override. Pinned course minutes (override or the course's own
-  `daily_minutes`) are honoured in full; when they add up to more than the global budget, the
-  day grows to fit them. Minutes an unpinned course cannot use go to the next
-  unpinned course that can (pins unchanged, total never above the budget). The engine subtracts
-  work already committed today (estimated minutes) from each course's share; open attempts
-  are funded first, and those beyond the budget are listed as `pending`. A state replayed past
-  the planning instant is rejected.
+- Time per course, no global budget: each course gets its own minutes, from a pin (override
+  or the course's `daily_minutes`), else the learned pace (median minutes of the last 14 study
+  days, ≥ 3 days, used only above the default), else the settings default. Courses are ordered
+  by urgency (1 / days to the exam, else to finishing at the learner's pace). The engine
+  subtracts work already committed today (measured time) from the course's minutes; open
+  attempts are funded first, and those beyond the minutes are listed as `pending`. Work past
+  the minutes goes to the keep-going list (`more`). A state replayed past the planning instant
+  is rejected.
 - Order inside a course: (1) resume an open attempt; (2) due items; (3) new/unseen work;
   alternate due and important unseen work so neither starves (queue deficits count the last
   week of committed work; overdue days age a review's priority); include correction time in
@@ -144,9 +158,8 @@ error log (named errors with links), coverage by exam weight (observed, no readi
   unverified, disputed or assisted results → next day (only an unaided self-mark that is the
   sole verdict and ticks exactly the rubric gets the success gap);
   low-confidence correct (esp. MCQ, also when assisted) → revisit without choices (the issued
-  variant is persisted and resumes keep it); success → next check after
-  `max(1 day, round(0.2 × days remaining))` (near-uniform, Cepeda short-horizon ratio, no
-  expansion per Latimier 2021); a fresh sibling preferred over the same item; every concept
+  variant is persisted and resumes keep it); success → the next check by phase (see Pace); a
+  fresh sibling preferred over the same item; every concept
   with any pass gets one retrieval in [exam−3d, exam−1d] when time allows; never schedule past
   the exam — clip to the last study day and record the actual gap (never past it).
 - New work priority: `exam_weight × (1 − evidence) × prerequisites_ready`; two failures on a
@@ -167,9 +180,32 @@ error log (named errors with links), coverage by exam weight (observed, no readi
   its first sealed-mock issue and is complete when every unflagged item has a sealed-mock
   attempt; a started paper resumes only outstanding items, flagged ones are left out with a
   message, and the paper preempts optional placement in its window.
-- Placement: optional short diagnostic (one unaided item per concept weighted at or above the
-  median of all concept weights, confidence after) to seed states and prime content (pretesting
-  effect). It runs until skipped, until its checks are done, or until other work is committed.
+- Placement (`plan_placement.py`): a system-bounded diagnostic, never a learner decision. At
+  most 8 probes and 20 minutes, short recall forms only (≤ 6 min, never long past-paper
+  tasks), one unaided item per concept at or above the median weight, preferring items whose
+  family keeps a fresh sibling. It alternates with acquisition, stops after 3 misses in a row
+  and ends once other work was committed on an earlier day.
+- Pace (`plan_pace.py`, `plan_gaps.py`; heuristics, labelled as such). Every date is a
+  latest-by date; a check may be pulled forward into spare minutes once its earliest moment
+  (one sleep, `next_sleep`) holds, and is held with a message before that.
+  - Mastery phase: step 1 the next day; step 2 one day later (two when the gap multiplier is
+    ≥ 1.5), counted from the concept's last step. A fast learner can master on day 2.
+  - Maintenance phase (after mastery): gap `max(1, round(0.2 × horizon × multiplier))` days,
+    earliest at half the gap. Horizon = days to the exam, else the learner's finish pace plus
+    30 days of retention. No fixed 30/60-day horizons.
+  - Gap multiplier `clamp(2^(learner + concept), 0.5, 2)` from one-sleep checks (+1 confident
+    pass, −0.5 slow or low-confidence pass, −2 miss; learner rate 0.5 × mean of the last 20,
+    concept rate 0.5 × mean of its last 5). Time factor: median measured/estimated time over
+    the last 30 timed attempts (≥ 5), clamped to [0.5, 2], scales every estimate.
+  - One check per concept per day (except the exam-eve rehearsal); mixed work skips concepts
+    touched today. Overdue reviews may take at most half the minutes (the most urgent is
+    always kept); the rest move to `more`.
+  - Re-entry (`plan_reentry.py`): after ≥ 3 missed study days, a short uncued recall of the 3
+    most decayed passed concepts (weight × days since the last pass before today) comes first.
+  - Deadline risk (`plan_risk.py`): when open work exceeds the minutes left before the exam, one
+    proposal: more minutes per day (≤ 60, in steps of 5) or set aside the lowest-priority
+    topics (never the top one). Shortfall messages use the observed pace.
+  - Learner-facing text is `PlanNote {code, params}` (`docs/study-plan-codes.md`).
 
 Issued items reach the learner only through `item_views.issue_view` (mode and variant from
 the attempt): a sealed item only in a sealed mock; review, mixed and mock views carry no
