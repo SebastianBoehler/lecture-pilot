@@ -41,10 +41,13 @@ uncovered`. The HTTP projection uses `uncovered[{concept_id,title,exam_weight}]`
 item_ids, item_id, attempt_ids, concept_ids, worked_example_item_id, est_minutes, due_on,
 overdue_days`. Show the public label and reason. Hidden entries also suppress the raw
   displacement reason. The server must make both public strings neutral.
-- `resume` opens an existing attempt. `lesson` opens its concept. `mock` and `sealed_mock`
+- A set resume carries `mock_id` or `worksheet_id`. Today groups these entries by set.
+  Only the set can commit its answers. An issued attempt in a set offers **Resume**.
+  The client never issues `mock`, `sealed_mock` or `worksheet` via the practice endpoint.
+- An ordinary `resume` opens an existing attempt. `lesson` opens its concept. `mock` and `sealed_mock`
   open exam setup. For `learn, review, probe, placement, mixed, error_review`, the server
   projects the first unattempted member of `item_ids` as `item_id`. Send
-  `{entry_id,item_id,mode}` to `attempts`. The server binds the variant. An error review with
+  `{entry_id,item_id,mode,timezone}` to `attempts`. The server binds the variant. An error review with
   no issue mode opens its original attempts. If assigned, first fetch
   `worked-examples/{id}` for `{item,worked_solution_markdown}`. That read counts as study.
 - Global edits PUT `{daily_minutes,timezone}` to `/study/settings`. A new course can set an
@@ -61,7 +64,8 @@ stem, subparts[{label,stem,points?}], choices[{id,text}], anchors, variant, orde
 paper, mock_id, worksheet_id, help_used, help, answer, confidence, reveal, self_mark,
 criteria_met, grade, correction_allowed, correction`. Nullable values can be absent.
   Browser drafts use `study:` plus the attempt API path. Text and ink strokes use local
-  storage. IndexedDB stores photos. Commit clears the draft. Attach or clear ink first.
+  storage. IndexedDB stores photos. A committed attempt clears the local draft even when
+  another tab committed it. Attach or clear ink first.
 - Under the attempt, `help` takes `{level}`. The server persists
   `{level,content_markdown,source_item_id?,before_commit,at?}`. Pre-commit help requires
   consent and counts as assisted. A failed correction offers post-commit worked help.
@@ -71,14 +75,15 @@ criteria_met, grade, correction_allowed, correction`. Nullable values can be abs
   `committed`, then `confidence` takes `{confidence: 1..4}` before `rated`. A confirmed
   inability to start goes directly to `rated`.
 - `reveal` returns the attempt with `reference_markdown, worked_solution_markdown,
-criteria[{id,text,points}], criteria_source, option_explanations, correct_choice,
+criteria[{id,text,points}], criteria_source, option_explanations, correct_choice, correct_choice_text,
 numeric_answer, ordering_solution` in its reveal object. The UI uses `self_mark` for
   gating across `revealed, graded, correcting, done`. Only `saved` or `skipped` exposes
   feedback. POST `self-mark` with `{criteria_met}` or `{skip:true}`.
 - `grade` carries `status, grader, withheld, verdicts[{criterion_id,met,quote?}], score,
 max_score, named_error, error_severity, correction_hint, uncertain, disputed, verified,
 outcome, error`. Severity is `minor|major|conceptual`. Poll `pending`, retry `failed` via
-  `regrade`, and respect withheld scores. Paper without a photo may have status `none`.
+  `regrade`, and respect withheld scores. After grading, refetch the attempt to read its
+  stage and `correction_allowed`. Paper without a photo may have status `none`.
   `dispute` and `resolve` return grades. Resolution is `upheld`, `voided`, or `overturned`
   with `criteria_met`. A correction posts `{markdown,choice?}` for `{success,feedback_markdown}`.
   A wrong choice requires both the right option and an explanation.
@@ -98,33 +103,34 @@ outcome, error`. Severity is `minor|major|conceptual`. Poll `pending`, retry `fa
 
 ## Exams and worksheets
 
-- The course exam tab always allows an ordinary mock or re-entry into an open exam.
-  POST `mocks` with `{kind,delivery,timed,minutes?}`. The server selects items.
-  Offer `sealed` only when the plan includes a sealed mock. GET returns `{mocks:[...]}`.
-  Each summary needs `mock_id,kind,delivery,timed,started_at,ends_at,submitted_at,finished_at`.
-  An open timed or sealed mock pauses tutor, hints and lessons for that course. Recheck
-  on window focus and at expiry when the list includes server `now`.
-- `GET mocks/{mid}` includes those fields plus `now,state,items,answers,attempts,results,
-summary`. Use server `now` and elapsed monotonic time. For browser answers, serialize
-  PUTs to `answers/{item_id}` with a fresh key, JSON `keep_images` and only new `images[]`.
-  The returned answer must list retained image URLs first, then new URLs in upload order.
-- After confirmation the UI locks answers and collects optional confidence before feedback.
-  Browser `submit` and paper `finish` send `{confidence:{item_id:1..4}}`. An expired browser
-  exam submits once with empty ratings. GET supplies `results` as attempts and
-  `summary.{score,max_score,verified_score,by_concept,agreement}`. Concept rows carry
-  `concept_id,title,score,max_score,items,named_errors`. Totals wait for self-mark decisions.
-- **Print today's set** posts `{course_id?}` to `/study/today/worksheet` for `{worksheet_id}`.
-  Resume at `/worksheets/{wid}`. The client expects `GET /study/worksheets/{wid}` to share
-  the paper fields `items,attempts,finished_at,results,summary`. It uses
-  `attempts[item_id]` for the worksheet's confidence keys. Worksheet item routes use
-  attempt IDs. Mock item routes use item IDs.
-- The paper view opens `pdf` and `solutions/pdf` separately. The server chooses PDF or
-  print HTML and logs early solution access as assisted. **I finished** locks the paper
-  before confidence. After `finish`, each result needs its reveal and checklist.
-  POST `items/{id}/self-grade` with `{criteria_met}`. Display points from checked criteria.
-  Optional `items/{id}/photo` takes multipart `images[]`. Refetch after each write.
-  Match `summary.agreement[{item_id,agree}]` to the question. A disputed grade opens the
-  attempt for adjudication. The server decides verification and scheduling.
+- POST `mocks` with `{kind,delivery,timed,minutes?}`. Ordinary mocks accept `concept_ids`
+  and `include_generated`. Starting a reserved paper outside its planned window requires
+  explicit confirmation and `outside_window_ok: true`.
+- GET `mocks` returns `{mocks:[...]}`. The client reads `mock_id,kind,delivery,timed,
+started_at,ends_at,submitted_at,finished_at,now,gating,exam_conditions_until`.
+  Recheck on window focus and when the server's exam conditions expire.
+- GET `mocks/{mid}` includes `state,items,answers,attempts,results,summary`. Each new
+  server `now` resets the clock offset. At expiry the client checks the server clock
+  again before submitting. If the response is lost, it polls for `submitted_at`.
+- Browser answers serialize PUTs to `answers/{item_id}` with a fresh key, JSON `keep_images`
+  and only new `images[]`. The answer lists retained API-relative URLs first, then new URLs
+  in upload order. Local ink uses the answer path until attached. Submission waits for all
+  saves to settle, lists unsaved questions and uses the last saved drafts.
+- The client locks answers and collects optional confidence before feedback. Browser
+  `submit` and paper `finish` send `{confidence:{item_id:1..4}}`, including ratings already
+  selected at automatic submission. Totals wait for self-mark decisions.
+- **Print today's set** posts `{course_id,timezone}` to `/study/today/worksheet` for
+  `{worksheet_id}`. GET `/study/worksheets?open=true` lists `worksheets` by `worksheet_id`,
+  `course_id` and `plan_date`. Today combines this list with the plan's set resumes.
+  GET `/study/worksheets/{wid}` supplies the paper view. Return to the course's Today tab.
+- The paper view links to `pdf`, `pdf?format=html` and `solutions/pdf`. Opening solutions
+  early counts as assisted. Timed paper mocks start with POST `mocks/{mid}/start` after
+  printing. **I finished** locks the paper before confidence. POST `finish` commits and
+  reveals every item. The checklist shows points from checked criteria.
+- POST `items/{id}/self-grade` with `{criteria_met}` and optionally `items/{id}/photo`
+  with repeated multipart `images[]`. Both mocks and worksheets use item IDs here.
+  Refetch after each write and poll pending grades. Match
+  `summary.agreement[{item_id,agree}]` by item. Corrections and disputes open the attempt.
 
 ## Reports and checks
 
