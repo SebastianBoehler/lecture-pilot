@@ -1,12 +1,11 @@
-"""New work: worked-example-first acquisition blocks and placement (probes: `plan_probes`).
+"""New work: worked-example-first acquisition blocks (placement: `plan_placement`; probes:
+`plan_probes`).
 
 Priority = exam_weight x (1 - evidence) x prerequisites_ready (spec §4), with the weight a
 prerequisite inherits from not-yet-secure dependents (see `CourseContext`).
 """
 
 from __future__ import annotations
-
-from statistics import median
 
 from lecturepilot.study.plan_context import LESSON_MINUTES, CourseContext
 from lecturepilot.study.plan_models import NeedsProblem, PlanEntry
@@ -19,19 +18,28 @@ def new_work_priority(ctx: CourseContext, concept_id: str) -> float:
 
 
 def unseen_concepts(ctx: CourseContext) -> list[str]:
-    """Concepts without an evidence-bearing attempt (any revision), in priority order."""
-    attempted = {cid for record in ctx.evidence_attempts for cid in record.concept_ids}
+    """Concepts not yet taught or tested out, in priority order: no evidence-bearing attempt
+    (any revision) beyond a placement probe that was not passed."""
+    attempted = {
+        cid
+        for record in ctx.evidence_attempts
+        if record.mode != "placement" or record.full_credit
+        for cid in record.concept_ids
+    }
     pending = [c for c in ctx.concepts if c not in attempted and ctx.active(c)]
     return sorted(pending, key=lambda c: (-new_work_priority(ctx, c), -ctx.weight(c), c))
 
 
 def learn_entries(
-    ctx: CourseContext, needs: list[NeedsProblem], exclude: set[str]
+    ctx: CourseContext, needs: list[NeedsProblem], exclude: set[str], probed: set[str] = frozenset()
 ) -> tuple[list[PlanEntry], list[str]]:
-    """One blocked acquisition entry per ready unseen concept; returns (entries, blocked ids)."""
+    """One blocked acquisition entry per ready unseen concept (concepts with a placement probe
+    planned wait for its result); returns (entries, blocked ids)."""
     entries: list[PlanEntry] = []
     blocked: list[str] = []
     for concept_id in unseen_concepts(ctx):
+        if concept_id in probed:
+            continue
         if not ctx.prerequisites_ready(concept_id):
             blocked.append(concept_id)
             continue
@@ -95,49 +103,3 @@ def _learn_entry(
         reason=f"New topic '{concept.title}' (exam weight {weight:g}, prerequisites ready): "
         f"{shown}",
     )
-
-
-def placement_active(ctx: CourseContext) -> bool:
-    """Placement runs until skipped, until its checks are all done, or until other work is
-    committed; it is never forced."""
-    if ctx.state.placement_skipped:
-        return False
-    if any(a.mode != "placement" for a in ctx.state.committed()):
-        return False
-    return bool(placement_entries(ctx))
-
-
-def placement_entries(ctx: CourseContext) -> list[PlanEntry]:
-    """Optional diagnostic: one unaided item per concept weighted at or above the median of all
-    concept weights, confidence after; concepts already attempted are done."""
-    if not ctx.concepts:
-        return []
-    threshold = median(ctx.weight(c) for c in ctx.concepts)
-    attempted = {cid for a in ctx.state.attempts for cid in a.concept_ids}
-    entries = []
-    for concept_id in sorted(ctx.concepts, key=lambda c: (-ctx.weight(c), c)):
-        if ctx.weight(concept_id) < threshold or concept_id in attempted:
-            continue
-        items = [
-            i
-            for i in ctx.concept_items(concept_id)
-            if ctx.fresh(i.id) and i.id not in ctx.open_items
-        ]
-        items.sort(key=lambda i: (i.origin == "past_exam", i.est_minutes, not i.authentic, i.id))
-        if not items or any(items[0].id in e.item_ids for e in entries):
-            continue
-        entries.append(
-            PlanEntry(
-                course_id=ctx.course_id,
-                kind="placement",
-                mode="placement",
-                item_ids=[items[0].id],
-                concept_ids=[concept_id],
-                family_id=items[0].family_id,
-                est_minutes=ctx.attempt_minutes(items[0]),
-                reason=f"Optional placement check on '{ctx.concepts[concept_id].title}' "
-                f"(weight {ctx.weight(concept_id):g}): one unaided try, then rate confidence; "
-                "seeds evidence and primes later learning",
-            )
-        )
-    return entries

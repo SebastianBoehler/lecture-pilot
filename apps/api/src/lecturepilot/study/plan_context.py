@@ -34,10 +34,10 @@ class CourseContext:
         data: CoursePlanInput,
         cal: CourseCalendar,
         pace: Pace | None = None,
-        daily_minutes: int = 0,
     ) -> None:
+        self.data = data
         self.pace = pace or Pace()
-        self.daily_minutes = daily_minutes
+        self.daily_minutes = 0  # the course's time available, set by `allocate`
         self.course = data.course
         self.knowledge = data.knowledge
         self.state = data.state

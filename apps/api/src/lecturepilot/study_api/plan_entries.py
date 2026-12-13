@@ -53,7 +53,7 @@ def todays_plan(
     zone = valid_timezone(timezone) if timezone else settings.timezone
     at = at or now()
     inputs = plan_inputs(store, at)
-    budget = StudyBudget(daily_minutes=settings.daily_minutes, timezone=zone)
+    budget = StudyBudget(default_minutes=settings.daily_minutes, timezone=zone)
     return plan(inputs, at, budget), inputs
 
 

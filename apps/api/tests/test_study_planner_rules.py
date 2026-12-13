@@ -209,13 +209,44 @@ def test_final_window_retrieval_for_every_passed_concept() -> None:
     assert all(x.due_on == date(2026, 12, 19) for x in final)
 
 
-def test_placement_when_course_has_no_attempts_until_skipped() -> None:
+def test_placement_is_a_short_bounded_diagnostic_beside_new_topics() -> None:
     plan = plan_one(Stream(), standard_kb(), course(EXAM), T0)
-    assert plan.phase == "placement" and set(_kinds(plan)) == {"placement"}
-    assert [e.concept_ids[0] for e in plan.entries] == ["a", "b", "d"]  # high-weight half
-    assert all(e.mode == "placement" for e in plan.entries)
-    skipped = plan_one(_skip_placement(Stream()), standard_kb(), course(EXAM), T0)
-    assert skipped.phase == "acquisition"
+    assert _kinds(plan)[:2] == ["placement", "learn"]
+    probes = [e for e in plan.entries if e.kind == "placement"]
+    assert [e.concept_ids[0] for e in probes] == ["a", "b", "d"]  # high-weight half
+    assert all(e.mode == "placement" for e in probes)
+    assert sum(e.est_minutes for e in probes) <= 20
+    legacy = plan_one(_skip_placement(Stream()), standard_kb(), course(EXAM), T0)
+    assert "placement" not in _kinds(legacy)
+
+
+def test_placement_takes_short_recall_items_and_never_long_papers() -> None:
+    names = "abcdefghij"
+    kb = knowledge(
+        [concept(c, 1.0) for c in names],
+        [item(f"{c}1", [c], family=f"f{c}", est=38, origin="past_exam") for c in names]
+        + [item(f"{c}{n}", [c], family=f"f{c}", est=1, form="recall") for c in names
+           for n in (2, 3)],
+    )  # fmt: skip
+    probes = [e for e in plan_one(Stream(), kb, course(EXAM), T0).entries if e.kind == "placement"]
+    assert 0 < len(probes) <= 8 and sum(e.est_minutes for e in probes) <= 20
+    assert all(e.item_ids[0].endswith(("2", "3")) for e in probes)
+
+
+def test_placement_stops_once_three_misses_make_the_result_clear() -> None:
+    names = "abcdefgh"
+    kb = knowledge(
+        [concept(c, 1.0) for c in names],
+        [item(f"{c}{n}", [c], family=f"f{c}", est=1) for c in names for n in (1, 2, 3)],
+    )
+    s = Stream()
+    for n, c in enumerate("abc"):
+        s.attempt(f"t{n}", f"{c}1", T0 + n * timedelta(minutes=5), mode="placement",
+                  met=(), unmet=("k1",))  # fmt: skip
+    plan = plan_one(s, kb, course(EXAM), T0 + timedelta(hours=1))
+    assert "placement" not in _kinds(plan)
+    taught = {e.concept_ids[0] for e in [*plan.entries, *plan.more] if e.kind == "learn"}
+    assert {"a", "b", "c"} <= taught  # missed probes are taught
 
 
 def test_every_entry_has_a_reason() -> None:

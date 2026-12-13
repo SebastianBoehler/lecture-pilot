@@ -84,15 +84,28 @@ def _tiny(cid: str):
     return kb.model_copy(update={"course_id": cid})
 
 
-def test_unusable_remainders_are_reassigned_to_courses_that_can_use_them() -> None:
+def test_each_course_plans_within_its_own_time() -> None:
     inputs = [
         plan_input(Stream(course_id=c), _tiny(c), course(EXAM, cid=c), T0)
         for c in ("c1", "c2", "c3")
     ]
-    result = plan(inputs, T0, StudyBudget(daily_minutes=9, timezone="UTC"))
-    planned = sum(c.planned_minutes for c in result.courses)
-    assert 0 < planned <= 9
-    assert sum(len(c.entries) for c in result.courses) == 2
+    result = plan(inputs, T0, StudyBudget(default_minutes=9, timezone="UTC"))
+    assert [(a.minutes, a.basis) for a in result.allocations] == [(9, "default")] * 3
+    assert result.daily_minutes == 27
+    assert all(0 < c.planned_minutes <= 9 for c in result.courses)
+
+
+def test_time_available_is_learned_from_measured_study_days() -> None:
+    s = _skip(Stream())
+    for day, (iid, secs) in enumerate([("a1", 600), ("b1", 1200), ("c1", 300)]):
+        s.attempt(f"t{day}", iid, T0 + day * DAY, elapsed_s=secs)
+    inputs = [plan_input(s, standard_kb(), course(EXAM), T0 + 3 * DAY)]
+    result = plan(inputs, T0 + 3 * DAY, StudyBudget(default_minutes=10, timezone="UTC"))
+    (row,) = result.allocations
+    # measured answer time (capped at 3x the 4-min estimate) + 2 min correction per day
+    assert (row.minutes, row.basis) == (12, "learned")  # median of 12, 14 and 7
+    roomy = plan(inputs, T0 + 3 * DAY, StudyBudget(default_minutes=60, timezone="UTC"))
+    assert (roomy.allocations[0].minutes, roomy.allocations[0].basis) == (60, "default")
 
 
 def test_open_attempt_beyond_the_budget_is_pending_not_funded() -> None:
@@ -197,12 +210,18 @@ def test_placement_uses_the_median_of_all_weights() -> None:
         [item(f"{c}{n}", [c], family=f"f{c}") for c in ("hi", "lo") for n in (1, 2)],
     )
     result = plan_one(Stream(), kb, course(EXAM), T0)
-    assert [e.concept_ids for e in result.entries] == [["hi"]]
+    probes = [e.concept_ids for e in result.entries if e.kind == "placement"]
+    assert probes == [["hi"]]
+    assert [e.kind for e in result.entries] == ["placement", "learn"]  # teaching from the start
 
 
-def test_placement_continues_until_its_checks_are_done() -> None:
+def test_placement_continues_the_same_day_until_its_checks_are_done() -> None:
     s = Stream()
     s.attempt("t0", "a1", T0, mode="placement")
     result = plan_one(s, standard_kb(), course(EXAM), T0 + timedelta(hours=1))
-    assert result.phase == "placement"
-    assert [e.concept_ids[0] for e in result.entries] == ["b", "d"]
+    assert [e.concept_ids[0] for e in result.entries if e.kind == "placement"] == ["b", "d"]
+    tomorrow = plan_one(s, standard_kb(), course(EXAM), T0 + DAY)
+    assert [e.concept_ids[0] for e in tomorrow.entries if e.kind == "placement"] == ["b", "d"]
+    s.attempt("t1", "c1", T0 + timedelta(hours=2))  # other work today: placement still runs
+    later = plan_one(s, standard_kb(), course(EXAM), T0 + DAY + timedelta(hours=1))
+    assert not [e for e in later.entries if e.kind == "placement"]  # over from day two

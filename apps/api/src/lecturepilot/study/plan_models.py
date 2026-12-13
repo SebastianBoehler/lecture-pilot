@@ -28,9 +28,7 @@ EntryKind = Literal[
     "reentry",
 ]
 CourseStatus = Literal["active", "no_exam", "exam_today", "exam_passed"]
-Phase = Literal[
-    "placement", "acquisition", "consolidation", "endgame", "final_day", "steady", "none"
-]
+Phase = Literal["acquisition", "consolidation", "endgame", "final_day", "steady", "none"]
 DueRule = Literal[
     "failure",
     "high_confidence_error",
@@ -46,10 +44,8 @@ Minutes = Annotated[int, Field(ge=0)]
 
 
 class StudyBudget(StrictRecord):
-    daily_minutes: Minutes  # what the plan spends: max(settings, learned)
+    default_minutes: Minutes  # time per day for a course without a pin or measured history
     timezone: str
-    settings_minutes: Minutes | None = None  # the saved setting, when the budget was learned
-    learned_minutes: Minutes | None = None  # median measured study minutes per day
     course_minutes: dict[str, Minutes] = Field(default_factory=dict)  # owner overrides
 
     @field_validator("timezone")
@@ -161,14 +157,13 @@ class DeadlineRisk(StrictRecord):
 
 
 class CourseAllocation(StrictRecord):
+    """A course's time available today and where it comes from."""
+
     course_id: str
     minutes: Minutes
-    pinned: bool
+    basis: Literal["pinned", "learned", "default", "closed", "empty"]
     days_remaining: int | None
-    urgency: float
-    uncovered_weight: float
-    reassigned_minutes: Minutes = 0  # minutes other courses could not use, given to this one
-    reason: str
+    urgency: float  # orders courses: 1 / days to the exam, else to finishing at your pace
 
 
 class CoursePlan(StrictRecord):
@@ -198,9 +193,7 @@ class CoursePlan(StrictRecord):
 class Plan(StrictRecord):
     generated_at: datetime
     timezone: str
-    daily_minutes: Minutes
-    settings_daily_minutes: Minutes | None = None
-    learned_daily_minutes: Minutes | None = None
+    daily_minutes: Minutes  # derived: the sum of the courses' time available
     allocations: list[CourseAllocation]
     courses: list[CoursePlan]
 

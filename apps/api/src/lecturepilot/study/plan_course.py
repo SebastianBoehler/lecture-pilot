@@ -13,12 +13,8 @@ from lecturepilot.study.plan_models import (
     PlanEntry,
     UncoveredTopic,
 )
-from lecturepilot.study.plan_new_work import (
-    learn_entries,
-    new_work_priority,
-    placement_active,
-    placement_entries,
-)
+from lecturepilot.study.plan_new_work import learn_entries, new_work_priority
+from lecturepilot.study.plan_placement import alternate, placement_entries
 from lecturepilot.study.plan_more import cap_catch_up, pull_forward
 from lecturepilot.study.plan_probes import probe_plan
 from lecturepilot.study.plan_queues import due_entries, fill, interleave, resume_entries
@@ -82,15 +78,6 @@ def plan_course(ctx: CourseContext, minutes: int) -> CoursePlan:
 
     sealed, notes = sealed_paper(ctx, funded - used)
     messages += notes
-    if sealed is None and placement_active(ctx):
-        offered = [e for e in placement_entries(ctx) if not set(e.item_ids) & taken]
-        chosen, skipped = fill({"due": offered}, funded - used, {"due": 1.0}, taken)
-        messages.append(
-            "Placement is optional: skip it to start with worked examples instead."
-            + (f" {len(skipped)} more check(s) did not fit today." if skipped else "")
-        )
-        return plan.build("placement", entries + chosen, [], pending, schedules, spent)
-
     displaced: list[DisplacedEntry] = []
     deferred: list[PlanEntry] = []  # waits silently beyond today's minutes (keep going)
     fixed = sealed or mock_exam(ctx, funded - used, taken)
@@ -123,10 +110,12 @@ def plan_course(ctx: CourseContext, minutes: int) -> CoursePlan:
     deferred += late
     busy = {c for e in [*entries, *due, *deferred] for c in e.concept_ids}
     early = pull_forward(ctx, schedules, queue_taken, busy)
-    learn, blocked = learn_entries(ctx, needs, queue_taken)
+    placement = placement_entries(ctx, queue_taken) if sealed is None else []
+    probed = {c for e in placement for c in e.concept_ids}
+    learn, blocked = learn_entries(ctx, needs, queue_taken, probed)
     busy |= {c for e in early for c in e.concept_ids}
     mixed = mixed_entries(ctx, queue_taken, busy)
-    queues = {"due": due, "new": probes.entries + learn, "mixed": mixed}
+    queues = {"due": due, "new": probes.entries + alternate(placement, learn), "mixed": mixed}
     caps = {"new": int(FINAL_DAY_NEW_SHARE * remaining)} if ctx.cal.final_day else None
     shares = _shares(ctx)
     chosen, overflow = fill(queues, remaining, shares, taken, ctx.recent_minutes(), caps)

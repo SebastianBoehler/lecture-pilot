@@ -9,8 +9,8 @@ Every rule here is a labelled heuristic, bounded and reported with its basis:
   slow or low-confidence pass, -2 for a miss. Learner rate = 0.5 x mean over the last 20
   checks (at least 3); concept rate = 0.5 x mean over the concept's last 5 checks.
   Multiplier = clamp(2 ** (learner rate + concept rate), 0.5, 2).
-- Learned daily minutes: median work minutes over the last 14 study days before today (at
-  least 3 days); measured answer time plus the correction estimate, summed over courses.
+- Learned time per course: median work minutes over the course's last 14 study days before
+  today (at least 3 days); measured answer time plus the correction estimate.
 - Finish pace: concepts first secured per study day (at least 3 study days).
 """
 
@@ -140,11 +140,11 @@ def pace(inputs: Sequence[CoursePlanInput], tz: ZoneInfo) -> Pace:
     return Pace(factor, samples, round(learner, 3), len(checks), rates)
 
 
-def learned_daily_minutes(
-    inputs: Sequence[CoursePlanInput], tz: ZoneInfo, today: date
-) -> int | None:
+def learned_minutes(data: CoursePlanInput, tz: ZoneInfo, today: date) -> int | None:
+    """Median measured work minutes per study day of one course over its last
+    `BUDGET_DAYS` study days before today, once there are `MIN_BUDGET_DAYS` of them."""
     per_day: dict[date, int] = {}
-    for _, record, item in _committed(inputs):
+    for _, record, item in _committed([data]):
         day = record.committed_at.astimezone(tz).date()
         if day < today:
             per_day[day] = per_day.get(day, 0) + work_minutes(record, item)

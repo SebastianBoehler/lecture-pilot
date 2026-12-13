@@ -203,7 +203,7 @@ def test_plan_rejects_a_state_replayed_past_the_planning_instant() -> None:
     state = replay(s.events, kb, T0 + 5 * DAY)
     data = CoursePlanInput(course=course(date(2026, 12, 4)), knowledge=kb, state=state)
     with pytest.raises(ValueError, match="future"):
-        plan([data], T0, StudyBudget(daily_minutes=30, timezone="UTC"))
+        plan([data], T0, StudyBudget(default_minutes=30, timezone="UTC"))
 
 
 # -- I11: self-marks and assistance -----------------------------------------------------------

@@ -78,24 +78,24 @@ def test_budget_zero_plans_nothing_but_reports_why() -> None:
     assert result.entries == [] and result.displaced
 
 
-def test_two_courses_split_by_urgency_and_uncovered_weight() -> None:
+def test_courses_are_ordered_by_urgency_and_keep_their_own_time() -> None:
     soon = course(TODAY + 3 * DAY, cid="c1")
     later = course(TODAY + 20 * DAY, cid="c2")
     kb2 = knowledge([concept("a")], [item("z1", ["a"])]).model_copy(update={"course_id": "c2"})
     inputs = [
-        plan_input(_started(), standard_kb(), soon, NOW),
         plan_input(Stream(course_id="c2"), kb2, later, NOW),
+        plan_input(_started(), standard_kb(), soon, NOW),
     ]
-    result = plan(inputs, NOW, StudyBudget(daily_minutes=90, timezone="UTC"))
-    minutes = {a.course_id: a.minutes for a in result.allocations}
-    assert sum(minutes.values()) == 90
-    assert minutes["c1"] > minutes["c2"] > 0
+    result = plan(inputs, NOW, StudyBudget(default_minutes=90, timezone="UTC"))
+    assert [(a.course_id, a.minutes) for a in result.allocations] == [("c1", 90), ("c2", 90)]
     assert [c.course_id for c in result.courses] == ["c1", "c2"]
-    assert all(a.reason for a in result.allocations)
     pinned = plan(
-        inputs, NOW, StudyBudget(daily_minutes=90, timezone="UTC", course_minutes={"c2": 50})
+        inputs, NOW, StudyBudget(default_minutes=90, timezone="UTC", course_minutes={"c2": 50})
     )
-    assert {a.course_id: a.minutes for a in pinned.allocations} == {"c1": 40, "c2": 50}
+    assert {a.course_id: (a.minutes, a.basis) for a in pinned.allocations} == {
+        "c1": (90, "default"),
+        "c2": (50, "pinned"),
+    }
 
 
 def test_missed_days_are_overdue_not_backfilled() -> None:
@@ -155,7 +155,7 @@ def test_one_sleep_uses_local_days_and_real_hours_across_dst() -> None:
 def test_plan_is_deterministic() -> None:
     def build():
         inputs = [plan_input(_started(), standard_kb(), course(TODAY + 9 * DAY), NOW)]
-        return plan(inputs, NOW, StudyBudget(daily_minutes=45, timezone="Europe/Berlin"))
+        return plan(inputs, NOW, StudyBudget(default_minutes=45, timezone="Europe/Berlin"))
 
     assert build() == build()
     assert build().model_dump_json() == build().model_dump_json()
@@ -163,7 +163,7 @@ def test_plan_is_deterministic() -> None:
 
 def test_plan_rejects_naive_time_and_duplicate_courses() -> None:
     inputs = [plan_input(_started(), standard_kb(), course(TODAY + 9 * DAY), NOW)]
-    budget = StudyBudget(daily_minutes=45, timezone="UTC")
+    budget = StudyBudget(default_minutes=45, timezone="UTC")
     with pytest.raises(ValueError):
         plan(inputs, NOW.replace(tzinfo=None), budget)
     with pytest.raises(ValueError):
@@ -175,8 +175,7 @@ def test_course_daily_minutes_raise_the_default_budget_instead_of_being_capped()
     result = plan(
         [plan_input(_started(), standard_kb(), long_day, NOW)],
         NOW,
-        StudyBudget(daily_minutes=60, timezone="UTC"),
+        StudyBudget(default_minutes=60, timezone="UTC"),
     )
     (row,) = result.allocations
-    assert (row.minutes, row.pinned) == (270, True)
-    assert row.reason == "Pinned by you at 270 min/day"
+    assert (row.minutes, row.basis) == (270, "pinned")

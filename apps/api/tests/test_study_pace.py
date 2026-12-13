@@ -29,7 +29,7 @@ def kb(n: int = 3, chain: bool = True):
 
 def today(s: Stream, snapshot, at: datetime, exam: date | None = None, minutes: int = 270):
     data = plan_input(s, snapshot, course(exam), at)
-    return plan([data], at, StudyBudget(daily_minutes=minutes, timezone="UTC")).course("c1")
+    return plan([data], at, StudyBudget(default_minutes=minutes, timezone="UTC")).course("c1")
 
 
 def work(s: Stream, entries, at: datetime, tag: str) -> datetime:

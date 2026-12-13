@@ -272,7 +272,7 @@ def plan_one(
     from lecturepilot.study.plan_models import StudyBudget
     from lecturepilot.study.planner import plan
 
-    budget = StudyBudget(daily_minutes=minutes, timezone=tz)
+    budget = StudyBudget(default_minutes=minutes, timezone=tz)
     return plan([plan_input(stream, kb, crs, now, tz)], now, budget).course(crs.id)
 
 
