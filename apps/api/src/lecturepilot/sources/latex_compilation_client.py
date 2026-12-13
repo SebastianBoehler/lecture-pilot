@@ -58,13 +58,7 @@ def compile_latex_deck(
 ) -> Path:
     inputs = _validated_inputs(inputs, source_path)
     fingerprint = _fingerprint(inputs, source_path)
-    output = (
-        output_root
-        / "compiled-latex"
-        / safe_id(lecture_id)
-        / fingerprint
-        / "deck.pdf"
-    )
+    output = output_root / "compiled-latex" / safe_id(lecture_id) / fingerprint / "deck.pdf"
     if _valid_pdf_path(output):
         _verify_input_hashes(source_root, inputs)
         return output

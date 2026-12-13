@@ -38,7 +38,7 @@ def test_nginx_blocks_both_processing_networks_before_proxying():
     server = proxy.split("location ", 1)[0]
     assert "allow " not in proxy
     assert "real_ip_header" not in proxy
-    assert "deny " not in proxy[len(server):]
+    assert "deny " not in proxy[len(server) :]
     for service in ("latex-compiler", "document-converter"):
         [network] = config["services"][service]["networks"]
         [subnet] = config["networks"][network]["ipam"]["config"]
