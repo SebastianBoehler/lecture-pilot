@@ -35,6 +35,15 @@ class MockSummary(Wire):
 class MockList(Wire):
     mocks: list[MockSummary]
     now: datetime
+    reserved_paper: Literal["none", "available", "open", "used"]
+
+
+class MockPreview(Wire):
+    question_count: int
+    estimated_minutes: int  # sum of the questions' working-time estimates
+    minutes: int  # the time limit a timed mock would get
+    needs_confirmation: bool  # sealed paper outside its window: create needs outside_window_ok
+    open_mock_id: str | None  # an open mock exists; creating returns it instead
 
 
 class WorksheetSummary(Wire):
