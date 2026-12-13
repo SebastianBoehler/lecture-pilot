@@ -47,14 +47,16 @@ written.
 - `Concept {id, title, summary, kind ∈ fact|concept|procedure|problem_type, anchors[], prerequisites[], confusable_with[], exam_weight, weight_basis ∈ past_exam_points|exercise_frequency|source_emphasis|unknown, owner_flags}`
 - `Item {id, revision, family_id, concept_ids[], form ∈ free_response|derivation|numeric|mcq|ordering|recall|explain, origin ∈ past_exam|exercise_sheet|generated, difficulty_hint?, points?, est_minutes, stem (visible), subparts[], anchors[], private: {reference?, criteria[{id, text, points}], criteria_source ∈ reference|generated, worked_solution?, mcq_key?, option_explanations?, numeric_answer?, tolerance?}, status ∈ active|flagged|quarantined|sealed}`
 - Events (each with `event_id`, `ts`, `course_id`, `item_id?`, `item_revision?`, `session_id`):
-  `item_issued{attempt_id, mode: placement|new|review|probe|mixed|mock|sealed_mock, variant: standard|without_choices}`,
+  `item_issued{attempt_id, mode: placement|new|review|probe|mixed|lesson|worksheet|mock|sealed_mock, variant: standard|without_choices}`
+  (`lesson` practice beside visible teaching is assisted: `supported` at most; `worksheet` is
+  today's set on paper and hides the method like review),
   `help_opened{level: prompt|cue|sibling_worked_example|worked_step|tutor|solution, before_commit, attempt_id?, source_item_id?}`
   (a sibling worked example names its source),
   `answer_committed{attempt_id, answer_ref, answer_sha256?, could_not_start, elapsed_s}` (idempotent on attempt_id + payload digest; `answer_sha256` names the immutable answer bytes),
   `confidence_rated{attempt_id, confidence 1..4}` (after commit, before feedback),
   `reference_revealed{attempt_id}`,
   `self_marked{attempt_id, criteria_met[]}`,
-  `graded{attempt_id, grader ∈ deterministic|model|owner, model?, criteria_verdicts[{id, met, quote?}], named_error?, error_severity?, correction_hint?, score, uncertain}`,
+  `graded{attempt_id, grader ∈ deterministic|model|owner, model?, criteria_verdicts[{id, met, quote?}], named_error?, error_severity? ∈ minor|major|conceptual, correction_hint?, score, uncertain}`,
   `grade_disputed{attempt_id}` / `grade_resolved{attempt_id, resolution}`,
   `correction_submitted{attempt_id, success?}`, `item_flagged{reason}`,
   `plan_overridden{skip_placement | set_course_minutes}`, `session_started/ended`.

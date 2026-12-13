@@ -127,7 +127,8 @@ def _record(draft: AttemptDraft, item: Item | None, verdict: Verdict, fresh: boo
         could_not_start=bool(commit and commit.could_not_start),
         elapsed_s=commit.elapsed_s if commit else None,
         help_before_commit=list(draft.help_before),
-        assisted=bool(draft.help_before),
+        # Lesson practice sits beside the teaching: it can reach `supported`, never more.
+        assisted=bool(draft.help_before) or draft.mode == "lesson",
         fresh=fresh,
         applied=applied,
         confidence=draft.confidence,
