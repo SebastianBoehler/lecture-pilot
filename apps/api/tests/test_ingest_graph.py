@@ -29,6 +29,8 @@ def test_anchor_quotes_match_fuzzily_but_not_elsewhere():
     assert quote_on_page("the fourier transfom maps a signal x(t) to its spectrum", page)
     assert not quote_on_page("Laplace transform maps a system to its poles and zeros", page)
     assert not quote_on_page("Fourier", page)
+    assert quote_on_page("x = 2", "Let x = 2 here.")
+    assert not quote_on_page("x = 2", "x = 7. See also figure 2.")  # short formulas stay strict
     assert not quote_on_page("any quote here", "")
 
 

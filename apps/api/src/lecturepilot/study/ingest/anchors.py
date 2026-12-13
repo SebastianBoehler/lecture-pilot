@@ -17,6 +17,7 @@ MATCH_RATIO = 0.8
 # quote; prose keeps a same-length window, where extra room would admit unrelated sentences.
 WINDOW_SLACK = 2
 WINDOW_EXTRA = 4
+SLACK_MIN_TOKENS = 4  # "x = 2" stays strict: a wide window would find "x" and "2" anywhere
 _FORMULA = re.compile(r"[=<>≤≥≠+−*/^_∑∫√∞|\\]")
 
 
@@ -35,7 +36,8 @@ def quote_on_page(quote: str, page_text: str) -> bool:
     if not page:
         return False
     target = Counter(wanted)
-    slack = len(wanted) * WINDOW_SLACK + WINDOW_EXTRA if _FORMULA.search(quote) else len(wanted)
+    loose = len(wanted) >= SLACK_MIN_TOKENS and _FORMULA.search(quote)
+    slack = len(wanted) * WINDOW_SLACK + WINDOW_EXTRA if loose else len(wanted)
     size = min(slack, len(page))
     window = Counter(page[:size])
     need = MATCH_RATIO * len(wanted)
