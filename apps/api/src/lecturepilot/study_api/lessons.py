@@ -6,14 +6,15 @@ non-past-exam items of the concept that are not a family's last unseen item (pra
 that would spend its delayed check); generated items come first. Inline checks run in
 `lesson` mode, which caps their evidence at `supported`.
 
-The backend validates the output: component forms and payloads, each item at most once,
-sources among the excerpts, no fences or external links in prose, and no private solution
+The backend validates the output: a component with a bad form or payload, or a repeated
+check, is left out (components are optional practice); sources must be among the excerpts, no fences or external links in prose, and no private solution
 text of the concept's items. It then assembles canvas Markdown with `:::component` fences
 whose ids hash the component's type and item (stable across regeneration).
 """
 
 from __future__ import annotations
 
+import logging
 import re
 from collections import Counter
 from dataclasses import dataclass
@@ -24,11 +25,13 @@ from lecturepilot.llm.provider_json_schema import provider_json_schema
 from lecturepilot.study.items import Item
 from lecturepilot.study.knowledge import Concept
 from lecturepilot.study_api.help_content import leaks, private_lines
-from lecturepilot.study_api.lesson_models import ITEM_FORMS, LessonOut, component_payload, fence
+from lecturepilot.study_api.lesson_models import ITEM_FORMS, ComponentOut, LessonOut
+from lecturepilot.study_api.lesson_models import component_payload, fence
 from lecturepilot.study_api.model_seam import StudyCall
 from lecturepilot.study_api.page_access import open_materials, read_visible, search_pages
 from lecturepilot.study_api.store import StudyStore
 
+log = logging.getLogger(__name__)
 MAX_PAGES = 6
 MAX_CANDIDATES = 6
 PAGE_CHARS = 3_500
@@ -51,6 +54,7 @@ INSTRUCTIONS = """You write one short interactive lesson page for a university c
   explicit * (e.g. max(0, x), a / (1 + exp(-b*x)), a*x^2 + c); optional parameters a, b, c
   that the learner can vary need finite starting values;
   step_trace: steps of a procedure from the excerpts.
+- Only the checks listed in the context exist; each line names the component types it fits.
 - Use each check at most once; leave fields that a component does not use null or empty.
 - Never state the answer of any listed check anywhere in the lesson.
 - sources: every excerpt (material_digest, page) the lesson actually relies on."""
@@ -152,7 +156,8 @@ def _context(inputs: LessonInputs) -> str:
         lines += [f"--- material_digest={e.material_digest} page={e.page} ({e.path})", e.text]
     lines += ["", "Checks you may embed (the learner answers them; answers are not given):"]
     for item in inputs.candidates.values():
-        lines.append(f"--- item_id={item.id} form={item.form}")
+        fits = ", ".join(k for k, forms in ITEM_FORMS.items() if item.form in forms)
+        lines.append(f"--- item_id={item.id} form={item.form} (use as: {fits})")
         lines.append(item.stem)
         lines += [f"({s.label}) {s.stem}" for s in item.subparts]
         lines += [f"[{c.id}] {c.text}" for c in item.choices]
@@ -180,9 +185,29 @@ def assemble(parsed: LessonOut, inputs: LessonInputs) -> dict:
     for section in parsed.sections:
         if ":::" in section.markdown or _LINK.search(section.markdown) or "<" in section.heading:
             raise ValueError("section markdown may not contain fences, HTML or external links")
-    used = [c.item_id for c in parsed.components if c.item_id]
-    if len(used) != len(set(used)):
-        raise ValueError("each check may be used at most once")
+    # A malformed or repeated component is left out, not the whole lesson: components are
+    # optional practice, while prose, sources and leaks below stay strict.
+    kept: list[tuple[ComponentOut, dict]] = []
+    used: list[str] = []
+    last = len(parsed.sections) - 1
+    for component in parsed.components:
+        # One past the end is the one-based "after the last section"; keep it at the end.
+        if not 0 <= component.after_section <= last + 1:
+            continue
+        try:
+            payload = component_payload(component, inputs.candidates)
+        except ValueError:
+            continue
+        item_id = payload["data"].get("item_id")
+        if item_id in used:
+            continue
+        if item_id:
+            used.append(item_id)
+        kept.append((component, payload))
+    dropped = len(parsed.components) - len(kept)
+    if dropped:
+        log.info("lesson %s: left out %d malformed component(s)", inputs.concept.id, dropped)
+    parsed = parsed.model_copy(update={"components": [c for c, _ in kept]})
     text = " ".join(_visible_text(parsed).split())
     for item in inputs.guarded:
         if item.id in used and leaks(text, item):
@@ -191,13 +216,8 @@ def assemble(parsed: LessonOut, inputs: LessonInputs) -> dict:
             raise ValueError("the lesson copies a reference solution of this topic")
     blocks: dict[int, list[str]] = {}
     ids: set[str] = set()
-    for component in parsed.components:
-        # One past the end is the one-based "after the last section"; keep it at the end.
-        last = len(parsed.sections) - 1
-        if not 0 <= component.after_section <= last + 1:
-            raise ValueError("after_section must be the 0-based index of a section")
+    for component, payload in kept:
         after = min(component.after_section, last)
-        payload = component_payload(component, inputs.candidates)
         base, n = payload["id"], 1
         while payload["id"] in ids:
             n += 1

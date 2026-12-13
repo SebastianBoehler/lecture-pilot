@@ -110,10 +110,13 @@ def test_a_leaking_or_invalid_lesson_fails_until_regenerated(study):
     assert again.status_code == 502 and again.json()["detail"]["code"] == "lesson_failed"
     assert again.json()["detail"]["error"]
 
+    # A malformed component (an MCQ check on a written item) is left out, not the lesson.
     fake.handlers["study.lesson"] = lambda call: lesson_output(call, type="mcq_check")
     assert client.post(url(course_id, tail="regenerate")).status_code == 202
     client.portal.call(client.app.state.study.lessons.wait)
-    assert client.get(url(course_id)).status_code == 502
+    kept = client.get(url(course_id))
+    assert kept.status_code == 200 and kept.json()["item_ids"] == []
+    assert [f["type"] for f in fences(kept.json()["markdown"])] == ["predict_reveal"]
 
     fake.handlers["study.lesson"] = lambda call: lesson_output(
         call, prose="See [here](https://example.com)."
@@ -167,7 +170,9 @@ def test_function_plot_sends_a_parsed_tree_and_only_used_parameters(study):
     )
     client.post(url(course_id, tail="regenerate"))
     client.portal.call(client.app.state.study.lessons.wait)
-    assert client.get(url(course_id)).status_code == 502
+    unsafe = client.get(url(course_id))  # an unparsable plot is left out, never sent
+    assert unsafe.status_code == 200 and "__import__" not in unsafe.text
+    assert all(f["type"] != "function_plot" for f in fences(unsafe.json()["markdown"]))
 
 
 def test_a_lesson_in_an_older_format_regenerates(study):
@@ -191,4 +196,5 @@ def test_a_component_after_the_last_section_counted_from_one_stays_at_the_end(st
     fake.handlers["study.lesson"] = lambda call: lesson_output(call, after_section=3)
     client.post(url(course_id, tail="regenerate"))
     client.portal.call(client.app.state.study.lessons.wait)
-    assert client.get(url(course_id)).status_code == 502
+    placed = client.get(url(course_id))  # nowhere to place it: the component is left out
+    assert placed.status_code == 200 and placed.json()["item_ids"] == []
