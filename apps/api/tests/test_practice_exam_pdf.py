@@ -143,9 +143,9 @@ def test_generic_document_compiler_rejects_invalid_pdf_without_cache(
 def test_generic_document_compiler_reports_unavailable_service(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("LECTUREPILOT_LATEX_COMPILER_URL", raising=False)
+    monkeypatch.setenv("LECTUREPILOT_LATEX_COMPILER_URL", "http://127.0.0.1:1")
 
-    with pytest.raises(LatexCompilationError, match="not configured"):
+    with pytest.raises(LatexCompilationError, match="unavailable"):
         compile_latex_document(source="exam", output=tmp_path / "exam.pdf")
 
 
