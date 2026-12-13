@@ -33,7 +33,7 @@ const profile: LearnerProfile = {
 };
 
 describe("LearnerProfileControls", () => {
-  it("explains how each learning goal changes the tutor", () => {
+  it("keeps preferences editable without asking the learner to plan", () => {
     renderWithI18n(
       <LearnerProfileControls
         courses={[]}
@@ -49,13 +49,8 @@ describe("LearnerProfileControls", () => {
       />,
     );
 
-    expect(screen.getByText("Stay current and close gaps from missed sessions.")).toBeVisible();
-    expect(screen.getByText("Prioritize explanations, connections, and transfer.")).toBeVisible();
-    expect(screen.getByText("Prioritize cumulative retrieval and exam practice.")).toBeVisible();
-    expect(screen.getByRole("button", { name: /understand concepts deeply/i })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(screen.queryByRole("heading", { name: "Learning goal" })).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Your background" })).toBeVisible();
   });
 
   it("collapses an empty learner profile into one quiet state", () => {

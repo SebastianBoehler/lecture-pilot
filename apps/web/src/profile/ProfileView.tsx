@@ -1,5 +1,3 @@
-import { ShieldCheck } from "lucide-react";
-
 import { useI18n } from "../i18n/i18n";
 import type { Course } from "../shared/types";
 import { LearnerProfileControls } from "./LearnerProfileControls";
@@ -22,13 +20,6 @@ export function ProfileView({
             <p>{t("profile.subtitle")}</p>
           </div>
         </header>
-        <div className="profile-control-note">
-          <ShieldCheck aria-hidden="true" size={18} />
-          <div>
-            <strong>{t("profile.control.title")}</strong>
-            <p>{t("profile.control.help")}</p>
-          </div>
-        </div>
         <LearnerProfileControls courses={courses} state={learnerProfileState} />
       </section>
     </main>

@@ -83,7 +83,7 @@ export function AppRoutes({ courses, learnerProfile, route, go }: AppRoutesProps
     case "profile":
       return <ProfileView courses={courses.courses ?? []} learnerProfileState={learnerProfile} />;
     case "privacy":
-      return <DataPrivacyNote />;
+      return <DataPrivacyNote go={go} />;
   }
 
   const courseId = route.courseId;
