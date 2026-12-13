@@ -1,5 +1,6 @@
 import ReactMarkdown from "react-markdown";
 import { useLayoutEffect, useRef } from "react";
+import { grammars } from "./highlightLanguages";
 import rehypeHighlight from "rehype-highlight";
 import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
@@ -109,7 +110,7 @@ function MarkdownRenderer({
       components={markdownComponents(mode, allowLinks)}
       rehypePlugins={[
         [rehypeKatex, katexOptions],
-        [rehypeHighlight, { detect: false }],
+        [rehypeHighlight, { detect: false, languages: grammars }],
       ]}
       remarkPlugins={[remarkGfm, remarkMath, looseLatexPlugin]}
     >

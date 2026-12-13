@@ -37,6 +37,15 @@ export default defineConfig({
   plugins: [
     react(),
     {
+      // rehype-highlight statically imports lowlight's full default set even with languages set.
+      name: "lecturepilot-highlight-languages",
+      enforce: "pre",
+      resolveId(source, importer) {
+        if (importer?.endsWith("/lowlight/index.js") && source === "./lib/common.js")
+          return resolve(repoRoot, "apps/web/src/canvas/highlightLanguages.ts");
+      },
+    },
+    {
       name: "lecturepilot-version-manifest",
       generateBundle() {
         this.emitFile({
