@@ -36,7 +36,7 @@ re-entry, mixed) are numbered with `n` and never name the method or topic.
 Placement labels never show `title`: naming the topic would cue the answer. `of` counts the
 probes answered, open and still planned, so it can shrink when the check stops early.
 
-`overdue_days > 0` may append "(overdue by {overdue_days} days)". With
+`overdue_days > 0` may append "first planned {overdue_days} days ago" ("yesterday" for 1). With
 `pulled_forward`, the check is due later but already counts: "Ready early".
 
 ## Course messages (`CourseToday.messages`)

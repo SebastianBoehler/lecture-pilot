@@ -225,6 +225,8 @@ def poster_leaks(texts: list[str], numbers: list[float], item: Item) -> bool:
         seen = numbers + [n for t in texts for n in _numbers_in(t)]
         if any(math.isclose(n, answer, rel_tol=1e-9, abs_tol=1e-12) for n in seen):
             return True
+    if answer is not None and abs(answer) in (0, 1):  # the text check must not refuse them either
+        item = item.model_copy(update={"private": item.private.model_copy(update={"numeric_answer": None})})  # fmt: skip
     key = next((c.text for c in item.choices if c.id == item.private.mcq_key), "")
     whole = re.compile(rf"(?<!\w){re.escape(key.strip())}(?!\w)", re.I) if key.strip() else None
     expression = item.private.answer_expression

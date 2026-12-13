@@ -82,10 +82,10 @@ function Numeric({ item, draft, change }: FormProps) {
   const expression = item.final_answer === "expression";
   const c = useCopy();
   return (
-    <label>
+    <label className="inline-field">
       {expression
         ? c("Final expression", "Endergebnis als Term")
-        : c("Numeric answer", "Zahlenwert")}{" "}
+        : c("Numeric answer", "Zahlenwert")}
       <input
         inputMode={expression ? "text" : "decimal"}
         value={draft.numeric ?? ""}

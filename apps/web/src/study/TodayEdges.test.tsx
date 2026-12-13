@@ -76,7 +76,7 @@ it("shows when a review is early or overdue", async () => {
       },
     ],
   }));
-  expect(await screen.findByText(/overdue by 2 day/)).toBeVisible();
+  expect(await screen.findByText(/first planned 2 days ago/)).toBeVisible();
 });
 
 it("saves this device's timezone once when the plan uses another", async () => {

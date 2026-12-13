@@ -169,7 +169,8 @@ export default function Progress({ cid, go }: { cid: string; go: Go }) {
                         .filter((y) => x.concept_ids.includes(y.id))
                         .map((y) => y.title)
                         .join(", ")}{" "}
-                      · {x.named_error} {x.error_severity && severity[x.error_severity]}
+                      · {x.named_error}
+                      {x.error_severity && " · " + severity[x.error_severity]}
                     </>
                   )}
                 </button>

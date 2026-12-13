@@ -205,7 +205,8 @@ const notes = {
 // Optional review details the server adds to entry params.
 const extras = {
   pulled_forward: ["ready early", "früher bereit"],
-  overdue_days: ["overdue by {n} day(s)", "seit {n} Tag(en) überfällig"],
+  overdue_day: ["first planned yesterday", "eigentlich gestern geplant"],
+  overdue_days: ["first planned {n} days ago", "eigentlich vor {n} Tagen geplant"],
 } as const;
 export type PlanNote = {
   code: keyof typeof notes;
@@ -219,9 +220,11 @@ export function usePlanText() {
     const lang = locale === "de" ? 1 : 0;
     const suffix = [
       String(params.pulled_forward) === "true" ? extras.pulled_forward[lang] : "",
-      Number(params.overdue_days) > 0
-        ? extras.overdue_days[lang].replace("{n}", String(params.overdue_days))
-        : "",
+      Number(params.overdue_days) === 1
+        ? extras.overdue_day[lang]
+        : Number(params.overdue_days) > 1
+          ? extras.overdue_days[lang].replace("{n}", String(params.overdue_days))
+          : "",
     ].filter(Boolean);
     const parts = template.split(" / ");
     if (suffix.length) parts[parts.length - 1] += " · " + suffix.join(" · ");

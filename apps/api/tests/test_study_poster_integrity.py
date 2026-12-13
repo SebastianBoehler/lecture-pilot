@@ -143,6 +143,8 @@ def test_numbers_expressions_and_short_keys_are_checked_field_by_field():
     assert poster_leaks(["2.50 units"], [], number)
     assert poster_leaks(["max(x,2.5)"], [], number) and leaks("max(x,2.5)", number)
     assert poster_leaks([], [2.5], number) and not poster_leaks(["1 and 0"], [1.0], number)
+    one = _item("o", "numeric", private=private("o", ("k1",), numeric_answer=1.0))
+    assert not poster_leaks(["fall off like 1/k", "k = 1"], [1.0], one)  # 0 and 1 reveal nothing
     choice = _item(
         "m", "mcq",
         choices=[McqChoice(id="A", text="Yes"), McqChoice(id="B", text="No")],

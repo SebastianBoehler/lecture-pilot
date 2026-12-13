@@ -74,7 +74,7 @@ next_due_at, item_count, has_lesson, owner_flags.not_examined, delayed_passes, f
   or pending. A null action carries `waiting`. Distinguish the next check date, the
   overnight limit, missing problems, exam day, a past exam date, completion and a paused
   course (0 minutes a day, with a link to its settings). Review entries append "ready early"
-  or "overdue by n days" from `pulled_forward` and `overdue_days`.
+  or "first planned n days ago" from `pulled_forward` and `overdue_days`.
 - Course Today reserves a row for the start action and minutes studied against
   `time_available`. The queue excludes the current step. The exam aside shows a single
   risk sentence and a link to `/courses/{cid}/proposal`. That page names affected topics,
