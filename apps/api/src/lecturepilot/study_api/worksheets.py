@@ -86,7 +86,7 @@ def create(store: StudyStore, body: CreateWorksheet) -> tuple[WorksheetRecord, b
         done = attempted_today(inputs, course_id, day, ZoneInfo(plan_.timezone))
         data = next(c for c in inputs if c.course.id == course_id)
         busy = done | {a.item_id for a in data.state.open_attempts()}
-        picked, examples, chosen = [], [], set()
+        picked, examples, chosen, modes = [], [], set(), {}
         for entry in entries:
             for item_id in entry.item_ids:
                 item = data.knowledge.item(item_id)
@@ -94,6 +94,8 @@ def create(store: StudyStore, body: CreateWorksheet) -> tuple[WorksheetRecord, b
                     continue
                 picked.append((item, entry.variant))
                 chosen.add(item_id)
+                if entry.mode:
+                    modes[item_id] = entry.mode
             example = entry.worked_example_item_id
             if example and example not in busy and example not in examples:
                 examples.append(example)
@@ -108,6 +110,7 @@ def create(store: StudyStore, body: CreateWorksheet) -> tuple[WorksheetRecord, b
             item_ids=[item.id for item, _ in picked],
             attempts={item.id: new_id("a") for item, _ in picked},
             variants={item.id: variant for item, variant in picked},
+            entry_modes=modes,
             issuing=True,
             entry_ids=[entry_id(e, day) for e in entries],
             worked_example_ids=examples,
@@ -126,7 +129,7 @@ def _issue(store: StudyStore, record: WorksheetRecord) -> None:
     ids = {"worksheet_id": worksheet_id}
     if record.delivery == "paper":
         ids["paper_set"] = worksheet_id
-    issue_set(store, course_id, record, picked, "worksheet", **ids)
+    issue_set(store, course_id, record, picked, "worksheet", record.entry_modes, **ids)
     exposed = store.state(course_id).exposed_items
     for example in record.worked_example_ids:
         if example not in exposed:

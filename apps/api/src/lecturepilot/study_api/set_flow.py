@@ -64,12 +64,18 @@ def issue_set(
     record: PaperSet,
     items: list[tuple[Item, str]],
     mode: str,
+    entry_modes: dict[str, str] | None = None,
     **meta: str,
 ) -> None:
-    """Issue the set's pre-assigned attempt per (item, variant), idempotently."""
+    """Issue the set's pre-assigned attempt per (item, variant), idempotently; `entry_modes`
+    (item id -> plan entry mode) records what each item was planned as."""
     for item, variant in items:
         attempt_id = record.attempts[item.id]
-        lifecycle.issue(store, course_id, item, mode, variant, attempt_id=attempt_id, **meta)
+        entry_mode = (entry_modes or {}).get(item.id)
+        lifecycle.issue(
+            store, course_id, item, mode, variant, attempt_id=attempt_id, entry_mode=entry_mode,
+            **meta,
+        )  # fmt: skip
 
 
 class BrowserSet(PaperSet, Protocol):

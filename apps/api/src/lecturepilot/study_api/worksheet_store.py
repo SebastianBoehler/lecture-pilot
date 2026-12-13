@@ -35,6 +35,7 @@ class WorksheetRecord(BaseModel):
     entry_ids: list[str] = Field(default_factory=list)
     worked_example_ids: list[str] = Field(default_factory=list)  # printed, studied first
     variants: dict[str, str] = Field(default_factory=dict)  # item id -> issued variant
+    entry_modes: dict[str, str] = Field(default_factory=dict)  # item id -> plan entry mode
     delivery: Literal["browser", "paper"] = "paper"
     drafts: dict[str, StoredAnswer] = Field(default_factory=dict)  # browser: autosaved answers
     draft_keys: dict[str, list[str]] = Field(default_factory=dict)  # recent autosave keys

@@ -57,6 +57,7 @@ def issue(
     variant: str = "standard",
     *,
     attempt_id: str | None = None,
+    entry_mode: str | None = None,
     **meta,
 ) -> tuple[str, bool]:
     """Issue `item`, or return the open attempt on it when it was issued the same way. An
@@ -118,6 +119,7 @@ def issue(
             mock_id=meta.get("mock_id"),
             worksheet_id=meta.get("worksheet_id"),
             paper=meta.get("paper_set") is not None,
+            entry_mode=entry_mode,
             criteria_digest=item.private.criteria_digest(),
             grader_policy=GRADER_POLICY,
         )

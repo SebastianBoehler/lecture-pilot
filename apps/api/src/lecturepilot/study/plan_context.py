@@ -160,7 +160,7 @@ class CourseContext:
         start = self.cal.today - timedelta(days=HISTORY_DAYS)
         out = {"due": 0, "new": 0, "mixed": 0}
         for record in self.state.committed():
-            queue = QUEUE_OF_MODE.get(record.mode or "")
+            queue = QUEUE_OF_MODE.get(record.plan_mode or "")
             if queue and self.cal.local_date(record.committed_at) >= start:
                 out[queue] += self.committed_minutes(record)
         return out
@@ -176,7 +176,7 @@ class CourseContext:
         return start
 
     def mode_committed(self, mode: str) -> list[AttemptRecord]:
-        return [a for a in self.state.committed() if a.mode == mode]
+        return [a for a in self.state.committed() if a.plan_mode == mode]
 
     # -- concepts --------------------------------------------------------------------------
     def concept_state(self, concept_id: str) -> str:

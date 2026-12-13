@@ -44,6 +44,7 @@ class AttemptDraft:
     variant: str = "standard"
     mock_id: str | None = None
     worksheet_id: str | None = None
+    entry_mode: str | None = None
     paper: bool = False
     issued_at: datetime | None = None
     issue_seq: int | None = None
@@ -131,6 +132,7 @@ def _apply(fold: Fold, seq: int, event: StudyEvent) -> None:
             variant=event.variant,
             mock_id=event.mock_id,
             worksheet_id=event.worksheet_id,
+            entry_mode=event.entry_mode,
             paper=event.paper,
             issued_at=event.ts,
             issue_seq=seq,

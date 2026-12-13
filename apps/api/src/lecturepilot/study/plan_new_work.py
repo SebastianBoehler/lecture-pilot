@@ -17,13 +17,20 @@ def new_work_priority(ctx: CourseContext, concept_id: str) -> float:
     return ctx.weight(concept_id) * (1 - ctx.evidence(concept_id)) * ready
 
 
+# Attempts that come with or after teaching (a worked example or lesson first, or a review of
+# acquired work). Placement and prerequisite probes, mocks and worksheet items planned as
+# such teach nothing: their topic leaves acquisition only by a test-out.
+TAUGHT_MODES = frozenset({"new", "lesson", "review", "mixed"})
+
+
 def unseen_concepts(ctx: CourseContext) -> list[str]:
-    """Concepts not yet taught or tested out, in priority order: no evidence-bearing attempt
-    (any revision) beyond a placement probe that was not passed."""
+    """Concepts not yet taught or tested out, in priority order. Taught: an attempt (any
+    revision) planned as teaching or later work. Tested out: a fresh, unaided, verified
+    full-credit answer; an assisted or repeated pass still gets the lesson."""
     attempted = {
         cid
         for record in ctx.evidence_attempts
-        if record.mode != "placement" or record.full_credit
+        if record.plan_mode in TAUGHT_MODES or record.tested_out
         for cid in record.concept_ids
     }
     pending = [c for c in ctx.concepts if c not in attempted and ctx.active(c)]

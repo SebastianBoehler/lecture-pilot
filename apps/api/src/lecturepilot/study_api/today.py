@@ -212,7 +212,7 @@ class CourseViews:
         self.numbering = _Numbering()
         self.seen: dict[str, EntryView] = {}  # an entry listed twice keeps its number
         # Placement checks are numbered in delivery order after the ones already started.
-        started = sum(1 for a in data.state.attempts if a.mode == "placement")
+        started = sum(1 for a in data.state.attempts if a.plan_mode == "placement")
         listed = [*course.entries, *course.pending, *course.more]
         keys = [entry_id(e, course.today) for e in listed if e.kind == "placement"]
         order = list(dict.fromkeys(keys))

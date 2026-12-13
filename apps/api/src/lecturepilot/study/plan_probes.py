@@ -32,7 +32,7 @@ def _covered(ctx: CourseContext, concept_id: str) -> bool:
     start = ctx.streak_start(track)
     prerequisites = set(ctx.concepts[concept_id].prerequisites)
     return start is not None and any(
-        a.mode == "probe" and a.committed_at >= start and prerequisites & set(a.concept_ids)
+        a.plan_mode == "probe" and a.committed_at >= start and prerequisites & set(a.concept_ids)
         for a in ctx.evidence_attempts
     )
 

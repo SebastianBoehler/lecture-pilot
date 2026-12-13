@@ -160,6 +160,7 @@ def _record(draft: AttemptDraft, item: Item | None, verdict: Verdict, fresh: boo
         mock_id=draft.mock_id,
         grader_policy=draft.grader_policy,
         worksheet_id=draft.worksheet_id,
+        entry_mode=draft.entry_mode,
         paper=draft.paper,
         issued_at=draft.issued_at,
         committed_at=commit.ts if commit else None,

@@ -64,6 +64,9 @@ class ItemIssued(_EventBase):
     mock_id: str | None = None
     worksheet_id: str | None = None
     paper: bool = False
+    # A set item's plan entry mode (a worksheet keeps whether it was a placement probe, new
+    # work or a review); None outside sets and in legacy logs.
+    entry_mode: IssueMode | None = None
     # What the attempt means is frozen at issue: the rubric (criteria, facets, mapping) and
     # the grading policy. Legacy issues carry neither: their facets replay as unknown.
     criteria_digest: str | None = None

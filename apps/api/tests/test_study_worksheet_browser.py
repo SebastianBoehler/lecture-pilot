@@ -78,3 +78,17 @@ def test_a_paper_worksheet_takes_no_typed_answers(study):
     assert client.post(base + "/submit", json={}).status_code == 409
     finished = client.post(base + "/finish", json={}).json()
     assert all(r["paper"] for r in finished["results"])
+
+
+def test_worksheet_items_record_what_the_plan_meant_them_to_be(study):
+    from lecturepilot.study_api.store import StudyStore
+
+    client, course_id, _ = study
+    plan = client.get("/study/today").json()["courses"][0]["entries"]
+    planned = {i: e["mode"] for e in plan if e.get("mode") for i in e.get("item_ids", [])}
+    sheet = create(client, course_id, delivery="browser")
+    store = StudyStore(client.app.state.layout, "local-owner", "test")
+    attempts = {a.item_id: a for a in store.state(course_id).attempts}
+    for entry in sheet["items"]:
+        record = attempts[entry["id"]]
+        assert record.mode == "worksheet" and record.entry_mode == planned[entry["id"]]

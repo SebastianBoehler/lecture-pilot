@@ -99,6 +99,7 @@ class AttemptRecord(StrictRecord):
     mock_id: str | None = None  # set membership, from the issue event
     grader_policy: str | None = None  # bound at issue; None = legacy (facets unknown)
     worksheet_id: str | None = None
+    entry_mode: IssueMode | None = None  # a set item's plan entry mode (see ItemIssued)
     paper: bool = False
     issued_at: datetime | None
     committed_at: datetime | None
@@ -136,6 +137,16 @@ class AttemptRecord(StrictRecord):
     @property
     def full_credit(self) -> bool:
         return self.outcome == "passed"
+
+    @property
+    def plan_mode(self) -> str | None:
+        """What the attempt was for in the plan: a worksheet item answers as its entry did."""
+        return self.entry_mode or self.mode
+
+    @property
+    def tested_out(self) -> bool:
+        """A fresh, unaided, verified full-credit answer: the topic needs no teaching."""
+        return self.full_credit and self.fresh and not self.assisted
 
 
 class LearnerState(StrictRecord):

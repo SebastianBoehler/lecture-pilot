@@ -9,7 +9,8 @@ already knows. It is never a learner decision and never a wall of tasks (heurist
 - It stops early once the result is clear: `STOP_AFTER_MISSES` misses in a row (start
   teaching instead).
 - Probes alternate with new topics in the new-work queue from the start; a concept with a probe
-  planned gets its lesson after the result, a passed probe tests it out.
+  planned gets its lesson after the result; only a fresh, unaided, verified pass tests it out.
+  A worksheet item planned as a probe counts as one (its issue records the entry mode).
 - It belongs to the start: other work committed on an earlier day ends it, as does a legacy
   `skip_placement` event.
 """
@@ -34,7 +35,7 @@ def placement_entries(ctx: CourseContext, exclude: set[str]) -> list[PlanEntry]:
     if ctx.state.placement_skipped or not ctx.concepts:
         return []
     if any(
-        a.mode != "placement" and ctx.cal.local_date(a.committed_at) < ctx.cal.today
+        a.plan_mode != "placement" and ctx.cal.local_date(a.committed_at) < ctx.cal.today
         for a in ctx.state.committed()
     ):
         return []
@@ -43,7 +44,7 @@ def placement_entries(ctx: CourseContext, exclude: set[str]) -> list[PlanEntry]:
     recent = verified[-STOP_AFTER_MISSES:]
     if len(recent) == STOP_AFTER_MISSES and not any(a.full_credit for a in recent):
         return []
-    issued = [a for a in ctx.state.open_attempts() if a.mode == "placement"]
+    issued = [a for a in ctx.state.open_attempts() if a.plan_mode == "placement"]
     left = PLACEMENT_PROBES - len(done) - len(issued)
     minutes = PLACEMENT_MINUTES - sum(ctx.committed_minutes(a) for a in done)
     minutes -= sum(

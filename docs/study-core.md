@@ -47,7 +47,7 @@ written.
 - `Concept {id, title, summary, kind ∈ fact|concept|procedure|problem_type, anchors[], prerequisites[], confusable_with[], exam_weight, weight_basis ∈ past_exam_points|exercise_frequency|source_emphasis|unknown, owner_flags}`
 - `Item {id, revision, family_id, concept_ids[], form ∈ free_response|derivation|numeric|mcq|ordering|recall|explain, origin ∈ past_exam|exercise_sheet|generated, difficulty_hint?, points?, est_minutes, stem (visible), subparts[], anchors[], private: {reference?, criteria[{id, text, points}], criteria_source ∈ reference|generated, worked_solution?, mcq_key?, option_explanations?, numeric_answer?, tolerance?, step_order?}, status ∈ active|flagged|quarantined|sealed}`
 - Events (each with `event_id`, `ts`, `course_id`, `item_id?`, `item_revision?`, `session_id`):
-  `item_issued{attempt_id, mode: placement|new|review|probe|mixed|lesson|worksheet|mock|sealed_mock, variant: standard|without_choices, mock_id?, worksheet_id?, paper}`
+  `item_issued{attempt_id, mode: placement|new|review|probe|mixed|lesson|worksheet|mock|sealed_mock, variant: standard|without_choices, mock_id?, worksheet_id?, paper, entry_mode?}` (`entry_mode`: a set item's plan entry mode)
   (`lesson` practice beside visible teaching is assisted: `supported` at most; `worksheet` is
   today's set on paper and hides the method like review; set attempts name their set, `paper`
   marks a printed one),
@@ -189,7 +189,10 @@ error log (named errors with links), coverage by exam weight (observed, no readi
   most 8 probes and 20 minutes (reserved at issue, from plan entries only), short recall forms only (≤ 6 min, never long past-paper
   tasks), one unaided item per concept at or above the median weight, preferring items whose
   family keeps a fresh sibling. It alternates with acquisition, stops after 3 misses in a row
-  and ends once other work was committed on an earlier day.
+  and ends once other work was committed on an earlier day. Only a fresh, unaided, verified
+  pass tests a topic out; an assisted or repeated pass, or any miss, still gets its lesson.
+  Teaching counts as done after an attempt planned as `new`, `lesson`, `review` or `mixed`
+  (`plan_new_work.TAUGHT_MODES`); worksheet items answer as the entry they were planned for.
 - Pace (`plan_pace.py`, `plan_gaps.py`; heuristics, labelled as such). Every date is a
   latest-by date; a check may be pulled forward into spare minutes once its earliest moment
   (one sleep, `next_sleep`) holds, and is held with a message before that.
