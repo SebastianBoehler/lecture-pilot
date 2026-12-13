@@ -1,11 +1,12 @@
 // Space as push-to-talk (VOICE-UI-SPEC "Talking and interruption"). Accepted only on the
-// talk button or a noninteractive spot of the reading surface (the active study view's
-// <main>), only while the call can take a turn, and only then is the key consumed. Text
+// talk button or a noninteractive spot of the lesson reading surface (`[data-reading]` in
+// the active study view), only while the call can take a turn, and only then is the key
+// consumed. Problem statements, answers and the rest of the page keep their own Space. Text
 // focus, selections, links, buttons, widgets, dialogs and plots keep their own Space.
 import { useEffect, useRef, type RefObject } from "react";
 import type { Phase } from "./voiceReducer";
 
-const READING = "main.course-screen";
+const READING = "main.course-screen [data-reading]";
 const INTERACTIVE =
   "input, textarea, select, button, a, summary, label, dialog, [contenteditable], [role=slider], " +
   "[role=dialog], [role=textbox], [role=button], [tabindex]:not([tabindex='-1']), " +

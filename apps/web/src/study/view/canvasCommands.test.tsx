@@ -28,6 +28,9 @@ function Harness() {
           <p>The “chain rule” multiplies the derivatives. The chain rule again.</p>
         </div>
       </article>
+      <article ref={registerTarget("lesson", "c3")} data-revision={REVISION}>
+        <p>A lesson body without any heading.</p>
+      </article>
       <CanvasViewer cid="course" canvas={control} />
     </>
   );
@@ -123,15 +126,37 @@ it("never rings the block in place of a quote it cannot mark", async () => {
   expect(document.querySelector(".canvas-ring, mark")).toBeNull();
 });
 
-it("drops queued commands on reset", async () => {
+const settle = () => act(() => new Promise((done) => setTimeout(done, 300)));
+
+it("drops queued commands on reset without acknowledging them", async () => {
   renderWithI18n(<Harness />);
   const ack = vi.fn(() => Promise.resolve());
   act(() => {
     canvas.receive(command("focus", { ...lesson, target: "section-1" }), ack);
     canvas.reset();
   });
-  await waitFor(() => expect(ack).toHaveBeenCalledWith("failed"));
+  await settle();
+  expect(ack).not.toHaveBeenCalled();
   expect(document.querySelector(".canvas-ring")).toBeNull();
+});
+
+it("drops a command whose lesson was still loading when the canvas reset", async () => {
+  renderWithI18n(<Harness />);
+  const later = "2026-12-02T10:00:00Z";
+  const ack = send(command("focus", { ...lesson, revision: later, target: "section-1" }));
+  act(() => canvas.reset()); // e.g. the call ended while the lesson loaded
+  document.querySelector("article")!.setAttribute("data-revision", later);
+  await settle();
+  expect(ack).not.toHaveBeenCalled();
+  expect(document.querySelector(".canvas-ring")).toBeNull();
+});
+
+it("reports a lesson without a heading as unavailable, never its whole body", async () => {
+  renderWithI18n(<Harness />);
+  const opened = command("open_lesson", { ...lesson, concept_id: "c3" });
+  const ack = send(opened);
+  await waitFor(() => expect(ack).toHaveBeenCalledWith("failed"));
+  expect(canvas.views.find((v) => v.command.id === opened.id)?.status).toBe("unavailable");
 });
 
 it("acknowledges a lesson only when its heading is visible", async () => {

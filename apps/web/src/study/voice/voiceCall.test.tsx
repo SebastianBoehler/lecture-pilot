@@ -13,7 +13,7 @@ beforeEach(() => {
     if (!url.endsWith("/voice/calls")) return undefined;
     if (status === 503) return Response.json({ detail: "no key" }, { status: 503 });
     if (status === 409)
-      return Response.json({ detail: "Asking now counts as help.", attempt_id: "a1" }, { status: 409 }); // prettier-ignore
+      return Response.json({ detail: "Asking now counts as help.", attempt_id: "a1", attempt_ids: ["a1"] }, { status: 409 }); // prettier-ignore
   });
 });
 
@@ -28,7 +28,7 @@ function Harness() {
   return (
     <>
       <main className="course-screen">
-        <p>Reading text</p>
+        <p data-reading="">Reading text</p>
         <input aria-label="Answer" />
       </main>
       <button onClick={() => voice.start("course", { concept_id: "c1" })}>Go</button>

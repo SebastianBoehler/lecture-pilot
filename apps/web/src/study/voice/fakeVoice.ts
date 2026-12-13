@@ -28,7 +28,7 @@ class FakePeer {
 }
 export const peers: FakePeer[] = [];
 type Call = { url: string; method: string; body: unknown };
-type Reply = (url: string, init?: RequestInit) => Response | undefined;
+type Reply = (url: string, init?: RequestInit) => Response | Promise<Response> | undefined;
 export const api = { calls: [] as Call[], reply: (() => undefined) as Reply };
 export const posted = (suffix: string) =>
   api.calls.filter((c) => c.url.endsWith(suffix)).map((c) => c.body as Record<string, unknown>);
@@ -61,7 +61,7 @@ export function installVoiceFakes(reply: Reply = () => undefined) {
     vi.fn(async (url: string, init?: RequestInit) => {
       const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
       api.calls.push({ url: String(url), method: init?.method ?? "GET", body });
-      const custom = api.reply(String(url), init);
+      const custom = await api.reply(String(url), init);
       if (custom) return custom;
       if (String(url).endsWith("/voice/calls"))
         return Response.json({ sdp: "v=0 answer", voice_id: "v1", history_id: "h1" }, { status: 201 }); // prettier-ignore

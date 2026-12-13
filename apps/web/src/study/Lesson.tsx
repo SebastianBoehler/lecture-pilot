@@ -74,6 +74,7 @@ export default function Lesson({ cid, conceptId, go, activity, practice }: Props
           className="study"
           ref={registerTarget("lesson", conceptId)}
           data-revision={value.generated_at}
+          data-reading=""
         >
           <DocumentBody cid={cid} conceptId={conceptId} go={go} markdown={value.markdown} />
         </div>

@@ -75,4 +75,19 @@ describe("voice call states", () => {
     expect(dueDeadline(talking, 600_000)).toBeNull(); // no silence while the learner talks
     expect(dueDeadline(talking, 1_800_000)).toBe("time_limit"); // the cap still holds
   });
+
+  it("blocks on a committed answer and settles unconfirmed tutor speech", () => {
+    const heard = caption("a1", "Heard.", true, { played: true });
+    const s = run(...live, event(heard), event(caption("a2", "Not heard.", true)), {
+      type: "event",
+      event: { n: 5, type: "ended", reason: "answer_committed", ...clock },
+      at: 0,
+      wall: 1,
+    });
+    expect([s.phase, s.problem]).toEqual(["blocked", "answer_committed"]);
+    expect(s.captions.map((c) => [c.text, !!c.interrupted])).toEqual([
+      ["Heard.", false],
+      ["", true],
+    ]);
+  });
 });

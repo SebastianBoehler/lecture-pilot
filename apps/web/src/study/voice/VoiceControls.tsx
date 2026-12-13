@@ -1,11 +1,11 @@
 // The call's controls in the dock. Expanded: status, meter, talk, Stop reply, End, Use text.
 // Compact (dock collapsed during a call): status, meter, the last two captions, talk, End.
-// Only one instance is mounted at a time, so Space has exactly one owner.
-import { useEffect, useLayoutEffect, useRef, type PointerEvent } from "react";
+// The hold owner and Space live in the call hook, so a remount (collapse) keeps a Space hold;
+// a pointer hold on an unmounted button is cancelled and muted.
+import { useEffect, useRef, type PointerEvent } from "react";
 import { useCopy } from "../ui";
 import { isLive } from "./voiceReducer";
 import type { VoiceCall } from "./useVoiceCall";
-import { usePushToTalkKeys, type Owner } from "./usePushToTalkKeys";
 import { Meter, statusText, talkLabel } from "./VoiceStatus";
 
 export function VoiceControls({
@@ -20,24 +20,17 @@ export function VoiceControls({
   compact?: boolean;
 }) {
   const c = useCopy();
-  const { state, press, release, discard, stop, end } = voice;
-  const owner = useRef<Owner>(null);
+  const { state, release, discard, stop, end, holder, grab, dropPointerHold } = voice;
   const live = isLive(state.phase);
-  const calls = useRef({ press: () => press(), release, discard });
-  useLayoutEffect(() => {
-    calls.current = { press: () => press(), release, discard };
-    if (state.phase !== "talking") owner.current = null;
-  });
-  usePushToTalkKeys(state.phase, owner, calls);
+  useEffect(() => dropPointerHold, [dropPointerHold]);
 
   const pointerDown = (event: PointerEvent<HTMLButtonElement>) => {
-    if (event.button !== 0 || !event.isPrimary || owner.current) return;
+    if (event.button !== 0 || !event.isPrimary || holder()) return;
     event.currentTarget.setPointerCapture?.(event.pointerId);
-    owner.current = "pointer";
-    press();
+    grab("pointer");
   };
-  const pointerUp = () => owner.current === "pointer" && release();
-  const pointerLost = () => owner.current === "pointer" && discard();
+  const pointerUp = () => holder() === "pointer" && release();
+  const pointerLost = () => holder() === "pointer" && discard();
   const lastTwo = compact ? state.captions.filter((cap) => cap.text).slice(-2) : [];
 
   return (
@@ -63,11 +56,9 @@ export function VoiceControls({
               onLostPointerCapture={pointerLost}
               onContextMenu={(event) => event.preventDefault()}
               onClick={(event) => {
-                if (event.detail !== 0 || owner.current === "pointer") return; // pointer holds
-                if (owner.current === "latch") return release();
-                if (owner.current) return;
-                owner.current = "latch";
-                press(true);
+                if (event.detail !== 0 || holder() === "pointer") return; // pointer holds
+                if (holder() === "latch") return release();
+                grab("latch");
               }}
             >
               {talkLabel(state, c)}

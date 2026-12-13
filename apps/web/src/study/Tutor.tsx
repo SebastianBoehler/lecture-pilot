@@ -5,6 +5,7 @@ import { TutorComposer } from "../lesson/TutorComposer";
 import { useI18n } from "../i18n/i18n";
 import { Text } from "./AnswerEditor";
 import { useCopy } from "./ui";
+import { Consent } from "./Consent";
 import { AttemptConsentRequired, stream, type TutorScope } from "./tutorStream";
 import { Transcript, type Thread } from "./Transcript";
 import type { CanvasControl } from "./view/useCanvasCommands";
@@ -46,28 +47,10 @@ export function Sources({ sources }: { sources: Anchor[] }) {
     </details>
   );
 }
-export function Consent({ accept, tutor = false }: { accept: () => void; tutor?: boolean }) {
-  const c = useCopy();
-  return (
-    <div className="row">
-      <span>
-        {c(
-          "Help before you commit counts as assisted practice. You cannot earn independent credit.",
-          "Hilfe vor der Abgabe zählt als unterstützte Übung. Du erhältst keinen Nachweis für selbstständiges Lösen.",
-        )}
-      </span>
-      <button onClick={accept}>
-        {tutor
-          ? c("Open assisted tutor", "Tutor mit Hilfe öffnen")
-          : c("Continue with assistance", "Mit Hilfe fortfahren")}
-      </button>
-    </div>
-  );
-}
 export type TutorVoice = {
   call: VoiceCall;
   live: boolean; // the call belongs to this conversation
-  start: (assisted?: boolean) => void;
+  start: (assisted?: boolean, attempts?: string[]) => void; // attempts: course-wide opt-in
   open: () => void; // the first use shows the disclosure
 };
 export function Tutor({
@@ -157,11 +140,11 @@ export function Tutor({
       onBusy?.(false);
     }
   }
-  const startVoice = (help = helpGranted) => {
+  const startVoice = (help = helpGranted, attempts?: string[]) => {
     setOpen(true);
     setTextMode(false);
     requested.current = help;
-    voice.start(help || undefined);
+    voice.start(help || undefined, attempts);
   };
   const beginVoice = (help = helpGranted) => (consented() ? startVoice(help) : voice.open());
   const accept = () => {
@@ -231,10 +214,11 @@ export function Tutor({
         {controls && phase === "error" && call.state.problem === "consent" && (
           <Consent
             tutor
+            count={call.state.consentFor?.length}
             accept={() => {
               setNeedsConsent(true);
               setAccepted(true);
-              startVoice(true);
+              startVoice(true, call.state.consentFor);
             }}
           />
         )}

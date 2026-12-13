@@ -25,6 +25,8 @@ export function statusText(state: VoiceState, c: Copy): string {
     case "interrupted":
       return c("Interrupted", "Unterbrochen");
     case "blocked":
+      if (p === "answer_committed")
+        return c("Voice is paused until you see the solution of your answer.", "Der Sprachmodus pausiert, bis du die Lösung zu deiner Antwort gesehen hast.") // prettier-ignore
       return p === "exam"
         ? c("Voice is off during exams and open mocks.", "Bei Prüfungen und laufenden Probeprüfungen ist der Sprachmodus gesperrt.") // prettier-ignore
         : c("Voice unavailable for this activity.", "Sprachmodus bei dieser Aktivität nicht verfügbar.") // prettier-ignore

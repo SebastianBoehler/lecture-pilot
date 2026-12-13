@@ -54,8 +54,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (busy || !call || !voiceId || committed.current.has(voiceId)) return;
     committed.current.add(voiceId);
+    // Tutor speech only once confirmed as heard (else it is shown as interrupted).
     const finals: Entry[] = voice.state.captions
-      .filter((c) => c.final || c.interrupted)
+      .filter((c) => (c.role === "user" ? c.final : c.played || c.interrupted))
       .map((c) => ({ ...c, kind: "voice", call: voiceId }));
     if (finals.length) update(call.key, (t) => ({ ...t, entries: [...t.entries, ...finals] }));
   }, [busy, call, voiceId, voice.state.captions, update]);
@@ -88,7 +89,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!busy) resetCanvas();
   }, [shownKey, busy, resetCanvas]);
 
-  const startCall = (scope: Scope, request: { assisted?: boolean }) => {
+  const startCall = (scope: Scope, request: { assisted?: boolean; attempts?: string[] }) => {
     const key = keyOf(scope);
     committed.current.clear();
     carry.current = null;
@@ -97,6 +98,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       ...scope.scope,
       history_id: threads.get(key)?.historyId,
       assisted: request.assisted,
+      assisted_attempts: request.attempts,
     });
   };
   return (
@@ -114,7 +116,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
               voice={{
                 call: voice,
                 live: call?.key === shownKey,
-                start: (assisted) => startCall(shown, { assisted }),
+                start: (assisted, attempts) => startCall(shown, { assisted, attempts }),
                 open: () => {
                   setCall({ key: shownKey, scope: shown });
                   voice.open();

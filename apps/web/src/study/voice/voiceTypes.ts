@@ -65,6 +65,7 @@ export type VoiceEvent = { n: number } & (
       order: number;
       text: string;
       final: boolean;
+      played?: boolean; // the audio was confirmed as heard in full
       interrupted?: boolean;
       unavailable?: boolean;
     }

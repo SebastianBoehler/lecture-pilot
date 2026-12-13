@@ -25,6 +25,7 @@ export type Problem =
   | "hangup_unconfirmed"
   | "consent"
   | EndReason;
+// After a call, every tutor caption is either confirmed as heard or marked interrupted.
 export type Caption = {
   itemId: string;
   at: number; // wall-clock ms when first heard: orders captions among text turns
@@ -32,6 +33,7 @@ export type Caption = {
   order: number;
   text: string;
   final: boolean;
+  played?: boolean;
   interrupted?: boolean;
   unavailable?: boolean;
 };
@@ -39,6 +41,7 @@ export type VoiceState = {
   phase: Phase;
   problem?: Problem;
   detail?: string;
+  consentFor?: string[]; // problem "consent": every unanswered attempt the opt-in covers
   voiceId?: string;
   historyId?: string;
   captions: Caption[];
@@ -56,7 +59,7 @@ export type Action =
   | { type: "release" }
   | { type: "discard" }
   | { type: "stop" }
-  | { type: "fail"; problem: Problem; detail?: string }
+  | { type: "fail"; problem: Problem; detail?: string; attempts?: string[] }
   | { type: "end"; reason: Problem };
 
 export const initialVoice: VoiceState = {
@@ -87,8 +90,19 @@ function merge(captions: Caption[], next: Caption): Caption[] {
   return [...rest, { ...next, at: old?.at ?? next.at }].sort((a, b) => a.order - b.order);
 }
 
+/** Unconfirmed tutor speech was not heard in full: it never stays as text. */
+function settle(captions: Caption[]): Caption[] {
+  return captions.map((c) =>
+    c.role === "assistant" && !c.played && !c.interrupted
+      ? { ...c, text: "", final: true, interrupted: true }
+      : c,
+  );
+}
+
 function ended(state: VoiceState, reason: EndReason | Problem): VoiceState {
-  const base = { ...state, latched: false };
+  const base = { ...state, latched: false, captions: settle(state.captions) };
+  if (reason === "answer_committed")
+    return { ...base, phase: "blocked", problem: "answer_committed" };
   if (reason === "connection_lost") return { ...base, phase: "error", problem: "lost" };
   if (reason === "exam_conditions") return { ...base, phase: "blocked", problem: "exam" };
   if (reason === "attempt_started") return { ...base, phase: "blocked", problem: "activity" };
@@ -110,6 +124,7 @@ function onEvent(state: VoiceState, event: VoiceEvent, at: number, wall: number)
           order: event.order,
           text: event.text,
           final: event.final,
+          played: event.played,
           interrupted: event.interrupted,
           unavailable: event.unavailable,
         }),
@@ -168,6 +183,8 @@ export function voiceReducer(state: VoiceState, action: Action): VoiceState {
         phase: action.problem === "activity" || action.problem === "exam" ? "blocked" : "error",
         problem: action.problem,
         detail: action.detail,
+        consentFor: action.attempts,
+        captions: settle(state.captions),
         latched: false,
       };
     case "end":

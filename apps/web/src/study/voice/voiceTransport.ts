@@ -8,10 +8,16 @@ import type { Problem } from "./voiceReducer";
 import type { VoiceEvent } from "./voiceTypes";
 
 export type VoiceScope = { attempt_id: string } | { concept_id: string };
+export type CallRequest = VoiceScope & {
+  history_id?: string;
+  assisted?: boolean;
+  assisted_attempts?: string[]; // unanswered attempts outside the scope, opted into as help
+};
 export class VoiceFailure extends Error {
   constructor(
     readonly problem: Problem,
     message: string = problem,
+    readonly attempts?: string[],
   ) {
     super(message);
   }
@@ -40,16 +46,18 @@ async function microphone(): Promise<MediaStream> {
   }
 }
 
-async function exchange(cid: string, body: VoiceScope & { assisted?: boolean; sdp: string }) {
+async function exchange(cid: string, body: CallRequest & { sdp: string }) {
   const response = await fetch(apiUrl(study(cid) + "/voice/calls"), jsonPost(body));
   const payload = await response.json().catch(() => null);
   if (response.status === 503) throw new VoiceFailure("key", readApiError(payload, "503"));
   if (response.status === 409) {
     const p = (payload && typeof payload === "object" ? payload : {}) as Record<string, unknown>;
-    // An unanswered attempt in scope: help is possible, but only as assisted practice.
-    const consent = p.attempt_id && !p.code && !p.worksheet_id && !body.assisted;
+    // Unanswered attempts in the course: voice is possible only as assisted practice on
+    // every one of them (the server lists them all).
+    const ids = Array.isArray(p.attempt_ids) ? p.attempt_ids.map(String) : null;
+    const consent = ids?.length && !p.code && !p.worksheet_id;
     const problem = "mock_id" in p ? "exam" : consent ? "consent" : "activity";
-    throw new VoiceFailure(problem, readApiError(payload, "409"));
+    throw new VoiceFailure(problem, readApiError(payload, "409"), consent ? ids! : undefined);
   }
   if (!response.ok) throw new VoiceFailure("failed", readApiError(payload, "HTTP"));
   return payload as { sdp: string; voice_id: string; history_id: string };
@@ -58,7 +66,7 @@ async function exchange(cid: string, body: VoiceScope & { assisted?: boolean; sd
 /** Opens a call. Every await checks `signal`; a late result is torn down, never used. */
 export async function connect(
   cid: string,
-  request: VoiceScope & { history_id?: string; assisted?: boolean },
+  request: CallRequest,
   signal: AbortSignal,
   onEvent: (event: VoiceEvent) => void,
   onLost: () => void,
