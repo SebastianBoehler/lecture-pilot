@@ -26,10 +26,11 @@ def test_usage_includes_historical_estimates_and_unknown_attempts(client, tmp_pa
     row["time"] = "2024-01-01T00:00:00+00:00"
     with recorder.path.open("a") as log:
         log.write(json.dumps(row) + "\ninvalid\n")
+        log.write(json.dumps(dict(row, output_tokens="corrupt")) + "\n")
     recorder.record(model="openai/unknown", input_tokens=1, output_tokens=2, total_tokens=3)
     ModelUsageRecorder(tmp_path).record(model="openai/gpt-4o", total_tokens=None)
     report = client.get("/usage").json()
-    assert report["unreadable_rows"] == 1
+    assert report["unreadable_rows"] == 2
     assert report["today"]["total_tokens"] == 123
     assert report["by_course"]["math"]["calls"] == 3
     assert report["total"]["calls"] == 4

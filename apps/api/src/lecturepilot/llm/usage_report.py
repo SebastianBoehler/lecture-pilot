@@ -2,12 +2,11 @@
 
 from contextvars import ContextVar
 from datetime import datetime
-import json
 from pathlib import Path
 
 from fastapi import Request
 from genai_prices import Usage, calc_price
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, NonNegativeInt, model_validator
 
 from lecturepilot.core.durable_files import exclusive_file_lock
 
@@ -39,6 +38,27 @@ def estimate_usd(row: dict) -> float | None:
         return float(calc_price(usage, model, provider_id=provider).total_price)
     except (LookupError, ValueError):
         return None
+
+
+class UsageRow(BaseModel):
+    time: AwareDatetime
+    model: str
+    course_id: str | None = None
+    input_tokens: NonNegativeInt | None = None
+    output_tokens: NonNegativeInt | None = None
+    total_tokens: NonNegativeInt | None
+    cached_input_tokens: NonNegativeInt = 0
+    cache_write_input_tokens: NonNegativeInt = 0
+    cache_write_1h_tokens: NonNegativeInt = 0
+    estimated_cost_usd: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def check_counts(self):
+        if self.total_tokens is not None and (
+            self.input_tokens is None or self.output_tokens is None
+        ):
+            raise ValueError("Incomplete token counts")
+        return self
 
 
 class Totals(BaseModel):
@@ -84,8 +104,9 @@ def usage_report(path: Path) -> UsageReport:
     with exclusive_file_lock(path), path.open("rb") as log:
         for line in log:
             try:
-                row = json.loads(line)
-                day = datetime.fromisoformat(row["time"]).astimezone().date()
+                entry = UsageRow.model_validate_json(line, strict=True)
+                row = entry.model_dump(exclude_unset=True)
+                day = entry.time.astimezone().date()
                 if "estimated_cost_usd" not in row:
                     row["estimated_cost_usd"] = estimate_usd(row)
                 report.total.add(row)
