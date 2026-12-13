@@ -25,6 +25,7 @@ from lecturepilot.study_api.today_models import TodayView
 
 router = APIRouter()
 Store = Annotated[StudyStore, Depends(study_store)]
+Timezone = Annotated[str | None, Query(max_length=64)]  # as sent to GET /study/today
 
 
 class OverrideBody(BaseModel):
@@ -47,7 +48,7 @@ def put_settings(body: StudySettings, store: Store) -> StudySettings:
 @router.get("/study/today", response_model_exclude_none=True)
 def today(
     store: Store,
-    timezone: Annotated[str | None, Query(max_length=64)] = None,
+    timezone: Timezone = None,
     locale: Annotated[str | None, Query(max_length=16)] = None,
 ) -> TodayView:
     if timezone:
@@ -77,22 +78,31 @@ class WorkedExampleView(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     item: ItemView
-    worked_solution_markdown: str | None
-    reference_markdown: str | None
+    worked_solution_markdown: str  # never empty: the worked solution, else the reference
     criteria: list[CriterionView]
 
 
 @router.get("/courses/{course_id}/study/worked-examples/{item_id}")
-def worked_example(course_id: str, item_id: str, store: Store) -> WorkedExampleView:
+def worked_example(
+    course_id: str, item_id: str, store: Store, timezone: Timezone = None
+) -> WorkedExampleView:
     """Today's planned worked example (or an item whose solution was already seen). Opening
-    it is logged as studied: the item is no longer fresh for practice."""
+    it is logged as studied: the item is no longer fresh for practice. An item without a
+    worked solution or reference is 404 `no_worked_example`, before anything is logged."""
     require_no_exam_conditions(store, course_id, "Worked examples")
     with store.lock(course_id):
         item = store.item(course_id, item_id)
         if item.status == "sealed":
             raise HTTPException(404, "Item not found.")
+        private = item.private
+        markdown = (private.worked_solution or "").strip() or (private.reference or "").strip()
+        if not markdown:
+            raise HTTPException(
+                404,
+                {"code": "no_worked_example", "message": "This problem has no worked solution."},
+            )
         state = store.state(course_id)
-        plan = course_plan(store, course_id)
+        plan = course_plan(store, course_id, timezone)
         planned = plan is not None and any(
             e.worked_example_item_id == item_id for e in [*plan.entries, *plan.pending]
         )
@@ -107,10 +117,8 @@ def worked_example(course_id: str, item_id: str, store: Store) -> WorkedExampleV
             course_id,
             store.event(HelpOpened, course_id, item, level="solution", before_commit=False),
         )
-    private = item.private
     return WorkedExampleView(
         item=bank_item_view(item, store.materials(course_id)),
-        worked_solution_markdown=private.worked_solution,
-        reference_markdown=private.reference,
+        worked_solution_markdown=markdown,
         criteria=[CriterionView(id=c.id, text=c.text, points=c.points) for c in private.criteria],
     )

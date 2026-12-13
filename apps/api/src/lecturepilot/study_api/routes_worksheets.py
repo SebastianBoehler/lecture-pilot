@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 
+from lecturepilot.study.workflow import review_pending
 from lecturepilot.study_api import worksheets
 from lecturepilot.study_api.answers import read_uploads
 from lecturepilot.study_api.attempt_models import AttemptView
@@ -41,7 +42,19 @@ BASE = "/study/worksheets/{worksheet_id}"
 def _read(store: StudyStore, worksheet_id: str) -> WorksheetRecord:
     record = read_worksheet(store.layout, store.user_id, worksheet_id)
     store.course(record.course_id)  # 404 once the course is gone
-    return record
+    return worksheets.recover(store, worksheet_id)
+
+
+def _awaiting_review(store: StudyStore, record: WorksheetRecord) -> bool:
+    data = load(store, record.course_id)
+    attempts = [data.record(a) for a in record.attempts.values()]
+    return any(review_pending(a, data.item_or_none(a)) for a in attempts)
+
+
+def _status(store: StudyStore, record: WorksheetRecord) -> str:
+    if not record.closed:
+        return "open"
+    return "awaiting_review" if _awaiting_review(store, record) else "done"
 
 
 @router.post("/study/today/worksheet")
@@ -52,29 +65,51 @@ def create(body: CreateWorksheet, store: Store, response: Response) -> SetView:
 
 
 @router.get("/study/worksheets")
-def list_worksheets(
-    store: Store, open_only: Annotated[bool, Query(alias="open")] = False
+async def list_worksheets(
+    store: Store, study: Services, status: Literal["open", "awaiting_review", "all"] = "open"
 ) -> WorksheetList:
-    records = all_worksheets(store.layout, store.user_id)
-    known = set(store.course_ids())
-    rows = [
-        WorksheetSummary(
-            worksheet_id=r.worksheet_id,
-            course_id=r.course_id,
-            plan_date=r.plan_date,
-            created_at=r.created_at,
-            finished_at=r.finished_at,
-            items=len(r.item_ids),
-        )
-        for r in records
-        if r.course_id in known and not (open_only and r.closed)
-    ]
-    return WorksheetList(worksheets=rows)
+    """`open`: not finished; `awaiting_review`: finished with an item not yet self-graded or
+    with a correction due; `all`: every worksheet. Each row carries its status."""
+
+    def rows() -> list[tuple[WorksheetRecord, str]]:
+        known = set(store.course_ids())
+        found = []
+        for sheet in all_worksheets(store.layout, store.user_id):
+            if sheet.course_id in known:
+                record = worksheets.recover(store, sheet.worksheet_id)
+                found.append((record, _status(store, record)))
+        return [(r, s) for r, s in found if status in ("all", s)]
+
+    found = await run_in_threadpool(rows)
+    for record, state in found:
+        if state != "open":
+            await _reconcile(study, store, record)
+    return WorksheetList(
+        worksheets=[
+            WorksheetSummary(
+                worksheet_id=r.worksheet_id,
+                course_id=r.course_id,
+                plan_date=r.plan_date,
+                created_at=r.created_at,
+                finished_at=r.finished_at,
+                items=len(r.item_ids),
+                status=state,
+            )
+            for r, state in found
+        ]
+    )
+
+
+async def _reconcile(study: StudyServices, store: StudyStore, record: WorksheetRecord) -> None:
+    if record.closed:
+        await study.grades.reconcile(store, record.course_id, list(record.attempts.values()))
 
 
 @router.get(BASE)
-def get(worksheet_id: str, store: Store) -> SetView:
-    return worksheet_view(store, _read(store, worksheet_id))
+async def get(worksheet_id: str, store: Store, study: Services) -> SetView:
+    record = await run_in_threadpool(_read, store, worksheet_id)
+    await _reconcile(study, store, record)
+    return await run_in_threadpool(worksheet_view, store, record)
 
 
 @router.post(BASE + "/finish")

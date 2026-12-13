@@ -149,7 +149,7 @@ def test_worksheet_prints_todays_set_once(study, fake_tex):
     assert sheet["kind"] == "worksheet" and not sheet["gating"] and sheet["attempts"]
     again = client.post("/study/today/worksheet", json={"course_id": course_id})
     assert again.status_code == 200 and again.json()["worksheet_id"] == wid
-    listed = client.get("/study/worksheets", params={"open": "true"}).json()["worksheets"]
+    listed = client.get("/study/worksheets", params={"status": "open"}).json()["worksheets"]
     assert [w["worksheet_id"] for w in listed] == [wid]
     today = client.get("/study/today").json()
     course = next(c for c in today["courses"] if c["course_id"] == course_id)
@@ -165,4 +165,4 @@ def test_worksheet_prints_todays_set_once(study, fake_tex):
         f"/study/worksheets/{wid}/items/{item_id}/self-grade", json={"criteria_met": ["k1"]}
     )
     assert graded.status_code == 200 and graded.json()["self_mark"] == "saved"
-    assert client.get("/study/worksheets", params={"open": "true"}).json()["worksheets"] == []
+    assert client.get("/study/worksheets", params={"status": "open"}).json()["worksheets"] == []

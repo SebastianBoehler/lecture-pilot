@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
+from pydantic import model_serializer
+
 from lecturepilot.study.plan_models import CourseAllocation, NeedsProblem, UncoveredTopic
 from lecturepilot.study_api.item_wire import Wire
 
@@ -58,6 +60,15 @@ class CourseToday(Wire):
     needs_another_problem: list[NeedsProblem] = []
     messages: list[str] = []
     open_worksheet_id: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _nullable_keys(self, handler):
+        """`phase` and `days_remaining` are always sent, null when unknown (the route omits
+        other empty fields)."""
+        data = handler(self)
+        data.setdefault("phase", self.phase)
+        data.setdefault("days_remaining", self.days_remaining)
+        return data
 
 
 class TodayView(Wire):

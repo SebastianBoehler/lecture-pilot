@@ -8,10 +8,10 @@ from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 
-from lecturepilot.study.plan_models import CoursePlan, PlanEntry
+from lecturepilot.study.plan_models import CoursePlan, PlanEntry, UncoveredTopic
 from lecturepilot.study_api.plan_entries import attempted_today, entry_id, todays_plan
 from lecturepilot.study_api.mock_store import all_mocks
-from lecturepilot.study_api.plan_messages import localise
+from lecturepilot.study_api.plan_messages import UNBUILT, localise
 from lecturepilot.study_api.plan_text import displaced_reason, entry_text, locale_of, set_text
 from lecturepilot.study_api.store import StudyStore, now
 from lecturepilot.study_api.today_models import CourseToday, DisplacedView, EntryView, TodayView
@@ -148,7 +148,7 @@ def today_view(store: StudyStore, timezone: str | None, locale: str | None) -> T
                     )
                     for d in course.displaced
                 ],
-                uncovered=course.uncovered_topics,
+                uncovered=_fractions(course.uncovered_topics, data.knowledge.concepts),
                 needs_another_problem=course.needs_another_problem,
                 messages=[localise(m, lang) for m in course.messages],
                 open_worksheet_id=open_worksheet(store, course.course_id),
@@ -168,7 +168,7 @@ def today_view(store: StudyStore, timezone: str | None, locale: str | None) -> T
                 title=record.title,
                 exam_date=record.exam_date,
                 ready=False,
-                messages=["Upload material and build the knowledge base to get a plan."],
+                messages=[localise(UNBUILT, lang)],
             )
         )
     return TodayView(
@@ -180,3 +180,12 @@ def today_view(store: StudyStore, timezone: str | None, locale: str | None) -> T
         allocations=plan_.allocations,
         courses=courses,
     )
+
+
+def _fractions(topics: list[UncoveredTopic], concepts) -> list[UncoveredTopic]:
+    """Exam weights on the wire are fractions of the course total, as on Concepts."""
+    total = sum(c.exam_weight for c in concepts)
+    return [
+        t.model_copy(update={"exam_weight": t.exam_weight / total if total else 0.0})
+        for t in topics
+    ]

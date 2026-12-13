@@ -128,6 +128,7 @@ def _record(draft: AttemptDraft, item: Item | None, verdict: Verdict, fresh: boo
         committed_at=commit.ts if commit else None,
         commit_seq=draft.commit_seq,
         could_not_start=bool(commit and commit.could_not_start),
+        answer_sha256=commit.answer_sha256 if commit else None,
         elapsed_s=commit.elapsed_s if commit else None,
         help_before_commit=list(draft.help_before),
         # Lesson practice sits beside the teaching: it can reach `supported`, never more.

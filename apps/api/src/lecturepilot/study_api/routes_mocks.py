@@ -13,7 +13,7 @@ from lecturepilot.study_api.answers import build_answer, image_bytes, parse_flag
 from lecturepilot.study_api.attempt_models import AnswerView, AttemptView
 from lecturepilot.study_api.attempt_views import attempt_view, load
 from lecturepilot.study_api.context import StudyServices, services, study_store
-from lecturepilot.study_api.mock_store import MockRecord, all_mocks, read_mock, write_mock
+from lecturepilot.study_api.mock_store import MockRecord, all_mocks, write_mock
 from lecturepilot.study_api.paper_render import build_sheet, sheet_response
 from lecturepilot.study_api.set_flow import add_photos, log_solutions, self_grade
 from lecturepilot.study_api.set_models import (
@@ -32,17 +32,20 @@ Services = Annotated[StudyServices, Depends(services)]
 Format = Annotated[Literal["pdf", "html"], Query(alias="format")]
 
 
-async def _grade_all(study: StudyServices, store: StudyStore, course_id: str, record: MockRecord):
-    for attempt_id in record.attempts.values():
-        await study.grades.request(store, course_id, attempt_id)
+async def _reconcile(study: StudyServices, store: StudyStore, record: MockRecord) -> None:
+    """Schedule every closed attempt's missing or interrupted grade (after a restart too)."""
+    if record.closed:
+        await study.grades.reconcile(store, record.course_id, list(record.attempts.values()))
 
 
 async def _settled(store: StudyStore, study: StudyServices, course_id: str, mock_id: str):
-    record = await run_in_threadpool(read_mock, store.paths(course_id), mock_id)
-    record, submitted = await run_in_threadpool(mocks.settle, store, course_id, record)
-    if submitted:
-        await _grade_all(study, store, course_id, record)
+    record = await run_in_threadpool(mocks.recover, store, course_id, mock_id)
+    await _reconcile(study, store, record)
     return record
+
+
+def _all(store: StudyStore, course_id: str) -> list[MockRecord]:
+    return [mocks.recover(store, course_id, r.mock_id) for r in all_mocks(store.paths(course_id))]
 
 
 @router.post("")
@@ -54,8 +57,9 @@ def create(course_id: str, body: CreateMock, store: Store, response: Response) -
 
 @router.get("")
 async def list_mocks(course_id: str, store: Store, study: Services) -> MockList:
-    records = await run_in_threadpool(all_mocks, store.paths(course_id))
-    settled = [await _settled(store, study, course_id, r.mock_id) for r in records]
+    settled = await run_in_threadpool(_all, store, course_id)
+    for record in settled:
+        await _reconcile(study, store, record)
     settled.sort(key=lambda r: (r.closed, -r.created_at.timestamp()))
     return MockList(mocks=[mock_summary(r) for r in settled], now=now())
 
@@ -100,7 +104,10 @@ def autosave(
         image_names=[],
         could_not_start=parse_flag(could_not_start),
     )
-    saved = mocks.save_draft(store, course_id, mock_id, item_id, draft, keep, read_uploads(images))
+    uploads = read_uploads(images)
+    saved = mocks.save_draft(
+        store, course_id, mock_id, item_id, draft, keep, uploads, key=idempotency_key
+    )
     return draft_view(course_id, mock_id, saved)
 
 
@@ -109,14 +116,14 @@ async def submit(
     course_id: str, mock_id: str, store: Store, study: Services, body: FinishBody | None = None
 ) -> SetView:
     confidence = body.confidence if body else {}
-    record = await run_in_threadpool(mocks.submit, store, course_id, mock_id, confidence)
-    await _grade_all(study, store, course_id, record)
+    record = await run_in_threadpool(mocks.close, store, course_id, mock_id, confidence, "browser")
+    await _reconcile(study, store, record)
     return await run_in_threadpool(mock_view, store, record)
 
 
 @router.post("/{mock_id}/finish")
 def finish(course_id: str, mock_id: str, store: Store, body: FinishBody | None = None) -> SetView:
-    record = mocks.finish(store, course_id, mock_id, body.confidence if body else {})
+    record = mocks.close(store, course_id, mock_id, body.confidence if body else {}, "paper")
     return mock_view(store, record)
 
 
@@ -124,7 +131,7 @@ def finish(course_id: str, mock_id: str, store: Store, body: FinishBody | None =
 def grade_self(
     course_id: str, mock_id: str, item_id: str, body: SelfGradeBody, store: Store
 ) -> AttemptView:
-    record = read_mock(store.paths(course_id), mock_id)
+    record = mocks.recover(store, course_id, mock_id)
     attempt_id = self_grade(store, course_id, record, item_id, body.criteria_met, body.points)
     return attempt_view(load(store, course_id), attempt_id)
 
@@ -139,7 +146,7 @@ async def photo(
     images: Annotated[list[UploadFile], File(alias="images[]")] = [],
 ) -> AttemptView:
     uploads = await run_in_threadpool(read_uploads, images)
-    record = await run_in_threadpool(read_mock, store.paths(course_id), mock_id)
+    record = await run_in_threadpool(mocks.recover, store, course_id, mock_id)
     if record.delivery != "paper":
         raise HTTPException(409, "Photos are for paper mocks; browser answers are graded already.")
     attempt_id = await run_in_threadpool(add_photos, store, course_id, record, item_id, uploads)
@@ -149,7 +156,7 @@ async def photo(
 
 def _sheet(store: StudyStore, course_id: str, mock_id: str, solutions: bool, fmt: str):
     with store.lock(course_id):
-        record = read_mock(store.paths(course_id), mock_id)
+        record = mocks.recover(store, course_id, mock_id)
         if solutions:
             if record.delivery == "browser" and not record.closed:
                 raise HTTPException(409, "Solutions open after you submit the mock.")
@@ -175,6 +182,7 @@ def solutions(course_id: str, mock_id: str, store: Store, fmt: Format = "pdf") -
 
 @router.get("/{mock_id}/images/{name}")
 def image(course_id: str, mock_id: str, name: str, store: Store) -> Response:
-    read_mock(store.paths(course_id), mock_id)
-    data, media = image_bytes(store.paths(course_id).mock_images(mock_id), name)
+    paths = store.paths(course_id)
+    mocks.recover(store, course_id, mock_id)
+    data, media = image_bytes(paths.mock_images(mock_id), name, paths.root)
     return Response(data, media_type=media, headers={"Cache-Control": "private, max-age=86400"})

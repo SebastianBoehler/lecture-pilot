@@ -10,7 +10,12 @@ from __future__ import annotations
 import re
 
 _T = "'(?P<t>[^']*)'"
+UNBUILT = "Upload material and build the knowledge base to get a plan."
 _TEMPLATES: list[tuple[str, str]] = [
+    (
+        re.escape(UNBUILT),
+        "Lade Material hoch und baue die Wissensbasis auf, um einen Plan zu erhalten.",
+    ),
     (
         rf"No problem is available to check the prerequisites of {_T}; its review goes ahead",
         "Für die Voraussetzungen von „{t}“ gibt es keine Prüfaufgabe; die Wiederholung findet statt.",

@@ -57,15 +57,17 @@ def todays_plan(
     return plan(inputs, at, budget), inputs
 
 
-def course_plan(store: StudyStore, course_id: str) -> CoursePlan | None:
-    """This course's plan for today (settings timezone), or None before the first build."""
-    settings = read_settings(store.layout)
-    at = now()
-    inputs = plan_inputs(store, at, [course_id])
-    if not inputs:
-        return None
-    budget = StudyBudget(daily_minutes=settings.daily_minutes, timezone=settings.timezone)
-    return plan(inputs, at, budget).course(course_id)
+def course_plan(
+    store: StudyStore, course_id: str, timezone: str | None = None
+) -> CoursePlan | None:
+    """This course's share of today's plan, computed exactly as `GET /study/today` computes it
+    (every course shares the budget; the request's timezone, else the saved one), or None
+    before the first build. An invalid timezone is a 422."""
+    try:
+        plan_, _ = todays_plan(store, timezone)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    return next((c for c in plan_.courses if c.course_id == course_id), None)
 
 
 def attempted_today(store_inputs: list[CoursePlanInput], course_id: str, day: date, zone) -> set:

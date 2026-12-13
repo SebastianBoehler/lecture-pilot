@@ -26,7 +26,7 @@ from lecturepilot.study.workflow import in_set, workflow_stage
 from lecturepilot.study_api.attempt_views import CourseData, load, machine_grade
 from lecturepilot.study_api.errors import Conflict
 from lecturepilot.study_api.set_guard import open_set, set_of
-from lecturepilot.study_api.store import StudyStore, new_id, now, read_json, write_json
+from lecturepilot.study_api.store import StudyStore, new_id, now, write_json
 
 LEARNER_MODES = frozenset({"placement", "new", "review", "probe", "mixed", "lesson"})
 
@@ -52,17 +52,22 @@ def issue(
     item: Item,
     mode: str,
     variant: str = "standard",
+    *,
+    attempt_id: str | None = None,
     **meta,
 ) -> tuple[str, bool]:
     """Issue `item`, or return the open attempt on it when it was issued the same way. An
     attempt that belongs to an open mock or worksheet is never handed out elsewhere, a set
     never adopts an attempt that is open outside it, and an attempt opened in another mode,
-    variant or revision (or answered but unfinished) is never silently reused."""
+    variant or revision (or answered but unfinished) is never silently reused. A set passes
+    the attempt id it reserved in its record, which makes reissuing it idempotent."""
     if variant == "without_choices" and item.form != "mcq":
         variant = "standard"
     want = meta.get("mock_id") or meta.get("worksheet_id")
     with store.lock(course_id):
         data = load(store, course_id)
+        if attempt_id is not None and any(a.attempt_id == attempt_id for a in data.state.attempts):
+            return attempt_id, False
         existing = open_attempt_on(data, item.id)
         if existing is None and want is None:
             existing = unfinished_on(data, item.id)
@@ -95,7 +100,7 @@ def issue(
             )
         if not issuable(item, mode):
             raise HTTPException(409, f"This item cannot be practised now ({item.status}).")
-        attempt_id = new_id("a")
+        attempt_id = attempt_id or new_id("a")
         if meta:
             update_meta(
                 data.paths, attempt_id, lambda m: [setattr(m, k, v) for k, v in meta.items()]
@@ -132,13 +137,12 @@ def commit(
         item = data.item_of(record)
         directory = data.paths.answer_dir(attempt_id)
         if record.committed_at is not None:
-            stored = read_json(directory / "answer.json")
-            if stored is not None and StoredAnswer.model_validate(stored) == answer:
+            if answer.digest() == record.answer_sha256:
                 return  # identical retry
             raise HTTPException(409, "This attempt was already committed with another answer.")
         if validate:
             check_answer(answer, item, attempt_id, record.variant)
-        store_images(directory, uploads)
+        store_images(directory, uploads, data.paths.root)
         write_json(directory / "answer.json", answer.model_dump(mode="json"))
         elapsed = int((now() - record.issued_at).total_seconds()) if record.issued_at else 0
         event = store.event(

@@ -45,3 +45,12 @@ def workflow_stage(record: AttemptRecord, item: Item | None) -> WorkflowStage | 
     if not record.could_not_start and record.self_marked is None and not record.self_mark_skipped:
         return "self_mark"
     return "correct" if correction_due(record, item) else None
+
+
+def review_pending(record: AttemptRecord, item: Item | None) -> bool:
+    """An attempt of a closed set that still waits for its self-grade or a due correction."""
+    if record.committed_at is None:
+        return True
+    if not record.could_not_start and record.self_marked is None and not record.self_mark_skipped:
+        return True
+    return correction_due(record, item)

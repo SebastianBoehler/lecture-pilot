@@ -15,7 +15,7 @@ from lecturepilot.study_api.store import StudyStore
 
 
 def require_unseal_allowed(store: StudyStore, course_id: str) -> None:
-    for mock in all_mocks(store.paths(course_id)):
+    for mock in all_mocks(store.paths(course_id), strict=True):
         if mock.kind == "sealed" and not mock.closed:
             raise Conflict(
                 "Your sealed mock exam is still open. Finish it before unsealing the paper.",

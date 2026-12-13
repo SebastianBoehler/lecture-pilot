@@ -20,7 +20,7 @@ from lecturepilot.study.learner_state import AttemptRecord, LearnerState
 from lecturepilot.study.publish import published
 from lecturepilot.study.replay import replay
 from lecturepilot.study.workflow import correction_due
-from lecturepilot.study_api.answers import StoredAnswer
+from lecturepilot.study_api.answers import load_answer
 from lecturepilot.study_api.attempt_meta import AttemptMeta, read_meta
 from lecturepilot.study_api.attempt_models import (
     AnswerView,
@@ -34,7 +34,7 @@ from lecturepilot.study_api.attempt_models import (
 )
 from lecturepilot.study_api.item_wire import attempt_item_view, canonical_steps, has_steps
 from lecturepilot.study_api.paths import StudyPaths
-from lecturepilot.study_api.store import StudyStore, now, read_json
+from lecturepilot.study_api.store import StudyStore, now
 
 
 @dataclass
@@ -190,10 +190,10 @@ def reveal_view(item: Item, attempt_id: str) -> RevealView:
 
 
 def answer_view(data: CourseData, attempt_id: str, meta: AttemptMeta) -> AnswerView | None:
-    raw = read_json(data.paths.answer_dir(attempt_id) / "answer.json")
-    if raw is None:
+    record = data.record(attempt_id)
+    if record.committed_at is None:
         return None
-    answer = StoredAnswer.model_validate(raw)
+    answer = load_answer(data.paths, record, paper=meta.paper_set is not None)
     base = f"/courses/{data.course_id}/study/attempts/{attempt_id}/images/"
     return AnswerView(
         markdown=answer.markdown,

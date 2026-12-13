@@ -1,8 +1,12 @@
 """Background grading: deterministic grades are appended at once; model grades run as bounded
-asyncio tasks and resume lazily (a pending grade without a live task is restarted on read).
+asyncio tasks and resume lazily (a pending grade without a live task is restarted on read, and
+set reads reconcile every attempt of the set).
 
-A failed model call records `grade_job.status = failed` with the error; `regrade` clears it
-and schedules again. A successful machine grade is never duplicated.
+A request claims its attempt synchronously on the event loop before it yields, so concurrent
+requests make one provider call. Each job has an id and a frozen image list; a result is
+recorded only while that job is still the attempt's current one, and photos cannot be added
+while it runs. A failed model call records `grade_job.status = failed` with the error and is
+retried only by an explicit `regrade`. A successful machine grade is never duplicated.
 """
 
 from __future__ import annotations
@@ -10,31 +14,34 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass
+from pathlib import Path
 
 from fastapi.concurrency import run_in_threadpool
 
 from lecturepilot.study.events import Graded
 from lecturepilot.study.items import Item
-from lecturepilot.study_api.answers import StoredAnswer, image_bytes
+from lecturepilot.study_api.answers import StoredAnswer, image_bytes, load_answer
 from lecturepilot.study_api.attempt_meta import GradeJob, read_meta, update_meta
-from lecturepilot.study_api.attempt_views import CourseData, load, machine_grade
+from lecturepilot.study_api.attempt_views import load, machine_grade
 from lecturepilot.study_api.grader import deterministic, grade_call, graded_fields
-from lecturepilot.study_api.model_seam import StudyCall, StudyModels
-from lecturepilot.study_api.store import StudyStore, now, read_json
+from lecturepilot.study_api.model_seam import StudyModels
+from lecturepilot.study_api.store import StudyStore, new_id, now
 
 log = logging.getLogger(__name__)
 GRADE_CONCURRENCY = 4
 
 
-@dataclass
+@dataclass(frozen=True)
 class Pending:
-    call: StudyCall
+    job_id: str
     item: Item
+    answer: StoredAnswer
+    directory: Path
+    root: Path
+    images: tuple[str, ...]
 
-
-def _answer(data: CourseData, attempt_id: str) -> StoredAnswer:
-    raw = read_json(data.paths.answer_dir(attempt_id) / "answer.json")
-    return StoredAnswer.model_validate(raw) if raw is not None else StoredAnswer()
+    def load_images(self) -> list[tuple[bytes, str]]:
+        return [image_bytes(self.directory, name, self.root) for name in self.images]
 
 
 def append_grade(store: StudyStore, course_id: str, item: Item, attempt_id: str, fields: dict):
@@ -44,8 +51,11 @@ def append_grade(store: StudyStore, course_id: str, item: Item, attempt_id: str,
     store.append(course_id, event)
 
 
-def prepare(store: StudyStore, course_id: str, attempt_id: str) -> Pending | None:
-    """Grade deterministically now, or return the model call to make (None: nothing to do)."""
+def prepare(
+    store: StudyStore, course_id: str, attempt_id: str, *, retry: bool = False
+) -> Pending | None:
+    """Grade deterministically now, or return the model job to run (None: nothing to do).
+    A failed job stays failed unless `retry` (an explicit regrade) asks again."""
     with store.lock(course_id):
         data = load(store, course_id)
         record = data.record(attempt_id)
@@ -53,84 +63,117 @@ def prepare(store: StudyStore, course_id: str, attempt_id: str) -> Pending | Non
             return None
         if machine_grade(data, attempt_id) is not None:
             return None
-        item = data.item_of(record)
         meta = read_meta(data.paths, attempt_id)
-        answer = _answer(data, attempt_id)
-        if meta.paper_set is not None and not meta.photos:
-            return None  # paper without a photo: the self-grade stands alone (unverified)
-        if not meta.paper_set:
+        if meta.grade_job is not None and meta.grade_job.status == "failed" and not retry:
+            return None
+        paper = record.paper or meta.paper_set is not None
+        if paper and (not meta.photos or record.self_marked is None):
+            return None  # paper: a photo is a second opinion on a saved self-grade
+        answer = load_answer(data.paths, record, paper=paper)
+        item = data.item_of(record)
+        if not paper:
             fields = deterministic(item, attempt_id, record.variant, answer)
             if fields is not None:
                 append_grade(store, course_id, item, attempt_id, fields)
                 update_meta(data.paths, attempt_id, lambda m: setattr(m, "grade_job", None))
                 return None
-        directory = data.paths.answer_dir(attempt_id)
-        images = [image_bytes(directory, name) for name in [*answer.images, *meta.photos]]
-        if meta.paper_set:
-            answer = StoredAnswer(markdown="")  # paper answers are graded from the photos
-        call = grade_call(item, answer, images)
+        images = (*answer.images, *meta.photos)
+        job = GradeJob(
+            status="pending",
+            requested_at=now().isoformat(),
+            job_id=new_id("g"),
+            images=list(images),
+        )
+        update_meta(data.paths, attempt_id, lambda m: setattr(m, "grade_job", job))
+        return Pending(
+            job_id=job.job_id or "",
+            item=item,
+            answer=StoredAnswer() if paper else answer,  # paper is graded from the photos
+            directory=data.paths.answer_dir(attempt_id),
+            root=data.paths.root,
+            images=images,
+        )
 
-        def pending(m):
-            m.grade_job = GradeJob(status="pending", requested_at=now().isoformat())
 
-        update_meta(data.paths, attempt_id, pending)
-        return Pending(call=call, item=item)
+def needs_grading(store: StudyStore, course_id: str, attempt_ids: list[str]) -> list[str]:
+    """Committed attempts of a set with no machine grade whose job is missing or pending."""
+    with store.lock(course_id):
+        data = load(store, course_id)
+        due = []
+        for attempt_id in attempt_ids:
+            record = data.record(attempt_id)
+            if record.committed_at is None or record.could_not_start:
+                continue
+            meta = read_meta(data.paths, attempt_id)
+            failed = meta.grade_job is not None and meta.grade_job.status == "failed"
+            paper = record.paper or meta.paper_set is not None
+            if paper and (not meta.photos or record.self_marked is None):
+                continue
+            if not failed and machine_grade(data, attempt_id) is None:
+                due.append(attempt_id)
+        return due
 
 
 def record_result(
-    store: StudyStore, course_id: str, attempt_id: str, item: Item, output=None, model="", error=""
+    store: StudyStore, course_id: str, attempt_id: str, pending: Pending, output=None, **why
 ):
     with store.lock(course_id):
         data = load(store, course_id)
+        job = read_meta(data.paths, attempt_id).grade_job
+        if job is None or job.job_id != pending.job_id:
+            return  # superseded: this job's result no longer describes the attempt
         if machine_grade(data, attempt_id) is not None:
             return
         if output is not None:
-            append_grade(store, course_id, item, attempt_id, graded_fields(output, model))
+            fields = graded_fields(output, why.get("model", ""))
+            append_grade(store, course_id, pending.item, attempt_id, fields)
             update_meta(data.paths, attempt_id, lambda m: setattr(m, "grade_job", None))
             return
-
-        def failed(m):
-            m.grade_job = GradeJob(
-                status="failed", requested_at=now().isoformat(), error=error[:300] or "failed"
-            )
-
-        update_meta(data.paths, attempt_id, failed)
+        failed = job.model_copy(update={"status": "failed", "error": why["error"][:300]})
+        update_meta(data.paths, attempt_id, lambda m: setattr(m, "grade_job", failed))
 
 
 class GradeJobs:
     def __init__(self, models: StudyModels) -> None:
         self.models = models
         self.tasks: dict[tuple[str, str, str], asyncio.Task] = {}
+        self.claimed: set[tuple[str, str, str]] = set()
         self.gate = asyncio.Semaphore(GRADE_CONCURRENCY)
 
     def running(self, store: StudyStore, course_id: str, attempt_id: str) -> bool:
-        task = self.tasks.get((store.user_id, course_id, attempt_id))
-        return task is not None and not task.done()
+        key = (store.user_id, course_id, attempt_id)
+        task = self.tasks.get(key)
+        return key in self.claimed or (task is not None and not task.done())
 
-    async def request(self, store: StudyStore, course_id: str, attempt_id: str) -> None:
+    async def request(
+        self, store: StudyStore, course_id: str, attempt_id: str, *, retry: bool = False
+    ) -> None:
         """Grade now if deterministic, else start (or keep) the background model call."""
+        key = (store.user_id, course_id, attempt_id)
         if self.running(store, course_id, attempt_id):
             return
-        pending = await run_in_threadpool(prepare, store, course_id, attempt_id)
-        if pending is None:
-            return
-        key = (store.user_id, course_id, attempt_id)
-        self.tasks[key] = asyncio.create_task(self._run(store, course_id, attempt_id, pending))
+        self.claimed.add(key)  # no await between the check and the claim
+        try:
+            pending = await run_in_threadpool(prepare, store, course_id, attempt_id, retry=retry)
+            if pending is not None:
+                self.tasks[key] = asyncio.create_task(
+                    self._run(store, course_id, attempt_id, pending)
+                )
+        finally:
+            self.claimed.discard(key)
 
     async def resume(self, store: StudyStore, course_id: str, attempt_id: str) -> None:
         """Restart a pending job whose task is gone (process restart)."""
-        meta = await run_in_threadpool(read_meta, store.paths(course_id), attempt_id)
-        if meta.grade_job and meta.grade_job.status == "pending":
+        await self.reconcile(store, course_id, [attempt_id])
+
+    async def reconcile(self, store: StudyStore, course_id: str, attempt_ids: list[str]) -> None:
+        """Schedule every listed attempt that still needs a grade and has no live job."""
+        due = await run_in_threadpool(needs_grading, store, course_id, attempt_ids)
+        for attempt_id in due:
             await self.request(store, course_id, attempt_id)
 
     async def regrade(self, store: StudyStore, course_id: str, attempt_id: str) -> None:
-        if self.running(store, course_id, attempt_id):
-            return
-        paths = await run_in_threadpool(store.paths, course_id)
-        await run_in_threadpool(
-            update_meta, paths, attempt_id, lambda m: setattr(m, "grade_job", None)
-        )
-        await self.request(store, course_id, attempt_id)
+        await self.request(store, course_id, attempt_id, retry=True)
 
     async def wait(self) -> None:
         """Test helper: wait for every running job."""
@@ -140,14 +183,14 @@ class GradeJobs:
     async def _run(self, store, course_id, attempt_id, pending: Pending) -> None:
         try:
             async with self.gate:
-                reply = await self.models.structured.complete(pending.call)
+                images = await run_in_threadpool(pending.load_images)
+                call = grade_call(pending.item, pending.answer, images)
+                reply = await self.models.structured.complete(call)
             args = {"output": reply.output, "model": reply.model}
         except Exception as error:  # recorded on the attempt; the task never raises
             log.warning("grading %s failed: %s", attempt_id, type(error).__name__)
             args = {"error": str(error) or type(error).__name__}
         try:
-            await run_in_threadpool(
-                record_result, store, course_id, attempt_id, pending.item, **args
-            )
+            await run_in_threadpool(record_result, store, course_id, attempt_id, pending, **args)
         except Exception:
             log.exception("could not record the grade of %s", attempt_id)

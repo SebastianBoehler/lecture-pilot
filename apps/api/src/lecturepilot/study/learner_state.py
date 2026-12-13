@@ -96,6 +96,7 @@ class AttemptRecord(StrictRecord):
     committed_at: datetime | None
     commit_seq: int | None = None
     could_not_start: bool = False
+    answer_sha256: str | None = None  # digest of the committed answer file
     elapsed_s: int | None = None
     help_before_commit: list[HelpLevel] = Field(default_factory=list)
     assisted: bool = False

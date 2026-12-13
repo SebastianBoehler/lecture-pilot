@@ -13,12 +13,13 @@ from pydantic import BaseModel, ConfigDict
 
 from lecturepilot.llm.provider_json_schema import provider_json_schema
 from lecturepilot.study.events import CorrectionSubmitted
-from lecturepilot.study_api.attempt_meta import CorrectionRecord, update_meta
+from lecturepilot.study_api.answers import load_answer
+from lecturepilot.study_api.attempt_meta import CorrectionRecord, read_meta, update_meta
 from lecturepilot.study_api.attempt_models import CorrectionResult
 from lecturepilot.study_api.attempt_views import attempt_view, load
 from lecturepilot.study_api.grader import grade_context
 from lecturepilot.study_api.model_seam import StudyCall, StudyModels
-from lecturepilot.study_api.store import StudyStore, now, read_json
+from lecturepilot.study_api.store import StudyStore, now
 
 
 class CorrectionOut(BaseModel):
@@ -52,8 +53,11 @@ def _prepare(store: StudyStore, course_id: str, attempt_id: str):
             raise HTTPException(409, "This choice was already corrected.")
     elif not view.correction_allowed:
         raise HTTPException(409, "No correction is expected for this attempt.")
-    answer = read_json(data.paths.answer_dir(attempt_id) / "answer.json") or {}
-    return item, view, wrong_choice, answer.get("markdown", "")
+    record = data.record(attempt_id)
+    answer = load_answer(
+        data.paths, record, paper=read_meta(data.paths, attempt_id).paper_set is not None
+    )
+    return item, view, wrong_choice, answer.markdown
 
 
 async def correct(

@@ -19,7 +19,11 @@ from lecturepilot.study.knowledge import Concept, KnowledgeSnapshot, Material
 from lecturepilot.study_api.grade_jobs import GradeJobs
 from lecturepilot.study_api.model_seam import StudyCall, StudyModels, StudyReply
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 32
+PNG = (  # the smallest complete PNG header: signature, 1x1 IHDR, IEND
+    b"\x89PNG\r\n\x1a\n"
+    + b"\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x00\x00\x00\x00:~\x9bU"
+    + b"\x00\x00\x00\x00IEND\xaeB`\x82"
+)
 
 
 def digest(name: str) -> str:
