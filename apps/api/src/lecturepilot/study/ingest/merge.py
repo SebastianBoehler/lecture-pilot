@@ -58,18 +58,24 @@ def concept_id(title: str, taken: set[str]) -> str:
     return candidate
 
 
-def load_state(paths: KnowledgePaths) -> list[dict]:
+def _state_version(language: str) -> str:
+    # Concept titles are written in the course language: another language starts afresh.
+    return f"{MERGE_PROMPT}:{language}"
+
+
+def load_state(paths: KnowledgePaths, language: str = "en") -> list[dict]:
     path = paths.ingest_dir / "concept-state.json"
     try:
         state = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
-    return state.get("concepts", []) if state.get("version") == MERGE_PROMPT else []
+    return state.get("concepts", []) if state.get("version") == _state_version(language) else []
 
 
-def save_state(paths: KnowledgePaths, concepts: list[dict]) -> None:
+def save_state(paths: KnowledgePaths, concepts: list[dict], language: str = "en") -> None:
     atomic_write_json(
-        paths.ingest_dir / "concept-state.json", {"version": MERGE_PROMPT, "concepts": concepts}
+        paths.ingest_dir / "concept-state.json",
+        {"version": _state_version(language), "concepts": concepts},
     )
 
 
@@ -84,7 +90,7 @@ async def merge_candidates(
     """With `prune=False` (some source windows failed this run) vanished candidates are kept,
     so a transient failure never drops or renumbers concepts."""
     concepts = []
-    for concept in await asyncio.to_thread(load_state, paths):
+    for concept in await asyncio.to_thread(load_state, paths, language):
         kept = [cid for cid in concept["candidate_ids"] if cid in candidates or not prune]
         if kept:
             concepts.append({**concept, "candidate_ids": kept})
@@ -98,9 +104,9 @@ async def merge_candidates(
         if missed:  # one follow-up call for ids the model left out
             concepts = await _merge_batch(runner, concepts, missed, language)
         concepts = _own_concepts(concepts, missed)
-        await asyncio.to_thread(save_state, paths, concepts)
+        await asyncio.to_thread(save_state, paths, concepts, language)
     if not new:
-        await asyncio.to_thread(save_state, paths, concepts)
+        await asyncio.to_thread(save_state, paths, concepts, language)
     return concepts
 
 

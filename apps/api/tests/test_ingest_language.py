@@ -47,5 +47,7 @@ async def test_changing_the_course_language_rewrites_concepts(tmp_path, monkeypa
     service = IngestionService(layout, lambda: again)
     await service.start_ingestion(course.id)
     assert (await service.wait(course.id)).state == "succeeded"
-    assert "candidates" in again.steps()
+    assert {"candidates", "merge"} <= set(again.steps())
+    titles = {c.title for c in (await service.knowledge_snapshot(course.id)).concepts}
+    assert titles  # concepts were rebuilt from the new-language state
     assert "tasks" not in again.steps()  # verbatim task extraction does not depend on it
