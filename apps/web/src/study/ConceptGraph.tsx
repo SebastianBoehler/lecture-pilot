@@ -1,5 +1,6 @@
+import { useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ReactFlow, MarkerType } from "@xyflow/react";
+import { ReactFlow, MarkerType, useReactFlow } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import ELK from "elkjs/lib/elk-api";
 import workerUrl from "elkjs/lib/elk-worker.min.js?url";
@@ -71,10 +72,26 @@ export default function ConceptGraph({
         nodes={nodes}
         edges={edges}
         fitView
+        fitViewOptions={{ maxZoom: 1 }}
         nodesDraggable={false}
         nodesConnectable={false}
         minZoom={0.05}
-      />
+      >
+        <FitGraph />
+      </ReactFlow>
     </div>
   );
+}
+
+function FitGraph() {
+  const target = useRef<HTMLSpanElement>(null);
+  const { fitView } = useReactFlow();
+  useEffect(() => {
+    const container = target.current?.closest(".study-graph");
+    if (!container) return;
+    const observer = new ResizeObserver(() => void fitView({ maxZoom: 1 }));
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [fitView]);
+  return <span ref={target} hidden />;
 }

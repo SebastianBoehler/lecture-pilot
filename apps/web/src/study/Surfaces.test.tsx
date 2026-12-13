@@ -27,6 +27,7 @@ it("edits a concept and issues the chosen item", async () => {
     if (url.endsWith("/a")) return attempt;
   });
   await click(/Slopes.*30%/);
+  await user.click(screen.getByText("Edit topic"));
   const field = screen.getByLabelText("Concept name");
   await user.clear(field);
   await user.type(field, "Gradient");
@@ -78,6 +79,9 @@ it("polls a generating lesson and renders prediction, trace, an adjustable plot 
   expect(await screen.findByRole("button", { name: "Commit answer" })).toBeDisabled();
   expect(screen.getByText(/Supported practice/)).toBeVisible();
   expect(window.location.pathname).toBe(root + "/lessons/c/mcq_check/a");
+  expect(screen.queryByText("It rises")).toBeNull();
+  expect(screen.queryByText("Calculus")).toBeNull();
+  await click("Back to lesson");
   await click("Complete the missing step");
   await waitFor(() =>
     expect(window.location.pathname).toBe(root + "/lessons/c/faded_worked_example/a"),

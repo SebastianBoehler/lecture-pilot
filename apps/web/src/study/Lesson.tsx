@@ -1,9 +1,9 @@
-import { useState, lazy, Suspense } from "react";
+import { parseBlock } from "./lessonBlock";
+import { useRef, useState, lazy, Suspense } from "react";
 import { hasApiCode } from "../shared/apiRequest";
 import { IssueProblem } from "./IssueProblem";
 import { useMutation } from "@tanstack/react-query";
 import { ComponentBlock } from "../canvas/CanvasInteractiveComponents";
-import type { CanvasComponentData } from "../canvas/canvasTypes";
 import { course, study, id, write } from "./api";
 import { MockGate, useExams } from "./MockGate";
 import { useJob } from "./query";
@@ -14,7 +14,6 @@ import { Sources, Tutor } from "./Tutor";
 import type { Go } from "../shell/appRoute";
 import type { Lesson as Content } from "./types";
 import type { Attempt } from "./attemptTypes";
-import type { PlotSpec } from "./FunctionPlot";
 const FunctionPlot = lazy(() => import("./FunctionPlot"));
 type Props = {
   cid: string;
@@ -24,6 +23,7 @@ type Props = {
 };
 export default function Lesson({ cid, conceptId, go, activity }: Props) {
   const c = useCopy();
+  const article = useRef<HTMLElement>(null);
   const path = course(cid) + "/lessons/" + id(conceptId);
   const gate = useExams(cid);
   const query = useJob<Content>(path, (v) => "status" in v, gate.available);
@@ -47,9 +47,25 @@ export default function Lesson({ cid, conceptId, go, activity }: Props) {
   if (!value || query.error) return <Loading query={query} />;
   if ("status" in value)
     return <p role="status">{c("Generating lesson…", "Lektion wird erstellt…")}</p>;
+  if (activity)
+    return (
+      <div className="study item">
+        <DocumentBody
+          activity={activity}
+          cid={cid}
+          conceptId={conceptId}
+          go={go}
+          markdown={value.markdown}
+        />
+        <button onClick={() => go({ view: "lesson", courseId: cid, conceptId }, true)}>
+          {c("Back to lesson", "Zurück zur Lektion")}
+        </button>
+      </div>
+    );
+  const sections = [...value.markdown.matchAll(/^## +(.+)$/gm)];
   return (
     <div className="study-spread">
-      <article className="study lesson-page" key={value.generated_at}>
+      <article ref={article} className="study lesson-page" key={value.generated_at}>
         <DocumentBody
           activity={activity}
           cid={cid}
@@ -74,7 +90,27 @@ export default function Lesson({ cid, conceptId, go, activity }: Props) {
         </div>
         <Problem error={regenerate.error} />
       </article>
-      <aside className="study study-margin">
+      <aside className="study study-margin lesson-nav">
+        {sections.length > 1 && (
+          <nav aria-label={c("In this lesson", "In dieser Lektion")}>
+            <h3>{c("In this lesson", "In dieser Lektion")}</h3>
+            {sections.map(([, text], i) => (
+              <button
+                key={i}
+                onClick={() => {
+                  const el = article.current?.querySelectorAll<HTMLElement>(".reading h2")[i];
+                  if (el) {
+                    el.tabIndex = -1;
+                    el.focus();
+                    el.scrollIntoView();
+                  }
+                }}
+              >
+                {text}
+              </button>
+            ))}
+          </nav>
+        )}
         <Sources sources={value.sources} />
       </aside>
     </div>
@@ -101,8 +137,9 @@ function DocumentBody({ cid, conceptId, go, markdown, activity }: Props & { mark
   return (
     <>
       {chunks.map((chunk, i) => {
-        if (i % 2 === 0) return <Text key={i} text={chunk} />;
+        if (i % 2 === 0) return activity ? null : <Text key={i} text={chunk} />;
         const block = parseBlock(chunk);
+        if (activity && block?.id !== activity.blockId) return null;
         if (!block)
           return (
             <p role="alert" key={i}>
@@ -179,70 +216,6 @@ function DocumentBody({ cid, conceptId, go, markdown, activity }: Props & { mark
       {!activity && <Tutor cid={cid} scope={{ concept_id: conceptId }} />}
     </>
   );
-}
-type Block = {
-  type: string;
-  id: string;
-  title?: string;
-  prompt?: string;
-  data:
-    | { item_id: string; steps?: { title: string; text: string }[] }
-    | { reveal: string }
-    | PlotSpec
-    | CanvasComponentData;
-};
-function validSteps(steps: unknown) {
-  return (
-    Array.isArray(steps) &&
-    steps.length > 0 &&
-    steps.every((s) => typeof s?.title === "string" && typeof s.text === "string")
-  );
-}
-function parseBlock(text: string): Block | null {
-  try {
-    const b = JSON.parse(text);
-    if (
-      !b ||
-      b.version !== 1 ||
-      typeof b.id !== "string" ||
-      !b.id ||
-      !b.data ||
-      typeof b.data !== "object" ||
-      [b.title, b.prompt].some((v) => v != null && typeof v !== "string")
-    )
-      return null;
-    const data = b.data;
-    switch (b.type) {
-      case "faded_worked_example":
-        return typeof data.item_id === "string" &&
-          data.item_id &&
-          (data.steps == null ? !!b.prompt : validSteps(data.steps))
-          ? b
-          : null;
-      case "mcq_check":
-      case "numeric_answer":
-      case "formula_answer":
-      case "ordering":
-        return typeof data.item_id === "string" && data.item_id ? b : null;
-      case "predict_reveal":
-        return !("item_id" in data) && typeof data.reveal === "string" ? b : null;
-      case "function_plot":
-        return !("item_id" in data || "reveal" in data) &&
-          ["linear", "quadratic", "sine", "exponential"].includes(data.function) &&
-          [data.a, data.b, data.c].every(Number.isFinite)
-          ? b
-          : null;
-      case "step_trace":
-        return !("item_id" in data || "reveal" in data || "function" in data) &&
-          validSteps(data.steps)
-          ? b
-          : null;
-      default:
-        return null;
-    }
-  } catch {
-    return null;
-  }
 }
 function Prediction({ prompt, reveal }: { prompt: string; reveal: string }) {
   const c = useCopy();

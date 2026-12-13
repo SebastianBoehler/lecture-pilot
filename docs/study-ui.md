@@ -35,7 +35,9 @@ next_due_at, item_count, has_lesson, owner_flags.not_examined`. Weights are frac
 - `items?concept_id=` returns `items[{item,status,reserved,origin,form,est_minutes,evidence_state}]`.
   Reserved items hide their stem until practice. Flagging posts `{reason}` to the item's
   `flag` route. Graph layout loads ELK in a worker only when the graph opens. Arrows mark
-  prerequisites and dashed lines mark confusable concepts.
+  prerequisites and dashed lines mark confusable concepts. The graph follows the selected
+  topic and its direct neighbours. Search covers all groups, even beyond the displayed ten.
+  Lessons put ready lessons first. Only the explicit lesson action opens the generation route.
 
 ## Today
 
@@ -115,7 +117,9 @@ outcome, error, dispute_allowed`. Only `dispute_allowed: true` offers **Dispute 
   posts to `regenerate` before polling the lesson again.
   Version 1 component fences use stable block IDs. Checks (`mcq_check`, `numeric_answer`,
   `formula_answer`, `ordering`, `faded_worked_example`) issue `{item_id,mode:"lesson"}`.
-  They count as supported practice. The route retains block and attempt IDs.
+  They count as supported practice. The route retains block and attempt IDs. While a check
+  is open, render only that block with its own scaffolding and the attempt. Omit the
+  surrounding lesson, its sources and its tutor. Offer an explicit return to the lesson.
   `predict_reveal` uses `reveal`, `step_trace` uses `steps`, and `function_plot` uses
   `function,a,b,c` for linear, quadratic, sine or exponential plots.
 - `tutor/stream` takes `message`, exactly one of `attempt_id` or `concept_id`, and optional
