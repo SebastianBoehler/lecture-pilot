@@ -132,6 +132,7 @@ class CourseAllocation(StrictRecord):
     days_remaining: int | None
     urgency: float
     uncovered_weight: float
+    reassigned_minutes: Minutes = 0  # minutes other courses could not use, given to this one
     reason: str
 
 
@@ -141,10 +142,12 @@ class CoursePlan(StrictRecord):
     phase: Phase
     today: date
     days_remaining: int | None
-    minutes: Minutes
+    minutes: Minutes  # funded minutes left today (allocation minus work already done today)
     planned_minutes: Minutes
-    mixed_share: float
+    spent_today_minutes: Minutes = 0
+    mixed_share: float  # target share of mixed work actually applied today
     entries: list[PlanEntry]
+    pending: list[PlanEntry] = Field(default_factory=list)  # open attempts beyond the budget
     displaced: list[DisplacedEntry]
     uncovered_topics: list[UncoveredTopic]
     needs_another_problem: list[NeedsProblem]

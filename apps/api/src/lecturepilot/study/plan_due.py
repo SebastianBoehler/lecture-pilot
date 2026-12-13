@@ -2,7 +2,9 @@
 
 - failure or high-confidence error -> next day
 - low-confidence correct MCQ -> next day, revisited without choices
-- assisted success or an unverified grade -> next day (self-marked full success: success gap)
+- an unverified, disputed or assisted result -> next day; only a self-mark that is the sole
+  verdict, unaided and ticks exactly the rubric gets the success gap
+- assisted low-confidence MCQ -> next day, without choices
 - success -> max(1 day, round(0.2 x study days remaining)), near-uniform, no expansion
 - every concept with any pass gets one retrieval in [exam - 3 d, exam - 1 d]
 - never past the exam: clip to the last study day and record the actual gap
@@ -33,8 +35,10 @@ RULE_PRIORITY = {
 
 def family_schedules(ctx: CourseContext) -> list[FamilySchedule]:
     by_family: dict[str, list[AttemptRecord]] = {}
-    for record in ctx.state.committed():
-        if record.family_id and ctx.family_items(record.family_id):
+    for record in ctx.evidence_attempts:
+        usable = ctx.family_items(record.family_id) if record.family_id else []
+        usable = usable or [i for c in record.concept_ids for i in ctx.concept_items(c)]
+        if record.family_id and usable:
             by_family.setdefault(record.family_id, []).append(record)
     schedules = [_schedule(ctx, fid, records[-1]) for fid, records in sorted(by_family.items())]
     return schedules + _final_window(ctx, schedules)
@@ -53,7 +57,10 @@ def _schedule(ctx: CourseContext, family_id: str, last: AttemptRecord) -> Family
         why += f"; clipped to the last study day ({last_day.isoformat()})"
     actual: int | None = (due - day).days
     if actual is not None and actual <= 0:
-        if any(ctx.fresh(i.id) for i in ctx.family_items(family_id)):
+        if last_day is not None and day > last_day:
+            due, actual = None, None
+            why += "; no study day left before the exam"
+        elif any(ctx.fresh(i.id) for i in ctx.family_items(family_id)):
             due, actual = day, 0
             why += "; same-day rehearsal on a fresh sibling (no delay possible before the exam)"
         else:
@@ -96,13 +103,19 @@ def _rule(
         )
     if last.outcome == "unverified":
         rubric = item.private.criterion_ids() if item else frozenset()
-        if rubric and last.self_marked is not None and rubric <= set(last.self_marked):
+        self_only = last.unverified_reason == "self-marked only" and not last.assisted
+        if (
+            self_only
+            and rubric
+            and last.self_marked is not None
+            and set(last.self_marked) == rubric
+        ):
             gap, text = _success_gap(ctx, day)
             return (
                 "self_marked_success",
                 gap,
                 "standard",
-                (f"Self-marked correct {on} (grade unverified: {last.unverified_reason}); {text}"),
+                f"Self-marked correct {on} (no grade yet); {text}",
             )
         return (
             "unverified",
@@ -110,14 +123,15 @@ def _rule(
             "standard",
             (f"Grade unverified {on} ({last.unverified_reason}): next-day check (heuristic)"),
         )
+    low_confidence_mcq = item is not None and item.form == "mcq" and (last.confidence or 4) <= 2
     if last.assisted:
         return (
             "assisted_success",
             1,
-            "standard",
+            "without_choices" if low_confidence_mcq else "standard",
             (f"Correct with help {on}: next-day unaided attempt (heuristic)"),
         )
-    if item is not None and item.form == "mcq" and (last.confidence or 4) <= 2:
+    if low_confidence_mcq:
         return (
             "low_confidence_mcq",
             1,
@@ -153,7 +167,7 @@ def _final_window(ctx: CourseContext, schedules: list[FamilySchedule]) -> list[F
             continue
         if any(
             concept_id in a.concept_ids and cal.local_date(a.committed_at) >= span[0]
-            for a in ctx.state.committed()
+            for a in ctx.evidence_attempts
         ):
             continue
         family = _final_family(ctx, concept_id)
@@ -184,28 +198,3 @@ def _final_family(ctx: CourseContext, concept_id: str) -> str | None:
         key=lambda f: (not any(ctx.fresh(i.id) for i in ctx.family_items(f)), f),
     )
     return ranked[0] if ranked else None
-
-
-def choose_review_item(
-    ctx: CourseContext, family_id: str, variant: str, exclude: set[str]
-) -> tuple[Item, bool] | None:
-    """Prefer a fresh sibling (authentic, applied, short); else the least recently tried item."""
-    items = [
-        i for i in ctx.family_items(family_id) if i.id not in ctx.open_items and i.id not in exclude
-    ]
-    fresh = [i for i in items if ctx.fresh(i.id)]
-    if fresh:
-        fresh.sort(
-            key=lambda i: (
-                variant == "without_choices" and i.form == "mcq",
-                not i.authentic,
-                not i.applied,
-                i.est_minutes,
-                i.id,
-            )
-        )
-        return fresh[0], True
-    if not items:
-        return None
-    items.sort(key=lambda i: (ctx.last_attempt_at(i.id) or ctx.state.as_of, i.id))
-    return items[0], False

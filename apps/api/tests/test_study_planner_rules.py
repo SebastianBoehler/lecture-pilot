@@ -85,13 +85,18 @@ def test_due_and_new_work_alternate() -> None:
     names = "pqrstu"
     kb = knowledge(
         [concept(c, 1.0) for c in names],
-        [item(f"{c}{n}", [c], family=f"f{c}", est=4) for c in names for n in (1, 2)],
+        [item(f"{c}{n}", [c], family=f"f{c}", est=4) for c in names for n in (1, 2, 3)],
     )
     s = Stream()
-    for n, cid in enumerate("pqr"):
-        s.attempt(f"t{n}", f"{cid}1", T0, met=(), unmet=("k1",))
-    plan = plan_one(s, kb, course(EXAM), T0 + DAY, minutes=200)
+    for n, cid in enumerate("pqr"):  # outside the week of history that breaks queue ties
+        s.attempt(f"t{n}", f"{cid}1", T0 - 8 * DAY, met=(), unmet=("k1",))
+    plan = plan_one(s, kb, course(EXAM), T0, minutes=200)
     assert _kinds(plan) == ["review", "learn"] * 3
+    recent = Stream()
+    for n, cid in enumerate("pqr"):  # yesterday's new work tilts today towards reviews
+        recent.attempt(f"t{n}", f"{cid}1", T0 - DAY, met=(), unmet=("k1",))
+    tilted = _kinds(plan_one(recent, kb, course(EXAM), T0, minutes=200))
+    assert tilted[:2] == ["review", "review"] and tilted.count("learn") == 3
 
 
 def test_new_work_priority_follows_weight_and_prerequisites() -> None:
@@ -159,7 +164,8 @@ def test_mixed_share_rises_and_endgame_adds_mock_and_sealed_paper() -> None:
     assert endgame.phase == "endgame"
     sealed = next(e for e in endgame.entries if e.kind == "sealed_mock")
     assert sealed.item_ids == ["x1"] and sealed.est_minutes == 30 + 8
-    mock_day = plan_one(s, kb, course(EXAM), T0 + 16 * DAY, minutes=120)
+    long_kb = knowledge(kb.concepts, [i.model_copy(update={"est_minutes": 8}) for i in kb.items])
+    mock_day = plan_one(s, long_kb, course(EXAM), T0 + 16 * DAY, minutes=120)
     mock = next(e for e in mock_day.entries if e.kind == "mock")
     assert len(mock.item_ids) >= 2 and mock.mode == "mock"
 

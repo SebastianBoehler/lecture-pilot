@@ -5,13 +5,15 @@ from __future__ import annotations
 from collections import deque
 
 from lecturepilot.study.plan_context import CourseContext, attempt_minutes
-from lecturepilot.study.plan_due import RULE_PRIORITY, choose_review_item
+from lecturepilot.study.plan_due import RULE_PRIORITY
 from lecturepilot.study.plan_models import (
     DisplacedEntry,
     FamilySchedule,
     NeedsProblem,
     PlanEntry,
 )
+from lecturepilot.study.plan_probes import ProbePlan
+from lecturepilot.study.plan_reserve import choose_review
 
 QUEUE_ORDER = ("due", "new", "mixed")
 REPORT_DISPLACED = frozenset({"due", "new"})  # unpicked mixed items are optional fill
@@ -52,34 +54,57 @@ def resume_entries(ctx: CourseContext, messages: list[str]) -> list[PlanEntry]:
 def due_entries(
     ctx: CourseContext,
     schedules: list[FamilySchedule],
-    held: set[str],
+    probes: ProbePlan,
     messages: list[str],
     needs: list[NeedsProblem],
     exclude: set[str],
 ) -> list[PlanEntry]:
+    """Due reviews, most urgent first. Overdue days age a review's rule priority, so a long
+    overdue success eventually outranks a recurring fresh failure."""
     today = ctx.cal.today
     due = [s for s in schedules if s.due_on is not None and s.due_on <= today]
     due.sort(
         key=lambda s: (
-            RULE_PRIORITY[s.rule],
+            RULE_PRIORITY[s.rule] - (today - s.due_on).days,
             s.due_on,
             -max((ctx.weight(c) for c in s.concept_ids), default=0.0),
             s.family_id,
         )
     )
+    probed = {c: e for e in probes.entries for c in e.concept_ids}
     entries = []
     for schedule in due:
-        if held & set(schedule.concept_ids):
-            messages.append(
-                f"Review of {schedule.family_id} waits for the prerequisite check planned today"
-            )
+        held = [c for c in schedule.concept_ids if c in probes.holds]
+        if held:
+            messages.append(probes.holds[held[0]])
             continue
-        choice = choose_review_item(ctx, schedule.family_id, schedule.variant, exclude)
+        same_day = schedule.actual_gap_days == 0
+        choice = choose_review(ctx, schedule, exclude, require_fresh=same_day)
         if choice is None:
+            covering = [probed[c] for c in schedule.concept_ids if c in probed]
+            if same_day and covering:
+                messages.append(
+                    f"The prerequisite check on {covering[0].item_ids[0]} today serves as the "
+                    f"same-day rehearsal of {schedule.family_id}"
+                )
+                continue
+            needs.append(
+                NeedsProblem(
+                    concept_id=schedule.concept_ids[0] if schedule.concept_ids else "",
+                    family_id=schedule.family_id,
+                    reason="No fresh problem left for a same-day rehearsal: needs another problem"
+                    if same_day
+                    else "No usable problem left for this review: needs another problem",
+                )
+            )
             continue
         item, fresh = choice
         exclude.add(item.id)
-        note = "fresh sibling problem"
+        note = (
+            "fresh sibling problem"
+            if item.family_id == schedule.family_id
+            else (f"fresh problem from family {item.family_id}")
+        )
         if not fresh:
             note = "repeat of a seen problem (no independent credit)"
             needs.append(
@@ -116,21 +141,26 @@ def fill(
     available: int,
     shares: dict[str, float],
     taken: set[str],
+    history: dict[str, int] | None = None,
+    caps: dict[str, int] | None = None,
 ) -> tuple[list[PlanEntry], list[DisplacedEntry]]:
-    """Alternate queues by share deficit (so neither due nor new work starves); entries that
-    do not fit the remaining minutes are displaced explicitly."""
+    """Alternate queues by share deficit so neither due nor new work starves. The deficit
+    counts the last week's committed minutes per queue (`history`), so a day that only fits
+    one task does not hand it to the same queue every day. `caps` bound a queue's minutes.
+    Entries that do not fit the remaining minutes are displaced explicitly."""
     pending = {name: deque(queues.get(name, [])) for name in QUEUE_ORDER}
     spent = dict.fromkeys(QUEUE_ORDER, 0)
+    past = {name: (history or {}).get(name, 0) for name in QUEUE_ORDER}
     selected: list[PlanEntry] = []
     displaced: list[DisplacedEntry] = []
     while any(pending.values()):
         active = [name for name in QUEUE_ORDER if pending[name]]
         share_sum = sum(shares.get(n, 0.0) for n in active)
-        total = sum(spent.values()) + 1
+        total = sum(spent.values()) + sum(past[n] for n in active) + 1
 
         def deficit(name: str) -> float:
             share = shares.get(name, 0.0) / share_sum if share_sum else 1 / len(active)
-            return share * total - spent[name]
+            return share * total - spent[name] - past[name]
 
         name = max(active, key=lambda n: (deficit(n), -QUEUE_ORDER.index(n)))
         entry = pending[name].popleft()
@@ -140,14 +170,17 @@ def fill(
                     DisplacedEntry(entry=entry, reason="Its problem is already planned today")
                 )
             continue
-        if entry.est_minutes <= available - sum(spent.values()):
+        cap = (caps or {}).get(name)
+        fits = entry.est_minutes <= available - sum(spent.values())
+        if fits and (cap is None or spent[name] + entry.est_minutes <= cap):
             selected.append(entry)
             spent[name] += entry.est_minutes
             taken.update(entry.item_ids)
         elif name in REPORT_DISPLACED:
-            displaced.append(
-                DisplacedEntry(entry=entry, reason="Does not fit today's remaining minutes")
-            )
+            reason = "Does not fit today's remaining minutes"
+            if fits:
+                reason = f"Last study day: new material is capped at {cap} min"
+            displaced.append(DisplacedEntry(entry=entry, reason=reason))
     return selected, displaced
 
 
