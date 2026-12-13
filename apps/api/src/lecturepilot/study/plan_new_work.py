@@ -1,4 +1,4 @@
-"""New work: worked-example-first acquisition blocks, prerequisite probes and placement.
+"""New work: worked-example-first acquisition blocks and placement (probes: `plan_probes`).
 
 Priority = exam_weight x (1 - evidence) x prerequisites_ready (spec §4), with the weight a
 prerequisite inherits from not-yet-secure dependents (see `CourseContext`).
@@ -6,17 +6,16 @@ prerequisite inherits from not-yet-secure dependents (see `CourseContext`).
 
 from __future__ import annotations
 
-from lecturepilot.study.items import Item
+from statistics import median
+
 from lecturepilot.study.plan_context import (
     LESSON_MINUTES,
-    SECURE_STATES,
     CourseContext,
     attempt_minutes,
     example_minutes,
 )
 from lecturepilot.study.plan_models import NeedsProblem, PlanEntry
-
-PROBE_AFTER_FAILURES = 2
+from lecturepilot.study.plan_reserve import choose_example
 
 
 def new_work_priority(ctx: CourseContext, concept_id: str) -> float:
@@ -25,8 +24,8 @@ def new_work_priority(ctx: CourseContext, concept_id: str) -> float:
 
 
 def unseen_concepts(ctx: CourseContext) -> list[str]:
-    """Concepts with no committed attempt on any of their items, in priority order."""
-    attempted = {cid for records in ctx.attempts_by_item.values() for cid in records[0].concept_ids}
+    """Concepts without an evidence-bearing attempt (any revision), in priority order."""
+    attempted = {cid for record in ctx.evidence_attempts for cid in record.concept_ids}
     pending = [c for c in ctx.concepts if c not in attempted]
     return sorted(pending, key=lambda c: (-new_work_priority(ctx, c), -ctx.weight(c), c))
 
@@ -42,8 +41,10 @@ def learn_entries(
             blocked.append(concept_id)
             continue
         entry = _learn_entry(ctx, concept_id, needs, exclude)
-        if entry is not None:
-            entries.append(entry)
+        entries.append(entry)
+        exclude.update(entry.item_ids)
+        if entry.worked_example_item_id:
+            exclude.add(entry.worked_example_item_id)
     return entries, blocked
 
 
@@ -77,7 +78,7 @@ def _learn_entry(
     # Keep past-exam items for mixed practice and mocks when another item exists.
     candidates.sort(key=lambda i: (i.origin == "past_exam", not i.authentic, i.est_minutes, i.id))
     target = candidates[0]
-    example = _worked_example(ctx, concept_id, target)
+    example = choose_example(ctx, concept_id, target, exclude)
     if len(ctx.family_items(target.family_id)) < 2:
         needs.append(
             NeedsProblem(
@@ -101,88 +102,32 @@ def _learn_entry(
     )
 
 
-def _worked_example(ctx: CourseContext, concept_id: str, target: Item) -> Item | None:
-    """A different item of the concept with a solution. Showing a solution spends that item's
-    freshness, so a sibling is preferred only when the family keeps another fresh problem for
-    the delayed check; then another family of the concept; then the last sibling."""
-    options = [
-        i
-        for i in ctx.concept_items(concept_id)
-        if i.id != target.id and (i.private.worked_solution or i.private.reference)
-    ]
-
-    def rank(i: Item) -> int:
-        if i.family_id != target.family_id:
-            return 1
-        return 0 if len(ctx.family_items(i.family_id)) >= 3 else 2
-
-    options.sort(key=lambda i: (rank(i), not i.authentic, i.id))
-    return options[0] if options else None
-
-
-def probe_entries(ctx: CourseContext, exclude: set[str]) -> tuple[list[PlanEntry], set[str]]:
-    """After two verified failures on a concept, probe one weak prerequisite at a time.
-    Returns (probe entries, concepts whose further teaching/review waits for the probe)."""
-    entries: list[PlanEntry] = []
-    held: set[str] = set()
-    probed_items: set[str] = set(exclude)
-    open_probe = any(a.mode == "probe" for a in ctx.state.open_attempts())
-    for concept_id in sorted(ctx.concepts):
-        track = ctx.state.concepts.get(concept_id)
-        prerequisites = ctx.concepts[concept_id].prerequisites
-        if track is None or track.failures_since_pass < PROBE_AFTER_FAILURES or not prerequisites:
-            continue
-        probed_since = [
-            a
-            for a in ctx.mode_committed("probe")
-            if track.last_failure_at and a.committed_at > track.last_failure_at
-        ]
-        weak = [p for p in prerequisites if ctx.concept_state(p) not in SECURE_STATES]
-        if probed_since or not weak:
-            continue
-        held.add(concept_id)
-        if open_probe:
-            continue  # one probe at a time: finish the open one first
-        weak.sort(key=lambda p: (ctx.evidence(p), -ctx.weight(p), p))
-        item = _probe_item(ctx, weak[0], probed_items)
-        if item is None:
-            continue
-        probed_items.add(item.id)
-        entries.append(
-            PlanEntry(
-                course_id=ctx.course_id,
-                kind="probe",
-                mode="probe",
-                item_ids=[item.id],
-                concept_ids=[weak[0]],
-                family_id=item.family_id,
-                est_minutes=attempt_minutes(item),
-                reason=f"{track.failures_since_pass} failures on "
-                f"'{ctx.concepts[concept_id].title}': check prerequisite "
-                f"'{ctx.concepts[weak[0]].title}' before more teaching",
-            )
-        )
-    return entries, held
-
-
-def _probe_item(ctx: CourseContext, concept_id: str, taken: set[str]) -> Item | None:
-    items = [i for i in ctx.concept_items(concept_id) if i.id not in taken]
-    items = [i for i in items if i.id not in ctx.open_items]
-    items.sort(key=lambda i: (not ctx.fresh(i.id), i.est_minutes, i.id))
-    return items[0] if items else None
+def placement_active(ctx: CourseContext) -> bool:
+    """Placement runs until skipped, until its checks are all done, or until other work is
+    committed; it is never forced."""
+    if ctx.state.placement_skipped:
+        return False
+    if any(a.mode != "placement" for a in ctx.state.committed()):
+        return False
+    return bool(placement_entries(ctx))
 
 
 def placement_entries(ctx: CourseContext) -> list[PlanEntry]:
-    """Optional diagnostic: one unaided item per high-weight concept, confidence after."""
-    weights = sorted({ctx.weight(c) for c in ctx.concepts}, reverse=True)
-    if not weights:
+    """Optional diagnostic: one unaided item per concept weighted at or above the median of all
+    concept weights, confidence after; concepts already attempted are done."""
+    if not ctx.concepts:
         return []
-    threshold = weights[len(weights) // 2] if len(weights) > 1 else weights[0]
+    threshold = median(ctx.weight(c) for c in ctx.concepts)
+    attempted = {cid for a in ctx.state.attempts for cid in a.concept_ids}
     entries = []
     for concept_id in sorted(ctx.concepts, key=lambda c: (-ctx.weight(c), c)):
-        if ctx.weight(concept_id) < threshold:
+        if ctx.weight(concept_id) < threshold or concept_id in attempted:
             continue
-        items = [i for i in ctx.concept_items(concept_id) if ctx.fresh(i.id)]
+        items = [
+            i
+            for i in ctx.concept_items(concept_id)
+            if ctx.fresh(i.id) and i.id not in ctx.open_items
+        ]
         items.sort(key=lambda i: (i.origin == "past_exam", i.est_minutes, not i.authentic, i.id))
         if not items or any(items[0].id in e.item_ids for e in entries):
             continue

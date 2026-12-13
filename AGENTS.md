@@ -95,12 +95,15 @@ Never commit `.lecturepilot/`, `local-course-materials/` or any private course m
 ## Study engine invariants
 
 - **Learner state is a pure replay** of the append-only `events.jsonl`. Do not store
-  derived progress as mutable truth. Event writes are atomic and idempotent per attempt.
+  derived progress as mutable truth. Event writes are atomic, durable before they are
+  acknowledged, idempotent per attempt, and bound to an issued attempt for the same item.
 - **Mastery labels come only from evidence states**: untested → needs_work → supported →
   independent_once → demonstrated_after_delay (≥2 fresh unaided passes on distinct items,
   ≥24 h apart, ≥1 applied/exam-style) → relearning after a later verified unaided failure.
-  Help before commit makes an attempt assisted. Uncertain or disputed grades give no
-  credit. Repeating the same item never gives independent credit.
+  Any help on an item before its commit (from any tab) makes the attempt assisted; help
+  timing comes from the log, not the client flag. Uncertain or disputed grades give no
+  credit; disputes stay open until an explicit resolution. Repeating the same item never
+  gives independent credit. Replay orders by timestamp, then log order, never by id.
 - **FSRS and Elo are shadow models**: computed and logged against outcomes, shown in
   diagnostics, never used for labels or scheduling until validated on the owner's data.
 - **The planner is a pure function** of state, knowledge, courses, time and budget. Its

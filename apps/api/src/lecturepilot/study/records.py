@@ -10,9 +10,10 @@ NonEmpty = Annotated[str, StringConstraints(min_length=1)]
 
 
 class StrictRecord(BaseModel):
-    """Immutable, strict, closed record: unknown fields and type coercion are rejected."""
+    """Immutable, strict, closed record: unknown fields, type coercion and non-finite floats
+    (which JSON cannot represent) are rejected."""
 
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True, allow_inf_nan=False)
 
 
 def unique(values: list[str], label: str) -> None:

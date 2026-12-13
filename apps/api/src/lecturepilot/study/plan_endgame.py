@@ -1,7 +1,9 @@
-"""Exam-shaped work: mixed items, timed mock, sealed paper and error-log review (spec §4).
+"""Exam-shaped work: mixed items, timed mock and error-log review (spec §4); the sealed
+paper lives in `plan_sealed`.
 
-Endgame is the last ~20% of the runway. The sealed paper is taken under exam conditions
-3-5 days before the exam; a timed mock is built from past-exam items weighted by concept.
+Endgame is the last ~20% of the runway. A timed mock holds 20-90 minutes of timed work (its
+review time comes on top and must fit the day), drawn from past-exam items first and weighted
+by concept exam weight; its reason says when no past-exam item was available.
 """
 
 from __future__ import annotations
@@ -10,55 +12,16 @@ import math
 from datetime import timedelta
 
 from lecturepilot.study.items import Item
-from lecturepilot.study.plan_calendar import SEALED_WINDOW
 from lecturepilot.study.plan_context import CourseContext, attempt_minutes
 from lecturepilot.study.plan_models import PlanEntry
+from lecturepilot.study.plan_reserve import spare_fresh
+from lecturepilot.study.plan_sealed import review_minutes
 
 MOCK_MAX_MINUTES = 90
 MOCK_MIN_MINUTES = 20
 MOCK_SPACING_DAYS = 3
 ERROR_REVIEW_ITEMS = 3
 ERROR_REVIEW_MINUTES = 2
-
-
-def _review_minutes(total: int) -> int:
-    return math.ceil(0.25 * total)
-
-
-def sealed_paper(ctx: CourseContext, minutes: int) -> tuple[PlanEntry | None, list[str]]:
-    items = ctx.sealed_items()
-    span = ctx.cal.window(SEALED_WINDOW)
-    if not items or span is None or ctx.mode_committed("sealed_mock"):
-        return None, []
-    work = sum(i.est_minutes for i in items)
-    est = work + _review_minutes(work)
-    dates = f"{span[0].isoformat()} to {span[1].isoformat()}"
-    today = ctx.cal.today
-    if today < span[0]:
-        return None, (
-            [f"Sealed paper ({est} min) is reserved for {dates}."] if ctx.cal.endgame else []
-        )
-    if today > span[1]:
-        return None, [f"The sealed-paper window ({dates}) passed; the paper stays sealed."]
-    if est > minutes and today < span[1]:
-        return None, [
-            f"Sealed paper needs {est} min under exam conditions; set aside the time on a day "
-            f"before {span[1].isoformat()}."
-        ]
-    note = "" if est <= minutes else f" (exceeds today's {minutes} min: last day of the window)"
-    return (
-        PlanEntry(
-            course_id=ctx.course_id,
-            kind="sealed_mock",
-            mode="sealed_mock",
-            item_ids=[i.id for i in items],
-            concept_ids=sorted({c for i in items for c in i.concept_ids}),
-            est_minutes=est,
-            hide_method_title=True,
-            reason=f"Sealed past paper under exam conditions, {dates} before the exam{note}",
-        ),
-        [],
-    )
 
 
 def mock_exam(ctx: CourseContext, minutes: int, taken: set[str]) -> PlanEntry | None:
@@ -70,48 +33,79 @@ def mock_exam(ctx: CourseContext, minutes: int, taken: set[str]) -> PlanEntry | 
         for a in ctx.mode_committed("mock")
         if cal.today - cal.local_date(a.committed_at) < timedelta(days=MOCK_SPACING_DAYS)
     ]
-    length = min(MOCK_MAX_MINUTES, minutes)
-    if recent or length < MOCK_MIN_MINUTES:
+    work_cap = min(MOCK_MAX_MINUTES, math.floor(minutes / 1.25))
+    if recent or work_cap < MOCK_MIN_MINUTES:
         return None
-    pool = [
-        i
-        for i in ctx.items.values()
-        if ctx.usable(i) and ctx.fresh(i.id) and i.id not in taken and i.applied
-    ]
+    pool = [i for i in ctx.items.values() if ctx.usable(i) and ctx.fresh(i.id) and i.applied]
     pool.sort(key=lambda i: (i.origin != "past_exam", i.est_minutes, i.id))
     chosen: list[Item] = []
-    budget = length - _review_minutes(length)
-    for concept_id in sorted(ctx.concepts, key=lambda c: (-ctx.weight(c), c)):
-        pick = next((i for i in pool if concept_id in i.concept_ids and i not in chosen), None)
-        used = sum(i.est_minutes for i in chosen)
-        if pick is not None and used + pick.est_minutes <= budget:
-            chosen.append(pick)
-    if len(chosen) < 2:
-        return None
+    spent = set(taken)
+    added = True
+    while added:  # one item per concept per pass, heaviest concepts first
+        added = False
+        for concept_id in sorted(ctx.concepts, key=lambda c: (-ctx.weight(c), c)):
+            used = sum(i.est_minutes for i in chosen)
+            pick = next(
+                (
+                    i
+                    for i in pool
+                    if concept_id in i.concept_ids
+                    and i.id not in spent
+                    and spare_fresh(ctx, i, spent)
+                    and used + i.est_minutes <= work_cap
+                ),
+                None,
+            )
+            if pick is not None:
+                chosen.append(pick)
+                spent.add(pick.id)
+                added = True
     work = sum(i.est_minutes for i in chosen)
+    if len(chosen) < 2 or work < MOCK_MIN_MINUTES or work + review_minutes(work) > minutes:
+        return None
+    past = sum(i.origin == "past_exam" for i in chosen)
+    source = (
+        "past-exam items"
+        if past == len(chosen)
+        else "past-exam and exam-style practice items"
+        if past
+        else "exam-style practice items (no past-exam item available)"
+    )
+    concepts = sorted({c for i in chosen for c in i.concept_ids})
+    total = sum(ctx.weight(c) for c in ctx.concepts) or 1.0
+    covered = round(100 * sum(ctx.weight(c) for c in concepts) / total)
     return PlanEntry(
         course_id=ctx.course_id,
         kind="mock",
         mode="mock",
         item_ids=[i.id for i in chosen],
-        concept_ids=sorted({c for i in chosen for c in i.concept_ids}),
-        est_minutes=work + _review_minutes(work),
+        concept_ids=concepts,
+        est_minutes=work + review_minutes(work),
         hide_method_title=True,
-        reason=f"Timed mock ({work} min) from past-exam-style items weighted by exam weight; "
-        "endgame of the runway",
+        reason=f"Timed mock ({work} min) from {source}, weighted by exam weight and covering "
+        f"{covered}% of it; endgame of the runway",
     )
 
 
-def error_review(ctx: CourseContext) -> PlanEntry | None:
-    if not ctx.cal.endgame:
+def error_review(ctx: CourseContext, minutes: int) -> PlanEntry | None:
+    """Optional recap of named errors not re-practiced since; only in leftover minutes."""
+    if not ctx.cal.endgame or minutes < ERROR_REVIEW_MINUTES:
         return None
     seen: set[str] = set()
     picked = []
-    for attempt in reversed(ctx.state.committed()):
-        if attempt.named_error and attempt.verified and attempt.named_error not in seen:
-            seen.add(attempt.named_error)
-            picked.append(attempt)
-        if len(picked) == ERROR_REVIEW_ITEMS:
+    limit = min(ERROR_REVIEW_ITEMS, minutes // ERROR_REVIEW_MINUTES)
+    for attempt in reversed(ctx.evidence_attempts):
+        if not (attempt.named_error and attempt.verified) or attempt.named_error in seen:
+            continue
+        if any(
+            later.family_id == attempt.family_id
+            and (later.commit_seq or 0) > (attempt.commit_seq or 0)
+            for later in ctx.evidence_attempts
+        ):
+            continue  # practised again since: the recap is done
+        seen.add(attempt.named_error)
+        picked.append(attempt)
+        if len(picked) == limit:
             break
     if not picked:
         return None
@@ -148,11 +142,19 @@ def mixed_entries(ctx: CourseContext, taken: set[str], busy: set[str]) -> list[P
 
     pool.sort(key=lambda i: (i.origin != "past_exam", -need(i), i.id))
     picked: list[Item] = []
-    covered = set(busy)
+    spent = set(taken)
+    covered = set(busy) | {
+        c
+        for a in ctx.mode_committed("mixed")
+        if ctx.cal.local_date(a.committed_at) == ctx.cal.today
+        for c in a.concept_ids
+    }  # mixed work already done today counts, so replanning cannot drain the bank
     for candidate in pool:
-        if not covered & set(candidate.concept_ids):
-            picked.append(candidate)
-            covered.update(candidate.concept_ids)
+        if covered & set(candidate.concept_ids) or not spare_fresh(ctx, candidate, spent):
+            continue
+        picked.append(candidate)
+        spent.add(candidate.id)
+        covered.update(candidate.concept_ids)
     share = round(100 * ctx.cal.mixed_share)
     return [
         PlanEntry(

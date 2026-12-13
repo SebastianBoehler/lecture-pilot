@@ -4,15 +4,23 @@ time estimates. Built once per `plan` call; read-only afterwards."""
 from __future__ import annotations
 
 import math
-from datetime import datetime
+from datetime import datetime, timedelta
 from statistics import median
 
 from lecturepilot.study.items import Item
-from lecturepilot.study.learner_state import EVIDENCE_VALUE, AttemptRecord
+from lecturepilot.study.learner_state import EVIDENCE_VALUE, AttemptRecord, EvidenceTrack
 from lecturepilot.study.plan_calendar import CourseCalendar
 from lecturepilot.study.plan_models import CoursePlanInput
 
 LESSON_MINUTES = 8
+HISTORY_DAYS = 7  # recent committed work that breaks daily queue ties
+QUEUE_OF_MODE = {
+    "review": "due",
+    "new": "new",
+    "probe": "new",
+    "placement": "new",
+    "mixed": "mixed",
+}
 READY_STATES = frozenset({"supported", "independent_once", "demonstrated_after_delay"})
 SECURE_STATES = frozenset({"independent_once", "demonstrated_after_delay"})
 
@@ -44,6 +52,9 @@ class CourseContext:
         for record in committed:
             self.attempts_by_item.setdefault(record.item_id, []).append(record)
         self.open_items = {a.item_id for a in data.state.open_attempts()}
+        # Attempts on withdrawn (flagged) items carry no evidence: planning ignores them except
+        # for freshness, so a concept with only withdrawn history counts as unseen.
+        self.evidence_attempts = [a for a in committed if a.unverified_reason != "item flagged"]
         self._weights = self._effective_weights()
 
     # -- items -----------------------------------------------------------------------------
@@ -76,8 +87,37 @@ class CourseContext:
     def sealed_items(self) -> list[Item]:
         return sorted((i for i in self.items.values() if i.status == "sealed"), key=lambda i: i.id)
 
-    def has_attempts(self) -> bool:
-        return bool(self.attempts_by_item)
+    def committed_minutes(self, record: AttemptRecord) -> int:
+        item = self.knowledge.item_revision(record.item_id, record.item_revision)
+        return attempt_minutes(item) if item else 0
+
+    def spent_today(self) -> int:
+        today = self.cal.today
+        return sum(
+            self.committed_minutes(a)
+            for a in self.state.committed()
+            if self.cal.local_date(a.committed_at) == today
+        )
+
+    def recent_minutes(self) -> dict[str, int]:
+        """Committed minutes per queue over the last week (today included)."""
+        start = self.cal.today - timedelta(days=HISTORY_DAYS)
+        out = {"due": 0, "new": 0, "mixed": 0}
+        for record in self.state.committed():
+            queue = QUEUE_OF_MODE.get(record.mode or "")
+            if queue and self.cal.local_date(record.committed_at) >= start:
+                out[queue] += self.committed_minutes(record)
+        return out
+
+    def streak_start(self, track: EvidenceTrack) -> datetime | None:
+        """Commit time of the first failure since the last pass on a track."""
+        start = None
+        for obs in track.history:
+            if obs.passed:
+                start = None
+            elif start is None:
+                start = obs.ts
+        return start
 
     def mode_committed(self, mode: str) -> list[AttemptRecord]:
         return [a for a in self.state.committed() if a.mode == mode]

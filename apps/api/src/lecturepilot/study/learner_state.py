@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from lecturepilot.study.events import HelpLevel, IssueMode
+from lecturepilot.study.events import HelpLevel, IssueMode, IssueVariant
 from lecturepilot.study.records import StrictRecord
 
 EvidenceState = Literal[
@@ -37,6 +37,7 @@ class EvidenceObservation(StrictRecord):
 
     attempt_id: str
     ts: datetime
+    seq: int = 0  # replay order (timestamp, then log order); breaks timestamp ties
     item_id: str
     item_revision: int
     passed: bool
@@ -73,6 +74,13 @@ class HelpRecord(StrictRecord):
     item_id: str | None
 
 
+class VerdictChange(StrictRecord):
+    """When (replay position) an attempt's outcome became what it is from then on."""
+
+    seq: int
+    outcome: AttemptOutcome
+
+
 class AttemptRecord(StrictRecord):
     attempt_id: str
     item_id: str
@@ -80,8 +88,10 @@ class AttemptRecord(StrictRecord):
     family_id: str | None
     concept_ids: list[str]
     mode: IssueMode | None
+    variant: IssueVariant = "standard"
     issued_at: datetime | None
     committed_at: datetime | None
+    commit_seq: int | None = None
     could_not_start: bool = False
     elapsed_s: int | None = None
     help_before_commit: list[HelpLevel] = Field(default_factory=list)
@@ -98,6 +108,8 @@ class AttemptRecord(StrictRecord):
     named_error: str | None = None
     error_severity: str | None = None
     correction_hint: str | None = None
+    superseded_errors: list[str] = Field(default_factory=list)  # audit only, not verified
+    verdict_timeline: list[VerdictChange] = Field(default_factory=list)
     correction_submitted: bool = False
     correction_success: bool | None = None
 
@@ -116,7 +128,7 @@ class LearnerState(StrictRecord):
     knowledge_revision: str
     attempts: list[AttemptRecord]
     concepts: dict[str, EvidenceTrack]
-    criteria: dict[str, EvidenceTrack]
+    criteria: dict[str, dict[str, EvidenceTrack]]  # family id -> criterion id -> track
     help: list[HelpRecord]
     exposed_items: dict[str, datetime]
     flagged_items: list[tuple[str, int]]

@@ -37,7 +37,7 @@ def test_fresh_unaided_pass_is_independent_once() -> None:
     s.attempt("t1", "p1", T0)
     state = _state(s)
     assert state.concepts["a"].state == "independent_once"
-    assert state.criteria["fa/k1"].state == "independent_once"
+    assert state.criteria["fa"]["k1"].state == "independent_once"
     record = state.attempt("t1")
     assert record.outcome == "passed" and record.fresh and not record.assisted
 
@@ -225,8 +225,8 @@ def test_criterion_tracks_share_ids_within_a_family() -> None:
     s.attempt("t1", "p1", T0, met=("k1",), unmet=("k2",))
     s.attempt("t2", "p2", T0 + 2 * DAY, met=("k1",), unmet=("k2",))
     state = replay(s.events, kb, NOW)
-    assert state.criteria["fa/k1"].state == "demonstrated_after_delay"
-    assert state.criteria["fa/k2"].state == "needs_work"
+    assert state.criteria["fa"]["k1"].state == "demonstrated_after_delay"
+    assert state.criteria["fa"]["k2"].state == "needs_work"
     assert state.concepts["a"].state == "needs_work"  # partial credit is not a pass
 
 

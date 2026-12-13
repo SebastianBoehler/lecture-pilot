@@ -1,0 +1,93 @@
+"""One item reservation policy shared by every queue.
+
+- Items already planned today (`taken`) and items with an open attempt are never reused.
+- A family's last fresh item is reserved for that family's delayed check: only a learn target
+  or a review may spend it. Worked examples and mixed work never take it.
+- Worked examples prefer items whose solution was already exposed (showing it again costs no
+  freshness); otherwise a fresh item whose family keeps another fresh one; otherwise none
+  (the lesson page comes first).
+- A review must cover the concepts it was scheduled for. It prefers a fresh sibling, then a
+  fresh item of another family of the same concepts, then a repeat; a same-day rehearsal
+  (zero-day gap before the exam) accepts only a fresh item.
+"""
+
+from __future__ import annotations
+
+from lecturepilot.study.items import Item
+from lecturepilot.study.plan_context import CourseContext
+from lecturepilot.study.plan_models import FamilySchedule
+
+
+def available(ctx: CourseContext, item: Item, taken: set[str]) -> bool:
+    return ctx.usable(item) and item.id not in taken and item.id not in ctx.open_items
+
+
+def fresh_left(ctx: CourseContext, family_id: str, taken: set[str]) -> list[Item]:
+    return [i for i in ctx.family_items(family_id) if available(ctx, i, taken) and ctx.fresh(i.id)]
+
+
+def spare_fresh(ctx: CourseContext, item: Item, taken: set[str]) -> bool:
+    """Spending this fresh item still leaves another fresh item in its family."""
+    return any(i.id != item.id for i in fresh_left(ctx, item.family_id, taken))
+
+
+def choose_example(
+    ctx: CourseContext, concept_id: str, target: Item, taken: set[str]
+) -> Item | None:
+    options = [
+        i
+        for i in ctx.concept_items(concept_id)
+        if i.id != target.id
+        and available(ctx, i, taken)
+        and (i.private.worked_solution or i.private.reference)
+    ]
+    exposed = [i for i in options if not ctx.fresh(i.id)]
+    if exposed:
+        exposed.sort(key=lambda i: (not i.authentic, i.family_id != target.family_id, i.id))
+        return exposed[0]
+    spent = taken | {target.id}
+    fresh = [i for i in options if spare_fresh(ctx, i, spent)]
+    fresh.sort(key=lambda i: (i.family_id != target.family_id, not i.authentic, i.id))
+    return fresh[0] if fresh else None
+
+
+def _fresh_rank(variant: str):
+    def rank(i: Item) -> tuple:
+        no_choices = variant == "without_choices" and i.form == "mcq"
+        return (no_choices, not i.authentic, not i.applied, i.est_minutes, i.id)
+
+    return rank
+
+
+def choose_review(
+    ctx: CourseContext, schedule: FamilySchedule, taken: set[str], *, require_fresh: bool
+) -> tuple[Item, bool] | None:
+    want = set(schedule.concept_ids)
+    same = [i for i in ctx.family_items(schedule.family_id) if available(ctx, i, taken)]
+    covering = [i for i in same if want <= set(i.concept_ids)]
+    others: list[Item] = []
+    if want:
+        first = sorted(want)[0]
+        others = [
+            i
+            for i in ctx.concept_items(first)
+            if i.family_id != schedule.family_id
+            and want <= set(i.concept_ids)
+            and available(ctx, i, taken)
+        ]
+    if not covering and not others:
+        covering = same  # nothing covers every scheduled concept: stay within the family
+    rank = _fresh_rank(schedule.variant)
+    fresh_same = sorted((i for i in covering if ctx.fresh(i.id)), key=rank)
+    if fresh_same:
+        return fresh_same[0], True
+    fresh_other = sorted(
+        (i for i in others if ctx.fresh(i.id) and spare_fresh(ctx, i, taken)), key=rank
+    )
+    if fresh_other:
+        return fresh_other[0], True
+    repeats = covering or others
+    if require_fresh or not repeats:
+        return None
+    repeats.sort(key=lambda i: (ctx.last_attempt_at(i.id) or ctx.state.as_of, i.id))
+    return repeats[0], False
