@@ -23,6 +23,7 @@ class Credit:
     concepts: dict[str, bool] = field(default_factory=dict)
     facets: dict[tuple[str, str], bool] = field(default_factory=dict)
     criteria: dict[str, bool] = field(default_factory=dict)  # decided criteria only
+    applied: dict[str, bool] = field(default_factory=dict)  # per concept: applied evidence
 
 
 def outcomes_of(record: AttemptRecord, item: Item) -> dict[str, str]:
@@ -55,7 +56,27 @@ def attempt_credit(record: AttemptRecord, item: Item | None, legacy: bool) -> Cr
             by_facet.setdefault((concept_id, facet), []).append((criterion, outcome))
     credit.concepts = _decide(by_concept)
     credit.facets = _decide(by_facet)
+    faceted = not legacy and bool(item.facets)
+    for concept_id, group in by_concept.items():
+        credit.applied[concept_id] = (
+            any(c.facet in APPLIED_FACETS and o == "met" for c, o in group)
+            if faceted
+            else item.applied
+        )
     return credit
+
+
+def applied_concepts(item: Item) -> set[str]:
+    """Concepts this item can show applied evidence for: those an apply or transfer criterion
+    maps to (every concept of a legacy applied task)."""
+    if not item.facets:
+        return set(item.concept_ids) if item.applied else set()
+    return {
+        concept_id
+        for c in item.private.criteria
+        if c.facet in APPLIED_FACETS
+        for concept_id in item.criterion_concepts(c)
+    }
 
 
 def _decide(groups: dict) -> dict:
