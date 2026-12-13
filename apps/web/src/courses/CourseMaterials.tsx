@@ -49,8 +49,6 @@ export function CourseMaterials({
           cid={course.id}
           uploading={state.uploading}
           stored={state.materials.files}
-          changedFiles={state.changedFiles}
-          prepared={state.prepared}
           remove={(path) => void state.remove(path)}
           reload={state.reload}
           onReady={onBack}

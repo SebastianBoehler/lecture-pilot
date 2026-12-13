@@ -12,8 +12,6 @@ type Props = {
   cid: string;
   stored: CourseMaterialFile[];
   uploading: boolean;
-  changedFiles: boolean;
-  prepared: () => void;
   remove: (path: string) => void;
   onReady: () => void;
   children: ReactNode;
@@ -23,8 +21,6 @@ export function IngestionPanel({
   cid,
   stored,
   uploading,
-  changedFiles,
-  prepared,
   remove,
   onReady,
   children,
@@ -48,7 +44,6 @@ export function IngestionPanel({
     },
     onSuccess: async (s) => {
       if (s) {
-        prepared();
         client.setQueryData([path], s);
       } else await client.invalidateQueries({ queryKey: [path], exact: true });
     },
@@ -68,13 +63,6 @@ export function IngestionPanel({
   const waiting = data.files.filter((f) => f.seal_decision_pending);
   const failed = stored.filter((f) => f.status === "failed");
   const hasFiles = stored.length > 0;
-  // Uploads and removals can leave an older successful knowledge snapshot in place.
-  const paths = new Set(stored.map((f) => f.path));
-  const stale =
-    changedFiles ||
-    data.stale ||
-    paths.size !== data.files.length ||
-    data.files.some((f) => !paths.has(f.path));
   return (
     <>
       {!running &&
@@ -131,10 +119,10 @@ export function IngestionPanel({
       )}
       {!uploading && (!failed.length || running) && (
         <Preparation
-          data={{ ...data, stale }}
+          data={data}
           prepare={() => action.mutate(null)}
           onReady={onReady}
-          disabled={busy || !!status.error}
+          disabled={busy || !!status.error || status.isFetching}
           hasFiles={hasFiles}
         />
       )}

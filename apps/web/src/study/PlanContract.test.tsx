@@ -239,13 +239,13 @@ it("surfaces changed files even when a previous build says done", async () => {
   expect(screen.getByText("Upload again")).toBeVisible();
 });
 
-it("requires a fresh preparation when stored paths have changed", async () => {
+it("requires a fresh preparation when the server flags a stale snapshot", async () => {
   const { user } = open(root + "/materials", (url) =>
     url === "/materials"
       ? { files: [{ path: "new.pdf", status: "ready", size_bytes: 101 }], supported_uploads: [] }
       : {
           state: "done",
-          stale: false,
+          stale: true,
           counts: { concepts: 4, items_authentic: 1, items_generated: 0, items_hidden: 0 },
           steps: [],
           warnings: [],
@@ -257,4 +257,24 @@ it("requires a fresh preparation when stored paths have changed", async () => {
   expect(screen.queryByText("deleted.pdf")).toBeNull();
   await user.click(screen.getByText("new.pdf"));
   expect(screen.getByText("Delete file")).toBeVisible();
+});
+
+it("numbers opaque filenames within their role before searching and filtering", async () => {
+  const files = ["past_exam", "past_exam", "slides", "past_exam", "slides", "past_exam"].map(
+    (role, i) => ({ role, path: String(i).repeat(64) + ".pdf", status: "ready", size_bytes: 101 }),
+  );
+  const { user } = open(root + "/materials", (url) =>
+    url === "/materials"
+      ? { files, supported_uploads: [] }
+      : { state: "idle", counts: {}, steps: [], warnings: [], files },
+  );
+  await user.selectOptions(await screen.findByLabelText("Filter files"), "past_exam");
+  expect(screen.getAllByText(/^Past exam [0-9]+$/).map((x) => x.textContent)).toEqual([
+    "Past exam 1",
+    "Past exam 2",
+    "Past exam 3",
+    "Past exam 4",
+  ]);
+  await user.type(screen.getByRole("searchbox"), "555");
+  expect(screen.getByText("Past exam 4")).toBeVisible();
 });

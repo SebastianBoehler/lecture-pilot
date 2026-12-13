@@ -16,8 +16,8 @@ projections. The server owns scheduling, permissions, time limits and evidence.
 - Under `/courses/{cid}/knowledge`, `status` and `ingest` supply
   `state, stale, error, seal_decision_pending, steps[{name,state,done,total,error?}], files, counts, cost_usd_estimate, warnings`.
   Join uploaded and processed files by full path. Search original paths or display names,
-  filter by role or issues, and expand one row to edit it. Compare stored paths against the
-  snapshot and track new uploads until preparation starts. Check storage failures before
+  filter by role or issues, and expand one row to edit it. Number opaque files continuously within each role before filtering.
+  Use server `stale` after any file or classification change. Check storage failures before
   offering Today. Show one current activity and omit percentages for unknown or zero totals.
   Preparation always starts explicitly. Reserved papers and their solutions stay out of
   everyday practice. Confirm release even for an undecided paper.
