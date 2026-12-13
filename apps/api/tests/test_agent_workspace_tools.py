@@ -96,3 +96,15 @@ def test_learner_tools_reject_external_canvas_authority_files(tmp_path) -> None:
             "error": "This workspace root is read-only.",
         }
     )
+
+
+def test_invalid_tool_target_is_reported_without_rewriting_it(tmp_path):
+    executor = AgentToolExecutor(
+        canvas_workspace=_workspace(tmp_path),
+        course_id="statistics",
+        lecture_id="lecture-03",
+        user_id="u1",
+    )
+    result = executor.execute("focus", {"section_id": "unit 1"})
+    assert not result["ok"] and result["error"]
+    assert executor.focus_section_id is None

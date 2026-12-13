@@ -25,7 +25,7 @@ from lecturepilot.canvas.canvas_markdown import CanvasMarkdownError
 from lecturepilot.canvas.learner_canvas_markdown import read_student_sections
 from lecturepilot.canvas.canvas_workspace import CanvasWorkspace
 from lecturepilot.core.models import CanvasCommand
-from lecturepilot.core.storage_layout import safe_id
+from lecturepilot.core.storage_layout import StorageLayoutError, safe_id
 from lecturepilot.core.workspace import WorkspacePolicy, WorkspacePolicyError
 from lecturepilot.core.workspace_capability import learner_workspace_capability
 from lecturepilot.core.workspace_fs import WorkspaceFS, WorkspaceFSError
@@ -76,6 +76,7 @@ class AgentToolExecutor(AgentSideEffectTools):
             return {"ok": True, **self._execute(name, args)}
         except (
             AgentToolError,
+            StorageLayoutError,
             WorkspacePolicyError,
             CanvasMarkdownError,
             AgentImageToolError,
