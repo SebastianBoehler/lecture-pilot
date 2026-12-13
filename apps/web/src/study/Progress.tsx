@@ -1,3 +1,5 @@
+import { ExamPath } from "./ExamPath";
+import { useI18n } from "../i18n/i18n";
 import { Mastery } from "./Mastery";
 import { ApiRequestError } from "../shared/apiRequest";
 import { useState } from "react";
@@ -9,6 +11,7 @@ import type { Progress as Report, ShadowReport } from "./types";
 
 export default function Progress({ cid, go }: { cid: string; go: Go }) {
   const c = useCopy();
+  const { t } = useI18n();
   const [limit, extend] = useState(5);
   const [diagnostics, show] = useState(false);
   const query = useRead<Report>(study(cid) + "/progress");
@@ -110,96 +113,107 @@ export default function Progress({ cid, go }: { cid: string; go: Go }) {
     [c("Mastered", "Beherrscht"), coverage.demonstrated_weight],
   ] as const;
   return (
-    <div className="study-spread report">
-      <section className="study">
-        <h2>{c("Exam coverage", "Prüfungsabdeckung")}</h2>
-        <p>
-          {c(
-            "Topics count by exam weight. A correct answer today moves you on. Mastered means you recalled the topic without help on two different later days.",
-            "Themen zählen nach Prüfungsgewicht. Eine richtige Antwort heute bringt dich weiter. Als beherrscht zählt ein Thema erst nach selbstständigem Abruf an zwei verschiedenen späteren Tagen.",
-          )}
-        </p>
-        {bars.map(([label, value]) => (
-          <div key={label} className="coverage-row">
-            <strong>{label}</strong>
-            <span>{percent(value)}</span>
-            <meter min={0} max={1} value={value} aria-label={label} aria-valuenow={value} />
-          </div>
-        ))}
-        {o.attempts_committed === 0 && (
-          <div className="study line">
-            <p>
-              {c(
-                "Your first answer will start your practice history.",
-                "Mit deiner ersten Antwort beginnt dein Übungsverlauf.",
-              )}
-            </p>
-            <button
-              className="primary-button"
-              onClick={() => go({ view: "course", courseId: cid, tab: "today" })}
-            >
-              {c("Go to Today", "Zu Heute")}
-            </button>
-          </div>
-        )}
-        <Mastery concepts={concepts} />
-        {o.attempts_committed > 0 && (
-          <div className="study line">
-            <h3>{c("Error log", "Fehlerprotokoll")}</h3>
-            {!error_log.length && <p>{c("No recorded errors.", "Keine Fehler aufgezeichnet.")}</p>}
-            {error_log.slice(0, limit).map((x) => (
-              <button
-                className="review-error"
-                key={x.attempt_id}
-                onClick={() => go({ view: "attempt", courseId: cid, attemptId: x.attempt_id })}
-              >
-                {x.withheld ? (
-                  <Withheld short />
-                ) : (
-                  <>
-                    {x.ts.slice(0, 10)} ·{" "}
-                    {concepts
-                      .filter((y) => x.concept_ids.includes(y.id))
-                      .map((y) => y.title)
-                      .join(", ")}{" "}
-                    · {x.named_error} {x.error_severity && severity[x.error_severity]}
-                  </>
-                )}
-              </button>
-            ))}
-            {limit < error_log.length && (
-              <button onClick={() => extend(limit + 5)}>
-                {c("More errors", "Weitere Fehler")} · {limit} / {error_log.length}
-              </button>
+    <>
+      <ExamPath cid={cid} concepts={concepts} />
+      <div className="study-spread report">
+        <section className="study">
+          <h2>{c("Exam coverage", "Prüfungsabdeckung")}</h2>
+          <p>
+            {c(
+              "Topics count by exam weight. A correct answer today moves you on. Mastered means you recalled the topic without help on two different later days.",
+              "Themen zählen nach Prüfungsgewicht. Eine richtige Antwort heute bringt dich weiter. Als beherrscht zählt ein Thema erst nach selbstständigem Abruf an zwei verschiedenen späteren Tagen.",
             )}
-          </div>
-        )}
-      </section>
-      <aside className="study study-margin">
-        <h3>{c("Practice history", "Übungsverlauf")}</h3>
-        <p>
-          {c("Answers submitted", "Abgegebene Antworten")} · {o.attempts_committed}
-        </p>
-
-        {o.attempts_committed > 0 && (
-          <>
-            <h3 className="line">{c("Self-graded passes", "Selbst bewertete Erfolge")}</h3>
-            <p>
-              {c("Total", "Gesamt")} · {query.data.self_graded.passes} ·{" "}
-              {c("Unverified", "Unbestätigt")} · {query.data.self_graded.unverified_passes} ·{" "}
-              {c("Verified", "Bestätigt")} · {query.data.self_graded.verified_passes}
-            </p>
-            <h3 className="line">{c("Confidence and results", "Sicherheit und Ergebnisse")}</h3>
-            {total > 0 && (
+          </p>
+          {bars.map(([label, value]) => (
+            <div key={label} className="coverage-row">
+              <strong>{label}</strong>
+              <span>{percent(value)}</span>
+              <meter min={0} max={1} value={value} aria-label={label} aria-valuenow={value} />
+            </div>
+          ))}
+          {o.attempts_committed === 0 && (
+            <div className="study line">
               <p>
                 {c(
-                  full + " of " + total + " high-confidence answers earned full credit.",
-                  full + " von " + total + " sehr sicheren Antworten erhielten volle Punkte.",
+                  "Your first answer will start your practice history.",
+                  "Mit deiner ersten Antwort beginnt dein Übungsverlauf.",
                 )}
               </p>
-            )}
-            <details>
-              <summary>{c("By confidence level", "Nach Sicherheit")}</summary>
+              <button
+                className="primary-button"
+                onClick={() => go({ view: "course", courseId: cid, tab: "today" })}
+              >
+                {c("Go to Today", "Zu Heute")}
+              </button>
+            </div>
+          )}
+          <Mastery concepts={concepts} />
+          {o.attempts_committed > 0 && (
+            <div className="study line">
+              <h3>{c("Error log", "Fehlerprotokoll")}</h3>
+              {!error_log.length && (
+                <p>{c("No recorded errors.", "Keine Fehler aufgezeichnet.")}</p>
+              )}
+              {error_log.slice(0, limit).map((x) => (
+                <button
+                  className="review-error"
+                  key={x.attempt_id}
+                  onClick={() => go({ view: "attempt", courseId: cid, attemptId: x.attempt_id })}
+                >
+                  {x.withheld ? (
+                    <Withheld short />
+                  ) : (
+                    <>
+                      {x.ts.slice(0, 10)} ·{" "}
+                      {concepts
+                        .filter((y) => x.concept_ids.includes(y.id))
+                        .map((y) => y.title)
+                        .join(", ")}{" "}
+                      · {x.named_error} {x.error_severity && severity[x.error_severity]}
+                    </>
+                  )}
+                </button>
+              ))}
+              {limit < error_log.length && (
+                <button onClick={() => extend(limit + 5)}>
+                  {c("More errors", "Weitere Fehler")} · {limit} / {error_log.length}
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+        <aside className="study study-margin">
+          <h2>{t("study.mock")}</h2>
+          <p>{t("study.mockCopy")}</p>
+          <button
+            className="primary-button"
+            onClick={() => go({ view: "course", courseId: cid, tab: "exam" })}
+          >
+            {t("study.prepare")}
+          </button>
+          <h3 className="line">{c("Practice history", "Übungsverlauf")}</h3>
+          <p>
+            {c("Answers submitted", "Abgegebene Antworten")} · {o.attempts_committed}
+          </p>
+
+          {o.attempts_committed > 0 && (
+            <>
+              <h3 className="line">{c("Self-graded passes", "Selbst bewertete Erfolge")}</h3>
+              <p>
+                {c("Total", "Gesamt")} · {query.data.self_graded.passes} ·{" "}
+                {c("Unverified", "Unbestätigt")} · {query.data.self_graded.unverified_passes} ·{" "}
+                {c("Verified", "Bestätigt")} · {query.data.self_graded.verified_passes}
+              </p>
+              <h3 className="line">{c("Confidence and results", "Sicherheit und Ergebnisse")}</h3>
+              {total > 0 && (
+                <p>
+                  {c(
+                    full + " of " + total + " high-confidence answers earned full credit.",
+                    full + " von " + total + " sehr sicheren Antworten erhielten volle Punkte.",
+                  )}
+                </p>
+              )}
+
               <table>
                 <thead>
                   <tr>
@@ -220,21 +234,23 @@ export default function Progress({ cid, go }: { cid: string; go: Go }) {
                   ))}
                 </tbody>
               </table>
-            </details>
-            <h3 className="line">{c("Help used", "Genutzte Hilfen")}</h3>
-            <p>
-              {c("Before committing", "Vor Abgabe")} · {o.assisted_attempts}/{o.attempts_committed}
-            </p>
-            <p>
-              {c("Solution or worked step before attempting", "Lösung vor Versuch geöffnet")} ·{" "}
-              {o.solution_or_worked_step_before_attempt}/{o.attempts_committed}
-            </p>
-          </>
-        )}
-        <button onClick={() => show(true)}>
-          {c("Diagnostics · Experimental", "Diagnostik · Experimentell")}
-        </button>
-      </aside>
-    </div>
+
+              <h3 className="line">{c("Help used", "Genutzte Hilfen")}</h3>
+              <p>
+                {c("Before committing", "Vor Abgabe")} · {o.assisted_attempts}/
+                {o.attempts_committed}
+              </p>
+              <p>
+                {c("Solution or worked step before attempting", "Lösung vor Versuch geöffnet")} ·{" "}
+                {o.solution_or_worked_step_before_attempt}/{o.attempts_committed}
+              </p>
+            </>
+          )}
+          <button onClick={() => show(true)}>
+            {c("Diagnostics · Experimental", "Diagnostik · Experimentell")}
+          </button>
+        </aside>
+      </div>
+    </>
   );
 }

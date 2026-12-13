@@ -13,6 +13,7 @@
 @import "./courses/workspace.css";
 @import "./study/today.css";
 @import "./study/areas.css";
+@import "./study/path.css";
 
 .route-loading {
   display: grid;

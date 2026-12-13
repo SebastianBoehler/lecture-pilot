@@ -34,11 +34,11 @@ export function Mastery({ concepts }: { concepts: Concept[] }) {
       )}
       {!matches.length && <p>{c("No matching topics.", "Keine passenden Themen.")}</p>}
       {matches.slice(0, limit).map((x) => (
-        <details key={x.id} className="mastery">
-          <summary>
+        <section key={x.id} className="mastery">
+          <div className="topic-status">
             <strong>{x.title}</strong>
             <span>{status(x.evidence_state, x.delayed_passes)}</span>
-          </summary>
+          </div>
           {!x.facets.length && (
             <p>{c("No skills assessed yet.", "Noch keine Fähigkeiten bewertet.")}</p>
           )}
@@ -51,7 +51,7 @@ export function Mastery({ concepts }: { concepts: Concept[] }) {
               </small>
             </div>
           ))}
-        </details>
+        </section>
       ))}
       {limit < matches.length && (
         <button onClick={() => extend(limit + 6)}>
