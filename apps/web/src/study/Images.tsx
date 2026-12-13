@@ -19,7 +19,7 @@ export function Images({ files, onChange }: { files: File[]; onChange: (files: F
   const c = useCopy();
   const camera = useTutorCamera();
   const [error, setError] = useState("");
-  const [ink, setInk] = useState(false);
+  const [ink, setInk] = useState<boolean | undefined>();
   function attach(file: File) {
     onChange([...files, file]);
     setError("");
@@ -38,7 +38,7 @@ export function Images({ files, onChange }: { files: File[]; onChange: (files: F
   return (
     <>
       <div className="row">
-        <button aria-pressed={ink} onClick={() => setInk(!ink)}>
+        <button aria-pressed={!!ink} onClick={() => setInk(!ink)}>
           {t("recall.writeHere")}
         </button>
         <TutorCameraButton camera={camera} disabled={false} />
@@ -62,7 +62,11 @@ export function Images({ files, onChange }: { files: File[]; onChange: (files: F
       {camera.status === "active" && (
         <button onClick={capture}>{c("Take photo", "Foto aufnehmen")}</button>
       )}
-      {ink && <HandwritingPad attach={attach} />}
+      {ink !== undefined && (
+        <div hidden={!ink}>
+          <HandwritingPad attach={attach} />
+        </div>
+      )}
       {(error || camera.error) && <p role="alert">{error || camera.error}</p>}
       {files.map((file, i) => (
         <div className="row" key={i}>

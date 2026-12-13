@@ -15,27 +15,40 @@ export function HandwritingPad({ attach }: { attach: (file: File) => void }) {
   const { t } = useI18n();
   const c = useCopy();
   const canvas = useRef<HTMLCanvasElement>(null);
+  const background = useRef<HTMLCanvasElement | null>(null);
   const pointer = useRef<number | null>(null);
   const strokes = useRef<Stroke[]>([]);
   const [ink, setInk] = useState(false);
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
   useVersionUpdateActivity(ink);
-  function redraw() {
+  function redraw(active = false) {
     const ctx = canvas.current?.getContext("2d");
     if (!ctx) {
       setError(true);
       return;
     }
+    if (active && background.current) {
+      ctx.drawImage(background.current, 0, 0);
+      paint(ctx, strokes.current.at(-1)!);
+      setInk(true);
+      return;
+    }
     ctx.fillStyle = "white";
     ctx.fillRect(0, 0, 1200, 900);
     for (const stroke of strokes.current) paint(ctx, stroke);
+    const cache = background.current ?? document.createElement("canvas");
+    cache.width = 1200;
+    cache.height = 900;
+    cache.getContext("2d")?.drawImage(ctx.canvas, 0, 0);
+    background.current = cache;
     setInk(!!strokes.current.length);
   }
   function draw(e: PointerEvent<HTMLCanvasElement>, first: boolean) {
     if (busy || e.currentTarget.closest("fieldset:disabled")) return;
     if (first) {
       if (pointer.current !== null || e.button !== 0) return;
+      if (!background.current) redraw();
       pointer.current = e.pointerId;
       e.currentTarget.setPointerCapture(e.pointerId);
       strokes.current.push({ points: [], pen: e.pointerType === "pen" });
@@ -47,10 +60,12 @@ export function HandwritingPad({ attach }: { attach: (file: File) => void }) {
       ((e.clientY - rect.top) * 900) / rect.height,
       e.pressure,
     ]);
-    redraw();
+    redraw(true);
   }
   function end(e: PointerEvent<HTMLCanvasElement>) {
-    if (pointer.current === e.pointerId) pointer.current = null;
+    if (pointer.current !== e.pointerId) return;
+    pointer.current = null;
+    if (canvas.current) background.current?.getContext("2d")?.drawImage(canvas.current, 0, 0);
   }
   function send() {
     if (!canvas.current || pointer.current !== null) return;
