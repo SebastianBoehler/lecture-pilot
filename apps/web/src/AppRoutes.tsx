@@ -5,7 +5,6 @@ import { CourseList } from "./courses/CourseList";
 import { CourseMaterials } from "./courses/CourseMaterials";
 import { CoursePage } from "./courses/CoursePage";
 import type { CoursesState } from "./courses/useCourses";
-import { LearnerOnboarding } from "./dashboard/LearnerOnboarding";
 import { useI18n } from "./i18n/i18n";
 import { DataPrivacyNote } from "./info/DataPrivacyNote";
 import { ProfileView } from "./profile/ProfileView";
@@ -25,27 +24,18 @@ type AppRoutesProps = {
 
 export function AppRoutes({ courses, learnerProfile, route, go }: AppRoutesProps) {
   const { t } = useI18n();
-  const profile = learnerProfile.profile;
-  const needsOnboarding = Boolean(
-    profile && (!profile.onboarding_completed || profile.personalization_setup_completed === false),
-  );
 
   switch (route.view) {
     case "courses":
       return (
-        <>
-          <CourseList
-            today={<Today go={go} />}
-            courses={courses.courses}
-            error={courses.error}
-            onCreate={() => go({ view: "course-new" })}
-            onOpen={(course) => go({ view: "course", courseId: course.id, tab: "today" })}
-            onRetry={() => void courses.refresh()}
-          />
-          {needsOnboarding && profile ? (
-            <LearnerOnboarding profile={profile} onComplete={learnerProfile.saveCalibration} />
-          ) : null}
-        </>
+        <CourseList
+          today={<Today go={go} />}
+          courses={courses.courses}
+          error={courses.error}
+          onCreate={() => go({ view: "course-new" })}
+          onOpen={(course) => go({ view: "course", courseId: course.id, tab: "today" })}
+          onRetry={() => void courses.refresh()}
+        />
       );
     case "worksheet":
       return (

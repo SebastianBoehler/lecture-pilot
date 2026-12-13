@@ -6,20 +6,6 @@ export const enMessages = {
   "app.theme.dark": "dark",
   "app.theme.light": "light",
   "nav.openProfile": "Open profile",
-  "onboarding.step": "Step {current} of 3",
-  "onboarding.goal.title": "What are you working toward?",
-  "onboarding.goal.help":
-    "Choose the goal you want LecturePilot to help with. You can change it later.",
-  "onboarding.background.title": "What do you already bring?",
-  "onboarding.background.help":
-    "Mention a field you study, experience you have, or a tool you know. This is optional.",
-  "onboarding.examples.title": "What examples would make this click?",
-  "onboarding.examples.help":
-    "Name topics you’d like the tutor to draw on when they fit the material. This is optional.",
-  "onboarding.skip": "Skip setup",
-  "onboarding.continue": "Continue",
-  "onboarding.back": "Back",
-  "onboarding.goToDashboard": "Save and go to dashboard",
   "onboarding.saving": "Saving…",
   "onboarding.failed": "Setup could not be saved.",
   "personalization.title": "Personalize your examples",
