@@ -1,0 +1,131 @@
+"""Deterministic item assembly from drafts, criteria, tags and generated gap items."""
+
+from __future__ import annotations
+
+from pydantic import ValidationError
+
+from lecturepilot.study.ingest.criteria import task_points
+from lecturepilot.study.ingest.gap_checks import APPLIED
+from lecturepilot.study.ingest.join import Draft, parse_number
+from lecturepilot.study.items import (
+    Anchor,
+    Item,
+    ItemPrivate,
+    ItemSubpart,
+    McqChoice,
+    RubricCriterion,
+)
+
+
+def authentic_item(
+    draft: Draft, criteria: dict | None, concept_ids: list[str], status: str
+) -> Item | str:
+    """The item, or a content-free reason why it cannot be built."""
+    if criteria is None:
+        return "criteria missing"
+    if not concept_ids:
+        return "not tagged to a concept"
+    task = draft.task
+    form, stem, choices = task["form"], task["stem"].strip(), task["choices"]
+    key = draft.mcq_key if draft.mcq_key in {c["id"] for c in choices} else None
+    if form == "mcq" and key is None:
+        stem = "\n".join([stem, *(f"({c['id']}) {c['text']}" for c in choices)])
+        form, choices = "free_response", []
+    if form == "numeric" and draft.numeric_answer is None:
+        form = "free_response"
+    subparts = [
+        ItemSubpart(
+            label=s["label"].strip() or "?", stem=s["stem"].strip() or "?", points=s["points"]
+        )
+        for s in task["subparts"]
+    ]
+    try:
+        return Item(
+            id=draft.id,
+            revision=1,
+            family_id=draft.family_id,
+            concept_ids=concept_ids,
+            form=form,
+            origin=draft.origin,
+            difficulty_hint=task["difficulty_hint"],
+            points=task_points(draft),
+            est_minutes=max(1, int(task["est_minutes"])),
+            stem=stem or f"Task {draft.label}",
+            subparts=subparts,
+            choices=[McqChoice(id=c["id"], text=c["text"]) for c in choices],
+            anchors=[_anchor(draft.digest, task["start_page"], task["end_page"])],
+            private=ItemPrivate(
+                reference=draft.reference,
+                criteria=_criteria(criteria["criteria"]),
+                criteria_source="reference" if draft.reference else "generated",
+                mcq_key=key if form == "mcq" else None,
+                numeric_answer=draft.numeric_answer if form == "numeric" else None,
+            ),
+            status=status,
+        )
+    except ValidationError as exc:
+        return f"invalid item ({exc.error_count()} validation errors)"
+
+
+def generated_item(
+    item_id: str, concept_id: str, item: dict, anchors: dict[str, list]
+) -> Item | str:
+    choices = [McqChoice(id=c["id"], text=c["text"]) for c in item["choices"]]
+    explanations = None
+    if item["form"] == "mcq" and len(item["option_explanations"]) == len(choices):
+        explanations = {c.id: text for c, text in zip(choices, item["option_explanations"])}
+    try:
+        return Item(
+            id=item_id,
+            revision=1,
+            family_id="fam-" + item_id.removeprefix("it-"),
+            concept_ids=[concept_id],
+            form=item["form"],
+            origin="generated",
+            difficulty_hint=item["difficulty_hint"],
+            points=item["points"],
+            est_minutes=item["est_minutes"],
+            stem=item["stem"],
+            choices=choices,
+            anchors=[_anchor(*anchors[ref], anchors[ref][1]) for ref in item["excerpt_ids"]],
+            private=ItemPrivate(
+                reference=item["reference"],
+                criteria=_criteria(item["criteria"]),
+                criteria_source="generated",
+                mcq_key=item["mcq_key"] if item["form"] == "mcq" else None,
+                option_explanations=explanations,
+                numeric_answer=parse_number(item["numeric_answer"])
+                if item["form"] == "numeric"
+                else None,
+            ),
+        )
+    except (ValidationError, KeyError) as exc:
+        return f"invalid generated item ({type(exc).__name__})"
+
+
+def is_applied(item: Item) -> bool:
+    return item.form in APPLIED or item.origin == "past_exam"
+
+
+def with_revision(item: Item, previous: Item | None) -> tuple[Item, Item | None]:
+    """Keep the revision when content is unchanged; otherwise bump it and retire the old one."""
+    if previous is None:
+        return item, None
+    if _content(item) == _content(previous):
+        return item.model_copy(update={"revision": previous.revision}), None
+    return item.model_copy(update={"revision": previous.revision + 1}), previous
+
+
+def _content(item: Item) -> dict:
+    return item.model_dump(mode="json", exclude={"revision"})
+
+
+def _criteria(raw: list[dict]) -> list[RubricCriterion]:
+    return [
+        RubricCriterion(id=f"k{n}", text=c["text"].strip(), points=float(c["points"]))
+        for n, c in enumerate(raw, start=1)
+    ]
+
+
+def _anchor(digest: str, start: int, end: int) -> Anchor:
+    return Anchor(material_digest=digest, page=start, page_end=end if end > start else None)

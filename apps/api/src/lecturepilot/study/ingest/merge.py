@@ -1,0 +1,142 @@
+"""Step 5b: merge concept candidates into concepts, incrementally and with stable ids.
+
+The merge state maps each concept id to the candidates it absorbed. New candidates go to one
+call per batch that may attach them to an existing concept or create one; existing concepts
+keep their ids and titles. Candidates whose file disappeared are dropped, and a concept with
+no remaining candidate disappears with them.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from typing import Literal
+
+from lecturepilot.core.durable_files import atomic_write_json
+from lecturepilot.study.ingest.artifacts import artifact_key
+from lecturepilot.study.ingest.calls import Output, StepRunner, parser, schema
+from lecturepilot.study.ingest.model_client import ModelRequest
+from lecturepilot.study.ingest.paths import KnowledgePaths
+
+MERGE_PROMPT = "merge-v1"
+MERGE_BATCH = 120
+
+INSTRUCTIONS = """You merge concept candidates extracted from different pages of one course into a
+deduplicated list of examinable concepts.
+- Candidates describing the same concept (same idea, synonyms, other language, repeated in
+  another lecture) belong in one group. Distinct concepts stay separate; do not merge a
+  concept into a broader topic.
+- If a group is an existing concept, set existing_id to its id (and repeat its title).
+  Otherwise existing_id is null and you give a short title, a one-sentence summary and kind.
+- Every new candidate id appears in exactly one group."""
+
+Kind = Literal["fact", "concept", "procedure", "problem_type"]
+
+
+class GroupOut(Output):
+    existing_id: str | None
+    title: str
+    summary: str
+    kind: Kind
+    candidate_ids: list[str]
+
+
+class MergeOut(Output):
+    groups: list[GroupOut]
+
+
+def concept_id(title: str, taken: set[str]) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:40] or "concept"
+    base = f"c-{slug}-{hashlib.sha256(title.strip().lower().encode()).hexdigest()[:6]}"
+    candidate, n = base, 2
+    while candidate in taken:
+        candidate, n = f"{base}-{n}", n + 1
+    return candidate
+
+
+def load_state(paths: KnowledgePaths) -> list[dict]:
+    path = paths.ingest_dir / "concept-state.json"
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return state.get("concepts", []) if state.get("version") == MERGE_PROMPT else []
+
+
+def save_state(paths: KnowledgePaths, concepts: list[dict]) -> None:
+    atomic_write_json(
+        paths.ingest_dir / "concept-state.json", {"version": MERGE_PROMPT, "concepts": concepts}
+    )
+
+
+async def merge_candidates(
+    runner: StepRunner, paths: KnowledgePaths, candidates: dict[str, dict]
+) -> list[dict]:
+    concepts = []
+    for concept in load_state(paths):
+        kept = [cid for cid in concept["candidate_ids"] if cid in candidates]
+        if kept:
+            concepts.append({**concept, "candidate_ids": kept})
+    assigned = {cid for c in concepts for cid in c["candidate_ids"]}
+    new = [candidates[cid] for cid in sorted(set(candidates) - assigned)]
+    for start in range(0, len(new), MERGE_BATCH):
+        concepts = await _merge_batch(runner, concepts, new[start : start + MERGE_BATCH])
+        save_state(paths, concepts)
+    if not new:
+        save_state(paths, concepts)
+    return concepts
+
+
+async def _merge_batch(runner: StepRunner, concepts: list[dict], batch: list[dict]) -> list[dict]:
+    existing = [{"id": c["id"], "title": c["title"], "summary": c["summary"]} for c in concepts]
+    ids = [c["id"] for c in batch]
+
+    def check(output: MergeOut) -> None:
+        seen = [cid for g in output.groups for cid in g.candidate_ids]
+        if sorted(seen) != sorted(ids):
+            raise ValueError("every new candidate id must appear in exactly one group")
+        known = {c["id"] for c in existing}
+        for group in output.groups:
+            if group.existing_id is not None and group.existing_id not in known:
+                raise ValueError(f"unknown existing_id {group.existing_id}")
+            if not group.title.strip() or not group.candidate_ids:
+                raise ValueError("groups need a title and candidates")
+
+    context = "Existing concepts:\n" + (
+        "\n".join(f"- {c['id']}: {c['title']} — {c['summary']}" for c in existing) or "(none)"
+    )
+    prompt = "New candidates:\n" + "\n".join(
+        f"- {c['id']}: {c['title']} ({c['kind']}) — {c['summary']}" for c in batch
+    )
+    request = ModelRequest(
+        step="merge",
+        instructions=INSTRUCTIONS,
+        context=context,
+        prompt=prompt,
+        schema=schema(MergeOut),
+        validate=parser(MergeOut, check),
+        max_tokens=24_000,
+    )
+    key = artifact_key(
+        "merge", MERGE_PROMPT, existing, [(c["id"], c["title"], c["summary"]) for c in batch]
+    )
+    output = (await runner.call(request, key))["output"]
+    result = [dict(c) for c in concepts]
+    by_id = {c["id"]: c for c in result}
+    taken = set(by_id)
+    for group in output["groups"]:
+        target = by_id.get(group["existing_id"] or "")
+        if target is None:
+            target = {
+                "id": concept_id(group["title"], taken),
+                "title": group["title"].strip(),
+                "summary": group["summary"].strip(),
+                "kind": group["kind"],
+                "candidate_ids": [],
+            }
+            taken.add(target["id"])
+            by_id[target["id"]] = target
+            result.append(target)
+        target["candidate_ids"] = sorted({*target["candidate_ids"], *group["candidate_ids"]})
+    return result
