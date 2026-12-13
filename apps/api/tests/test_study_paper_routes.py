@@ -103,15 +103,27 @@ def test_self_model_disagreement_can_be_resolved_directly(study):
     assert resolved.status_code == 200 and resolved.json()["verified"]
 
 
-def test_solutions_before_finish_make_paper_attempts_assisted(study):
+def test_paper_solutions_open_only_after_finishing(study):
     client, course_id, _ = study
     mock = client.post(mocks(course_id), json={"delivery": "paper", "timed": False}).json()
     mid = mock["mock_id"]
-    sheet = client.get(mocks(course_id, f"{mid}/solutions/pdf"))
-    assert sheet.status_code == 200
+    for fmt in ("pdf", "html"):
+        early = client.get(mocks(course_id, f"{mid}/solutions/pdf"), params={"format": fmt})
+        assert early.status_code == 409 and early.json()["code"] == "finish_required"
     view = client.post(mocks(course_id, f"{mid}/finish")).json()
-    assert all(r["assisted"] for r in view["results"])
-    assert view["solutions_opened_before"]
+    assert not any(r["assisted"] for r in view["results"])
+    assert client.get(mocks(course_id, f"{mid}/solutions/pdf")).status_code == 200
+
+
+def test_worksheet_solutions_open_only_after_finishing(study):
+    client, course_id, _ = study
+    wid = client.post("/study/today/worksheet", json={"course_id": course_id}).json()[
+        "worksheet_id"
+    ]
+    early = client.get(f"/study/worksheets/{wid}/solutions/pdf")
+    assert early.status_code == 409 and early.json()["code"] == "finish_required"
+    client.post(f"/study/worksheets/{wid}/finish", json={})
+    assert client.get(f"/study/worksheets/{wid}/solutions/pdf").status_code == 200
 
 
 def test_sheet_falls_back_to_html_without_tex(study, monkeypatch):

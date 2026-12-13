@@ -121,7 +121,9 @@ error log (named errors with links), coverage by exam weight (observed, no readi
 ## 4. Planner = pure `plan(state, knowledge, courses, now, budget) -> Plan`
 
 - Global daily minutes split across courses by urgency (days to exam) × uncovered exam weight;
-  show the split and allow override. Minutes an unpinned course cannot use go to the next
+  show the split and allow override. Pinned course minutes (override or the course's own
+  `daily_minutes`) are honoured in full; when they add up to more than the global budget, the
+  day grows to fit them. Minutes an unpinned course cannot use go to the next
   unpinned course that can (pins unchanged, total never above the budget). The engine subtracts
   work already committed today (estimated minutes) from each course's share; open attempts
   are funded first, and those beyond the budget are listed as `pending`. A state replayed past

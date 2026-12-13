@@ -9,7 +9,7 @@ from typing import Any, TypeVar
 
 from lecturepilot.llm.model_client import ModelExecutionError
 from lecturepilot.study.ingest.assemble import Harvest
-from lecturepilot.study.ingest.calls import MissingArtifact, StepRunner
+from lecturepilot.study.ingest.calls import MissingArtifact, SealedLeak, StepRunner
 from lecturepilot.study.ingest.extract import SourceChanged
 from lecturepilot.study.ingest.paths import KnowledgePaths
 from lecturepilot.study.ingest.records import FileCoverage, IngestStatus, PageManifest
@@ -51,15 +51,17 @@ class Job:
 async def unit(job: Job, step: str, path: str | None, work: Callable[[], Awaitable[T]]) -> T | None:
     """Run one unit of a step; per-unit failures are recorded and the job continues."""
     meter = job.runner.step(step)
+    job.file_step(path, step, "running")
     if meter.state == "pending":
         meter.state = "running"
-    job.file_step(path, step, "running")
+        await job.save()  # show the step as soon as it starts, not after its first call
     try:
         result = await work()
     except MissingArtifact:
         job.file_step(path, step, "pending")
         return None
-    except (ModelExecutionError, SourceChanged, ValueError, OSError) as exc:
+    except (ModelExecutionError, SourceChanged, SealedLeak, ValueError, OSError) as exc:
+        # A refused (never sent) guarded call fails only this unit, not the whole course.
         message = f"{path or step}: {exc}"[:200]
         meter.errors = [*meter.errors[-19:], message]
         job.file_step(path, step, "failed")

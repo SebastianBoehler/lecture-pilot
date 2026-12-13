@@ -30,7 +30,7 @@ contains_line() {
 }
 case " $* " in *" --only-cached "*) ;; *) exit 7 ;; esac
 case " $* " in *" --untrusted "*) ;; *) exit 8 ;; esac
-case " $* " in *" --bundle https://data1.fullyjustified.net/tlextras-2022.0r0.tar "*) ;; *) exit 9 ;; esac
+case " $* " in *" --bundle https://relay.fullyjustified.net/default_bundle_v33.tar "*) ;; *) exit 9 ;; esac
 test "$TECTONIC_CACHE_DIR" = /var/cache/tectonic
 out=''
 last=''

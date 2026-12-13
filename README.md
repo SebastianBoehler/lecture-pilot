@@ -1,8 +1,10 @@
 # LecturePilot
 
-LecturePilot is a self-hosted study workspace for one learner. It keeps courses,
-materials, learning preferences and usage records on your machine. The study
-activities and frontend are being rebuilt.
+LecturePilot is a self-hosted study workspace for one learner. Upload your course
+material and it builds a concept map, plans what to study next, teaches each
+concept and checks it with retrieval practice, worksheets and mock exams. Mock
+exams run in the browser or as printable exam and solution PDFs that you grade
+yourself. Courses, materials, answers and usage records stay on your machine.
 
 ## Start locally
 

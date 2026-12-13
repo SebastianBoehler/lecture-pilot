@@ -6,20 +6,6 @@ export const deMessages: Record<keyof typeof import("./i18nMessages.en").enMessa
   "app.theme.dark": "Dunkel",
   "app.theme.light": "Hell",
   "nav.openProfile": "Profil öffnen",
-  "onboarding.step": "Schritt {current} von 3",
-  "onboarding.goal.title": "Worauf arbeitest du hin?",
-  "onboarding.goal.help":
-    "Wähle, wobei dich LecturePilot unterstützen soll. Du kannst das Ziel später ändern.",
-  "onboarding.background.title": "Was bringst du schon mit?",
-  "onboarding.background.help":
-    "Nenne dein Fach, eine bisherige Erfahrung oder ein Werkzeug, das du kennst. Die Angabe ist freiwillig.",
-  "onboarding.examples.title": "Welche Beispiele helfen dir beim Verstehen?",
-  "onboarding.examples.help":
-    "Nenne Themen, die der Tutor für passende Beispiele nutzen kann. Die Angabe ist freiwillig.",
-  "onboarding.skip": "Einrichtung überspringen",
-  "onboarding.continue": "Weiter",
-  "onboarding.back": "Zurück",
-  "onboarding.goToDashboard": "Speichern und zur Übersicht",
   "onboarding.saving": "Wird gespeichert…",
   "onboarding.failed": "Die Einrichtung ließ sich nicht speichern.",
   "personalization.title": "Beispiele personalisieren",

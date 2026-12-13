@@ -15,7 +15,7 @@ from lecturepilot.study.ingest.candidates import extract_candidates
 from lecturepilot.study.ingest.edges import propose_edges
 from lecturepilot.study.ingest.gap_checks import needed_forms
 from lecturepilot.study.ingest.gaps import fill_gap
-from lecturepilot.study.ingest.jobs import Job, bounded, unit
+from lecturepilot.study.ingest.jobs import Job, bounded, finish_steps, unit
 from lecturepilot.study.ingest.merge import merge_candidates
 from lecturepilot.study.ingest.page_store import read_page_text
 from lecturepilot.study.ingest.records import FileCoverage, Overrides, PageCoverage
@@ -68,6 +68,7 @@ async def build_concepts(job: Job, materials: list[Material]) -> tuple[list[dict
         )
 
     await bounded([one(m) for m in concept_sources(materials)])
+    finish_steps(job, "candidates")
     state = await unit(
         job,
         "merge",

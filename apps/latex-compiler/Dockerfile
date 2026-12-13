@@ -26,12 +26,12 @@ COPY apps/latex-compiler/bundle-seeds /tmp/bundle-seeds
 RUN mkdir -p /tmp/seed-online /tmp/seed-offline \
     && for source in /tmp/bundle-seed.tex /tmp/bundle-seeds/*.tex; do \
       tectonic -X compile --untrusted \
-        --bundle https://data1.fullyjustified.net/tlextras-2022.0r0.tar \
+        --bundle https://relay.fullyjustified.net/default_bundle_v33.tar \
         --outdir /tmp/seed-online "$source"; \
     done \
     && for source in /tmp/bundle-seed.tex /tmp/bundle-seeds/*.tex; do \
       tectonic -X compile --untrusted --only-cached \
-        --bundle https://data1.fullyjustified.net/tlextras-2022.0r0.tar \
+        --bundle https://relay.fullyjustified.net/default_bundle_v33.tar \
         --outdir /tmp/seed-offline "$source"; \
     done \
     && chmod -R a=rX /var/cache/tectonic

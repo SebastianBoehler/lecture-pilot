@@ -158,8 +158,6 @@ def _sheet(store: StudyStore, course_id: str, mock_id: str, solutions: bool, fmt
     with store.lock(course_id):
         record = mocks.recover(store, course_id, mock_id)
         if solutions:
-            if record.delivery == "browser" and not record.closed:
-                raise HTTPException(409, "Solutions open after you submit the mock.")
             if log_solutions(store, course_id, record):
                 write_mock(store.paths(course_id), record)
     title = "Sealed past paper" if record.kind == "sealed" else "Mock exam"

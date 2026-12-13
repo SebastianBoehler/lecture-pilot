@@ -108,8 +108,15 @@ def public_anchors(anchors: list[Anchor], materials: MaterialsFile) -> list[Anch
 
 
 def attempt_item_view(
-    item: Item, attempt_id: str, mode: str, variant: str, materials: MaterialsFile
+    item: Item,
+    attempt_id: str,
+    mode: str,
+    variant: str,
+    materials: MaterialsFile,
+    *,
+    show_sources: bool,
 ) -> ItemView:
+    """Source pages point at the answer: callers pass `show_sources` only after the reveal."""
     view = issue_view(item, attempt_id=attempt_id, mode=mode, variant=variant)
     steps = shuffled_steps(item, attempt_id) if has_steps(item) else None
     return ItemView(
@@ -124,7 +131,7 @@ def attempt_item_view(
         stem=view.stem,
         subparts=[] if item.form == "ordering" else view.subparts,
         choices=view.choices,
-        anchors=public_anchors(view.anchors, materials),
+        anchors=public_anchors(view.anchors, materials) if show_sources else [],
         variant=view.variant,
         ordering_steps=steps,
     )
