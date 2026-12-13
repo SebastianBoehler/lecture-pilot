@@ -28,7 +28,7 @@ from lecturepilot.study.ingest.pipeline import run_pipeline
 from lecturepilot.study.ingest.records import IngestStatus, Overrides, RoleOverride
 from lecturepilot.study.ingest.sealed_extraction import SealedRunner
 from lecturepilot.study.ingest.snapshot_store import read_materials, read_snapshot
-from lecturepilot.study.ingest.status_store import read_status, write_status
+from lecturepilot.study.ingest.status_store import read_status, uploads_fingerprint, write_status
 from lecturepilot.study.ingest.visibility import PublicKnowledge, public_knowledge
 from lecturepilot.study.knowledge import KnowledgeSnapshot, MaterialRole
 
@@ -165,6 +165,7 @@ class IngestionService:
 
     async def _full_run(self, paths: KnowledgePaths, status: IngestStatus) -> None:
         start_overrides = await asyncio.to_thread(read_overrides, paths)
+        start_uploads = await asyncio.to_thread(uploads_fingerprint, paths)
         async with background_generation_slot(self.app), self._lock(paths.course_id):
             job = self._job(paths, status, self.model_factory(), offline=False)
             try:
@@ -173,7 +174,8 @@ class IngestionService:
                     raise NothingBuilt(
                         "No concepts or items could be built yet; see the per-file errors."
                     )
-                status.revision, status.state, status.stale = revision, "succeeded", False
+                changed = await asyncio.to_thread(uploads_fingerprint, paths) != start_uploads
+                status.revision, status.state, status.stale = revision, "succeeded", changed
             except Exception as exc:  # recorded for the owner; the task never raises
                 status.state, status.error = "failed", str(exc)[:500] or type(exc).__name__
             status.finished_at = datetime.now(UTC).isoformat()

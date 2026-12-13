@@ -162,3 +162,20 @@ async def test_a_cancelled_call_still_saves_its_paid_result(tmp_path):
     with pytest.raises(asyncio.CancelledError):
         await task
     assert "k1" in store.saved
+
+
+async def test_material_changed_during_a_build_leaves_knowledge_stale(course):
+    layout, course_id = course
+    model = fake_model()
+    tag = model.handlers["tag"]
+
+    def tag_then_upload(request):
+        add_file(layout, course_id, "late/notes.md", "# Added while building")
+        return tag(request)
+
+    model.handlers["tag"] = tag_then_upload
+    _, status = await ingest(layout, course_id, model)
+    assert status.state == "succeeded", status.error
+    assert status.stale is True
+    _, status = await ingest(layout, course_id, fake_model())
+    assert status.state == "succeeded" and status.stale is False

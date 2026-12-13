@@ -97,7 +97,8 @@ async set_not_examined(course_id, concept_id, not_examined) -> IngestStatus  # w
 
 Owner edits write `overrides.json` and immediately rebuild the snapshot from saved artifacts
 without model calls; `stale` tells the UI that another `start_ingestion` is needed for work
-that requires the model. An edit that could unseal a file (unsealing it, or changing a sealed
+that requires the model. Uploading a new or changed file, or deleting one, after a build
+also sets `stale`; a build keeps it set when the uploads folder changed while it ran. An edit that could unseal a file (unsealing it, or changing a sealed
 file's role or pairing) takes a `guard` that the route uses to check and write under the
 course lock; it is refused while a sealed mock is open or planned today. A paid call's result
 is saved even when a failing sibling unit cancels the call, so a resumed run never pays twice.
