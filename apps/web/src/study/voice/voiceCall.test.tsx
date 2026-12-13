@@ -123,6 +123,16 @@ it("focuses the talk button once ready, so Space talks at once", async () => {
   expect(talk).toHaveTextContent("Space");
 });
 
+it("says why the tutor stayed silent, until the next turn", async () => {
+  renderWithI18n(<Harness />);
+  fireEvent.click(screen.getByText("Go"));
+  await screen.findByText("Ready · Mic off");
+  emit({ type: "notice", code: "insufficient_quota" });
+  expect(screen.getByRole("alert")).toHaveTextContent("OpenAI credits are exhausted.");
+  fireEvent.pointerDown(screen.getByRole("button", { name: "Hold to talk" }), { button: 0, isPrimary: true }); // prettier-ignore
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
 it("asks for assisted consent when the topic has an unanswered problem", async () => {
   status = 409;
   renderWithI18n(<Harness />);

@@ -41,6 +41,7 @@ export type VoiceState = {
   phase: Phase;
   problem?: Problem;
   detail?: string;
+  notice?: string; // provider failure code from the last turn; cleared by the next turn
   consentFor?: string[]; // problem "consent": every unanswered attempt the opt-in covers
   voiceId?: string;
   historyId?: string;
@@ -131,6 +132,8 @@ function onEvent(state: VoiceState, event: VoiceEvent, at: number, wall: number)
       };
     case "usage":
       return { ...state, cost: event.cost_usd };
+    case "notice":
+      return { ...state, notice: event.code };
     case "state":
       if (state.phase === "talking" || !isLive(state.phase)) return state;
       return { ...state, phase: event.state };
@@ -161,6 +164,7 @@ export function voiceReducer(state: VoiceState, action: Action): VoiceState {
       return {
         ...state,
         phase: "talking",
+        notice: undefined,
         latched: !!action.latched,
         clock: state.clock && {
           ...state.clock,

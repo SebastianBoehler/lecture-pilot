@@ -10,6 +10,7 @@ actually read. The tools are the shared registry in `tutor_tools.py`.
 from __future__ import annotations
 
 import json
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
@@ -20,10 +21,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from lecturepilot.study_api.canvas_channel import TextCanvas
 from lecturepilot.study_api.canvas_lesson import read_lesson
 from lecturepilot.study_api.context import StudyServices, services, study_store
-from lecturepilot.study_api.model_seam import TutorCall
+from lecturepilot.study_api.model_seam import TutorCall, public_error
 from lecturepilot.study_api.store import StudyStore
 from lecturepilot.study_api.tutor_gate import open_scope, save_turn
 from lecturepilot.study_api.tutor_tools import TutorToolbox
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/courses/{course_id}/study/tutor")
 Store = Annotated[StudyStore, Depends(study_store)]
@@ -119,6 +122,7 @@ async def stream(course_id: str, body: TutorBody, store: Store, study: Services)
             }
             yield _line({"type": "result", "result": result})
         except Exception as error:  # reported in-band: the HTTP status is already sent
-            yield _line({"type": "error", "message": str(error)[:300] or type(error).__name__})
+            log.warning("tutor stream failed: %s", type(error).__name__)
+            yield _line({"type": "error", "message": public_error(error)})
 
     return StreamingResponse(events(), media_type="application/x-ndjson")

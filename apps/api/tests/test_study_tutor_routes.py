@@ -2,7 +2,9 @@
 
 import json
 
+import httpx
 import pytest
+from openai import APIStatusError
 
 from study_api_support import FakeStructured, FakeTutor, digest, seed, use_models
 
@@ -122,4 +124,17 @@ def test_model_failure_is_reported_in_band(study):
 
     use_models(client, FakeStructured(), Broken())
     stream = events(ask(client, course_id))
-    assert stream[-1] == {"type": "error", "message": "provider down"}
+    # An unknown failure never leaks its text; a provider failure gets a fixed explanation.
+    assert stream[-1] == {"type": "error", "message": "The tutor could not answer. Try again."}
+
+    class OutOfCredits(FakeTutor):
+        async def stream(self, call):
+            request = httpx.Request("POST", "https://api.example/v1/responses")
+            body = {"error": {"code": "credit_balance_exhausted", "message": "RAW-BODY"}}
+            response = httpx.Response(429, request=request, json=body)
+            raise APIStatusError("RAW-BODY credit_balance_exhausted", response=response, body=body)
+            yield {}
+
+    use_models(client, FakeStructured(), OutOfCredits())
+    message = events(ask(client, course_id))[-1]["message"]
+    assert "credits are exhausted" in message and "RAW-BODY" not in message

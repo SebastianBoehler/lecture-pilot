@@ -49,6 +49,19 @@ export function statusText(state: VoiceState, c: Copy): string {
   }
 }
 
+const QUOTA = new Set([
+  "insufficient_quota",
+  "credit_balance_exhausted",
+  "billing_hard_limit_reached",
+]);
+export function noticeText(code: string, c: Copy) {
+  if (QUOTA.has(code))
+    return c("OpenAI credits are exhausted. Add credits, then try again.", "Das OpenAI-Guthaben ist aufgebraucht. Lade es auf und versuche es dann erneut.") // prettier-ignore
+  if (code === "rate_limit_exceeded")
+    return c("Too many requests. Wait a minute, then talk again.", "Zu viele Anfragen. Warte eine Minute und sprich dann erneut.") // prettier-ignore
+  return c("The tutor could not answer. Talk again.", "Der Tutor konnte nicht antworten. Sprich erneut.") // prettier-ignore
+}
+
 export function talkLabel(state: VoiceState, c: Copy) {
   if (state.phase === "talking")
     return state.latched

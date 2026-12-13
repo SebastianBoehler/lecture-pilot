@@ -144,6 +144,10 @@
   margin: 0;
   font-weight: 600;
 }
+.voice-notice {
+  margin: 0;
+  color: var(--color-danger);
+}
 .voice-listen {
   margin: 0;
   color: var(--color-text-secondary);

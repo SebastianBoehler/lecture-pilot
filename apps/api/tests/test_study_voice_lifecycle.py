@@ -152,3 +152,16 @@ def test_a_drained_buffer_marks_every_earlier_queued_reply_as_played(study):
     feed(client, fake, {"type": "output_audio_buffer.stopped", "response_id": "r2"})
     texts = [t["text"] for t in turns(client, course_id, call["history_id"])]
     assert texts == ["Let me open that slide.", "Look here: the definition."]
+
+
+def test_a_failed_response_tells_the_learner_why(study):
+    client, course_id, fake = study
+    vid = open_call(client, course_id, concept_id="c-ft")["voice_id"]
+    failed = response_done("r1", status="failed")
+    failed["response"]["status_details"] = {
+        "type": "failed",
+        "error": {"type": "insufficient_quota", "code": "insufficient_quota"},
+    }
+    feed(client, fake, failed)
+    assert [e["code"] for e in published(client, vid, "notice")] == ["insufficient_quota"]
+    assert published(client, vid, "state")[-1]["state"] == "ready"

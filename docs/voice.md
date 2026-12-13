@@ -53,7 +53,8 @@ model, started_at, …clock}`, `caption {item_id, role, order, text, final, play
 interrupted, unavailable?}` (a tutor caption is kept as text only once `played`), `state {state: thinking|speaking|ready|interrupted}`,
   `canvas {command}`, `activity {tool, ok}`, `usage {cost_usd (null: unknown),
 input_tokens, output_tokens, responses}`, `clock {elapsed_seconds, silent_seconds, max_seconds, silence_seconds}`,
-  `notice {code}`, `ended {reason, …clock, …usage}`. Reasons: `hangup, replaced,
+  `notice {code}` (a provider error or a failed response, e.g. `insufficient_quota`; the dock
+  names it until the next turn), `ended {reason, …clock, …usage}`. Reasons: `hangup, replaced,
 time_limit, silence, connection_lost, exam_conditions, answer_committed,
 attempt_started`.
 - `POST {voice_id}/ptt {action}`: `down` and `up` re-check the gate first (409 `{reason}`

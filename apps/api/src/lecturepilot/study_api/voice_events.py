@@ -47,8 +47,7 @@ class VoiceEvents:
         return {"cost_usd": cost, **self.tokens}
 
     def _add_cost(self, cost: float | None) -> None:
-        self.cost_known &= cost is not None
-        self.cost += cost or 0.0
+        self.cost_known, self.cost = self.cost_known and cost is not None, self.cost + (cost or 0)
 
     # -- captions -----------------------------------------------------------------------
     def _turn(self, item_id: str, role: str) -> dict:
@@ -227,6 +226,8 @@ class VoiceEvents:
         if response_id == self.response_id:
             self.response_id = None
         status = response.get("status")
+        if status == "failed":  # e.g. insufficient_quota: the learner must not hear only silence
+            self._error((response.get("status_details") or {}).get("error") or {})
         if status != "completed" or response_id in self.cancelled:
             outputs = {o.get("id") for o in response.get("output") or [] if isinstance(o, dict)}
             for item_id, turn in self.turns.items():

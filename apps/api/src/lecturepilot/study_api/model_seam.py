@@ -233,6 +233,26 @@ class NativeTutorModel:
             yield {"type": "final", "text": text}
 
 
+def public_error(exc: Exception) -> str:
+    """A fixed, learner-safe message for a failed model call: never a raw provider body."""
+    import httpx
+    from openai import APIError
+    from pydantic_ai.exceptions import ModelAPIError
+
+    from lecturepilot.llm.model_client import ModelExecutionError
+    from lecturepilot.llm.model_provider_errors import model_provider_error_message
+
+    if isinstance(exc, ModelExecutionError):
+        return str(exc)[:300]
+    if isinstance(exc, (APIError, ModelAPIError, httpx.HTTPError, TimeoutError)):
+        try:
+            provider = _settings(None).provider
+        except Exception:  # no ready provider: name it generically
+            provider = "model"
+        return model_provider_error_message(exc, provider=provider)
+    return "The tutor could not answer. Try again."
+
+
 def _tool(tools, spec: dict):
     from pydantic_ai import Tool
 

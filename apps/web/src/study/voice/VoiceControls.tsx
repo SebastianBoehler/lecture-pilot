@@ -6,7 +6,7 @@ import { useEffect, useRef, type PointerEvent } from "react";
 import { useCopy } from "../ui";
 import { isLive } from "./voiceReducer";
 import type { VoiceCall } from "./useVoiceCall";
-import { Meter, statusText, talkLabel } from "./VoiceStatus";
+import { Meter, noticeText, statusText, talkLabel } from "./VoiceStatus";
 
 export function VoiceControls({
   voice,
@@ -48,6 +48,11 @@ export function VoiceControls({
       <p role="status" className="voice-status">
         {statusText(state, c)}
       </p>
+      {live && state.notice && (
+        <p role="alert" className="voice-notice">
+          {noticeText(state.notice, c)}
+        </p>
+      )}
       {(live || state.phase === "ended") && <Meter voice={voice} />}
       {lastTwo.map((cap) => (
         <p key={cap.itemId} className="caption">

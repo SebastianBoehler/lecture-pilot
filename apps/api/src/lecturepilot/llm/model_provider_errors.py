@@ -26,24 +26,20 @@ def model_provider_error_message(
     status_code = _status_code(exc)
     error_name = " ".join(type(error).__name__.casefold() for error in _causes(exc))
     if is_provider_timeout(exc):
-        return (
-            f"{name} model request timed out before completing. "
-            "The request can be retried without regenerating completed lectures."
-        )
+        return f"{name} model request timed out before completing. Try again."
     if status_code == 429 or "ratelimit" in error_name:
         return (
             f"{name} rate limit was still active after {attempts} attempts. "
-            "LecturePilot queued requests conservatively; retry this lecture after the reset."
+            "Wait a minute, then try again."
         )
     if status_code in {500, 502, 503, 504}:
         return (
             f"{name} returned a temporary service error after {attempts} attempts. "
-            "Retry this lecture; completed lectures are preserved."
+            "Try again; finished work is kept."
         )
     if _is_connection_error(exc):
         return (
-            f"{name} model connection failed before completing. "
-            "Retry this lecture; completed lectures are preserved."
+            f"{name} model connection failed before completing. Try again; finished work is kept."
         )
     if status_code in {401, 403}:
         return f"{name} rejected the configured API credentials. Check the provider key."
