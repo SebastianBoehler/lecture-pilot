@@ -1,0 +1,187 @@
+import { Confidence } from "./Confidence";
+import { useEffect, useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useVersionUpdateActivity } from "../shell/VersionUpdateBoundary";
+import { apiUrl } from "../shared/api";
+import { id, multipart, write } from "./api";
+import { Problem, useCopy } from "./ui";
+import { AnswerEditor, emptyDraft, Stem } from "./AnswerEditor";
+import { ExamTimer, useSeconds } from "./ExamTimer";
+import type { Draft, Mock, Answer } from "./attemptTypes";
+import type { Item } from "./types";
+
+export function BrowserExam({ path, mock }: { path: string; mock: Mock }) {
+  const c = useCopy();
+  const client = useQueryClient();
+  const [saving, setSaving] = useState<Record<string, Promise<void>>>({});
+  const [ink, setInk] = useState<Record<string, boolean>>({});
+  const [locked, lock] = useState(false);
+  const dirty = Object.values(ink).some(Boolean);
+  const send = useMutation({
+    mutationFn: async (confidence: Record<string, number>) => {
+      await Promise.all(Object.values(saving));
+      return write<Mock>(path + "/submit", { confidence });
+    },
+    onError: () => lock(false),
+    onSuccess: (m) => {
+      client.setQueryData([path], m);
+    },
+  });
+  const left = useSeconds(mock);
+  const expired = left === 0;
+  const tried = useRef(false);
+  useVersionUpdateActivity(true);
+  const { mutate, isPending } = send;
+  useEffect(() => {
+    if (expired && !tried.current && !isPending) {
+      tried.current = true;
+      mutate({});
+    }
+  }, [expired, isPending, mutate]);
+  return (
+    <section className="study">
+      <ExamTimer left={left} />
+      {mock.items.map((item, i) => (
+        <section className="line" key={item.id}>
+          <h3>
+            {c("Question", "Aufgabe")} {i + 1}
+          </h3>
+          <Stem item={item} />
+          <MockAnswer
+            path={path}
+            answer={mock.answers[item.id]}
+            item={item}
+            locked={expired || isPending || locked}
+            onInk={(value) => setInk((prev) => ({ ...prev, [item.id]: value }))}
+            track={(p) => setSaving((s) => ({ ...s, [item.id]: p }))}
+          />
+        </section>
+      ))}
+      {dirty && (
+        <p role="alert">
+          {c(
+            "Attach your handwriting before the timer expires. Only attached pages are saved.",
+            "Hänge deine Handschrift vor Ablauf der Zeit an. Nur angehängte Seiten werden gespeichert.",
+          )}
+        </p>
+      )}
+      {locked && !expired ? (
+        <Confidence ids={mock.items.map((item) => item.id)} disabled={isPending} submit={mutate} />
+      ) : (
+        <button
+          className="primary-button"
+          disabled={isPending || (!expired && dirty)}
+          onClick={() => {
+            if (
+              expired ||
+              window.confirm(
+                c(
+                  "Submit now? Answers can no longer be changed.",
+                  "Jetzt abgeben? Antworten können danach nicht mehr geändert werden.",
+                ),
+              )
+            ) {
+              if (expired) mutate({});
+              else lock(true);
+            }
+          }}
+        >
+          {c("Submit exam", "Klausur abgeben")}
+        </button>
+      )}
+      <Problem error={send.error} />
+    </section>
+  );
+}
+
+function MockAnswer({
+  answer,
+  item,
+  path,
+  track,
+  locked,
+  onInk,
+}: {
+  answer?: Answer;
+  item: Item;
+  path: string;
+  track: (p: Promise<void>) => void;
+  locked: boolean;
+  onInk: (value: boolean) => void;
+}) {
+  const c = useCopy();
+  const [draft, setDraft] = useState<Draft>(() => ({ ...emptyDraft(), ...answer, images: [] }));
+  const [keep, setKeep] = useState(answer?.images ?? []);
+  const revision = useRef(0);
+  const uploaded = useRef(new WeakMap<File, string>());
+  const save = useMutation({
+    scope: { id: path + "/" + item.id },
+    mutationFn: async ({
+      next,
+      retain,
+      version,
+    }: {
+      next: Draft;
+      retain: string[];
+      version: number;
+    }) => {
+      if (version !== revision.current) return;
+      if (next.markdown !== undefined || next.numeric !== undefined) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        if (version !== revision.current) return;
+      }
+      const refs = [...retain];
+      const images: File[] = [];
+      for (const file of next.images) {
+        const ref = uploaded.current.get(file);
+        if (ref) refs.push(ref);
+        else images.push(file);
+      }
+      const form = multipart({ ...next, images }, crypto.randomUUID());
+      form.set("keep_images", JSON.stringify(refs));
+      const saved = await write<Answer>(path + "/answers/" + id(item.id), form, "PUT");
+      if (images.length) {
+        if (saved?.images.length !== refs.length + images.length)
+          throw Error(c("Missing saved photo references.", "Gespeicherte Fotoreferenzen fehlen."));
+        images.forEach((file, i) => uploaded.current.set(file, saved.images[refs.length + i]));
+      }
+    },
+  });
+  function edit(next: Draft, retain = keep) {
+    setDraft(next);
+    const p = save.mutateAsync({ next, retain, version: ++revision.current });
+    void p.catch(() => {});
+    track(p);
+  }
+  return (
+    <>
+      <fieldset disabled={locked}>
+        {keep.map((url) => (
+          <div key={url} className="row">
+            <img
+              className="answer-photo"
+              src={apiUrl(url)}
+              alt={c("Saved page", "Gespeicherte Seite")}
+            />
+            <button
+              onClick={() => {
+                const refs = keep.filter((x) => x !== url);
+                setKeep(refs);
+                edit(draft, refs);
+              }}
+            >
+              {c("Remove saved photo", "Gespeichertes Foto entfernen")}
+            </button>
+          </div>
+        ))}
+        <AnswerEditor item={item} draft={draft} onChange={edit} onInk={onInk} />
+      </fieldset>
+      {save.isPending ? (
+        <small role="status">{c("Saving…", "Speichert…")}</small>
+      ) : (
+        save.isSuccess && <small>{c("Saved", "Gespeichert")}</small>
+      )}
+      <Problem error={save.error} retry={() => edit(draft)} />
+    </>
+  );
+}

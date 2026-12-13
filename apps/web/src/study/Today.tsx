@@ -11,6 +11,10 @@ const WorkedExample = lazy(() => import("./WorkedExample"));
 export function Today({ cid, go }: { cid?: string; go: Go }) {
   const c = useCopy();
   const plan = usePlan();
+  const worksheet = useMutation({
+    mutationFn: () => write<{ worksheet_id: string }>("/study/today/worksheet", { course_id: cid }),
+    onSuccess: ({ worksheet_id }) => go({ view: "worksheet", worksheetId: worksheet_id }),
+  });
   if (!plan.data) return <Loading query={plan} />;
   const courses = plan.data.courses.filter((x) => !cid || x.course_id === cid);
   const first =
@@ -21,6 +25,14 @@ export function Today({ cid, go }: { cid?: string; go: Go }) {
         {c("Today", "Heute")} · {cid ? (courses[0]?.minutes ?? 0) : plan.data.daily_minutes} min
       </h2>
       {!cid && <DailyBudget minutes={plan.data.daily_minutes} refresh={plan.refetch} />}
+      {courses.some((x) =>
+        x.entries.some((e) => e.item_ids.length && e.kind !== "mock" && e.kind !== "sealed_mock"),
+      ) && (
+        <button disabled={worksheet.isPending} onClick={() => worksheet.mutate()}>
+          {c("Print today's set", "Heutige Aufgaben drucken")}
+        </button>
+      )}
+      <Problem error={worksheet.error} />
       {!cid && (
         <div className="row">
           {courses.map((x) => (

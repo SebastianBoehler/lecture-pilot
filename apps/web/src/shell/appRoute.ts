@@ -13,6 +13,7 @@ export type AppRoute =
       activity?: { blockId: string; attemptId: string };
     }
   | { view: "attempt"; courseId: string; attemptId: string }
+  | { view: "worksheet"; worksheetId: string }
   | { view: "mock"; courseId: string; mockId: string }
   | { view: "profile" }
   | { view: "privacy" };
@@ -25,6 +26,8 @@ const COURSE_TABS: CourseTab[] = ["today", "map", "lessons", "exam", "progress"]
 export function readAppRoute(location: Pick<Location, "pathname">): AppRoute {
   const segments = location.pathname.split("/").filter(Boolean).map(decodeSegment);
   const [root, courseId, section, conceptId] = segments;
+  if (root === "worksheets" && courseId && segments.length === 2)
+    return { view: "worksheet", worksheetId: courseId };
   if (root === "profile" && segments.length === 1) return { view: "profile" };
   if (root === "privacy" && segments.length === 1) return { view: "privacy" };
   if (root !== "courses" || !courseId) return { view: "courses" };
@@ -73,6 +76,8 @@ export function routePath(route: AppRoute): string {
       return `${coursePath(route.courseId)}/materials`;
     case "attempt":
       return coursePath(route.courseId) + "/attempts/" + encodeURIComponent(route.attemptId);
+    case "worksheet":
+      return "/worksheets/" + encodeURIComponent(route.worksheetId);
     case "mock":
       return coursePath(route.courseId) + "/mocks/" + encodeURIComponent(route.mockId);
     case "lesson":
