@@ -218,14 +218,21 @@ def _numbers_in(text: str) -> list[float]:
     return found
 
 
+_ANSWER_CUE = r"(?:answer|result|solution|antwort|ergebnis|lösung|loesung)"
+
+
 def poster_leaks(texts: list[str], numbers: list[float], item: Item) -> bool:
     """Whether a rendered field names a private answer of an item."""
     answer = item.private.numeric_answer
-    if answer is not None and abs(answer) not in (0, 1):  # 0 and 1 reveal nothing
+    trivial = answer in (0, 1)  # as axis values or constants, 0 and 1 reveal nothing
+    if answer is not None and not trivial:
         seen = numbers + [n for t in texts for n in _numbers_in(t)]
         if any(math.isclose(n, answer, rel_tol=1e-9, abs_tol=1e-12) for n in seen):
             return True
-    if answer is not None and abs(answer) in (0, 1):  # the text check must not refuse them either
+    if trivial:  # ...but a caption may still not state it as the result
+        stated = re.compile(rf"{_ANSWER_CUE}\W+(?:\w+\W+){{0,4}}?{answer:g}(?![\d.,]\d)", re.I)
+        if any(stated.search(t) for t in texts):
+            return True
         item = item.model_copy(update={"private": item.private.model_copy(update={"numeric_answer": None})})  # fmt: skip
     key = next((c.text for c in item.choices if c.id == item.private.mcq_key), "")
     whole = re.compile(rf"(?<!\w){re.escape(key.strip())}(?!\w)", re.I) if key.strip() else None
