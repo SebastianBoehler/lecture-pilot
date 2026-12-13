@@ -7,7 +7,7 @@ import pytest
 
 from lecturepilot.study.items import ItemPrivate, McqChoice, RubricCriterion
 from lecturepilot.study_api.attempts import issue
-from lecturepilot.study_api.help_content import safe_first_step
+from lecturepilot.study_api.help_content import names_expression, safe_first_step
 from lecturepilot.study_api.store import StudyStore
 
 from study_api_support import FakeStructured, _item, grade_all, seed, use_models, wait_grades
@@ -186,3 +186,23 @@ def test_a_pre_commit_step_never_gives_the_answer_away():
     assert safe_first_step(item(solution=steps)) == "Write down the definition."
     leaky = "Start from 2.5 and stop.\n\nThen check.\n\nDone, it is 2.5."
     assert safe_first_step(item("numeric", leaky, numeric_answer=2.5)) is None
+
+
+def test_a_first_step_never_reveals_a_symbolic_final_answer():
+    def derivation(solution: str):
+        private = ItemPrivate(
+            worked_solution=solution,
+            criteria=[RubricCriterion(id="k1", text="result", points=1, check="result")],
+            criteria_source="reference",
+            answer_expression="2*x",
+        )
+        return _item("d", "derivation", private=private)
+
+    for leak in ("By the power rule the derivative is 2x.", "We get $f'(x) = 2 x$ here.",
+                 "Differentiate: d/dx x^2 = x + x, done for now."):  # fmt: skip
+        solution = f"{leak}\n\nCheck it at a point.\n\nSo f'(x) = 2x."
+        assert names_expression(leak, "2*x") and safe_first_step(derivation(solution)) is None
+    fine = (
+        "Recall the power rule for x^n.\n\nApply it to the square, term by term.\n\nSo f'(x) = 2x."
+    )
+    assert safe_first_step(derivation(fine)) == "Recall the power rule for x^n."
