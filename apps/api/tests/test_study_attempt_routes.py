@@ -36,6 +36,12 @@ def answer(client, course_id, attempt_id, **fields):
     )
 
 
+def reveal(client, course_id, attempt_id, confidence=3):
+    rated = client.post(url(course_id, attempt_id, "confidence"), json={"confidence": confidence})
+    assert rated.status_code == 200, rated.text
+    return client.post(url(course_id, attempt_id, "reveal"))
+
+
 def test_model_graded_attempt_runs_attempt_first(study):
     client, course_id, fake = study
     first = client.post(url(course_id), json={"item_id": "fr-one"})
@@ -112,7 +118,7 @@ def test_mcq_is_graded_at_once_and_corrected_by_choice(study):
     aid = attempt["attempt_id"]
     assert answer(client, course_id, aid, markdown="no choice").status_code == 422
     assert answer(client, course_id, aid, choice="B").status_code == 200
-    view = client.post(url(course_id, aid, "reveal")).json()
+    view = reveal(client, course_id, aid).json()
     assert view["reveal"]["correct_choice"] == "A"
     view = client.post(url(course_id, aid, "self-mark"), json={"criteria_met": []}).json()
     assert view["grade"]["grader"] == "deterministic"
@@ -132,7 +138,7 @@ def test_numeric_answers_accept_decimal_commas(study):
     client, course_id, _ = study
     aid = start(client, course_id, "num-one")["attempt_id"]
     answer(client, course_id, aid, numeric="2,5")
-    client.post(url(course_id, aid, "reveal"))
+    reveal(client, course_id, aid)
     view = client.post(url(course_id, aid, "self-mark"), json={"criteria_met": ["k1"]}).json()
     assert view["grade"]["score"] == 1 and view["grade"]["verified"]
     assert view["stage"] == "done"
@@ -153,7 +159,7 @@ def test_ordering_steps_are_opaque_and_graded_by_permutation(study):
     import json
 
     assert answer(client, course_id, aid, ordering=json.dumps(wrong)).status_code == 200
-    view = client.post(url(course_id, aid, "reveal")).json()
+    view = reveal(client, course_id, aid).json()
     assert view["reveal"]["ordering_solution"] == right
     view = client.post(url(course_id, aid, "self-mark"), json={"skip": True}).json()
     assert view["grade"]["named_error"] == "Steps out of order"
@@ -166,15 +172,23 @@ def test_help_before_commit_is_persisted_and_marks_assistance(study):
     assert hint["content_markdown"] == "What is given?" and hint["before_commit"]
     client.post(url(course_id, aid, "help"), json={"level": "cue"})
     assert len([c for c in fake.calls if c.stage == "study.hint"]) == 1  # cached per revision
-    step = client.post(url(course_id, aid, "help"), json={"level": "worked_step"}).json()
-    assert "first step" in step["content_markdown"]
+    step = client.post(url(course_id, aid, "help"), json={"level": "worked_step"})
+    assert step.status_code == 404  # a one-sentence solution has no safe first step
     view = client.get(url(course_id, aid)).json()
-    assert view["assisted"] and view["help_used"] == ["prompt", "cue", "worked_step"]
-    assert [h["level"] for h in view["help"]] == ["prompt", "cue", "worked_step"]
+    assert view["assisted"] and view["help_used"] == ["prompt", "cue"]
+    assert [h["level"] for h in view["help"]] == ["prompt", "cue"]
     answer(client, course_id, aid, markdown="x")
     late = client.post(url(course_id, aid, "help"), json={"level": "cue"})
     assert late.status_code == 409
-    example = client.post(url(course_id, aid, "help"), json={"level": "sibling_worked_example"})
+    unrated = client.post(url(course_id, aid, "help"), json={"level": "sibling_worked_example"})
+    assert unrated.status_code == 409 and unrated.json()["code"] == "confidence_required"
+    client.post(url(course_id, aid, "confidence"), json={"confidence": 2})
+    sibling = {"level": "sibling_worked_example"}
+    reserved = client.post(url(course_id, aid, "help"), json=sibling)
+    assert reserved.status_code == 404  # fr-two is its family's last fresh item
+    other = start(client, course_id, "fr-two")["attempt_id"]
+    answer(client, course_id, other, markdown="seen now")
+    example = client.post(url(course_id, aid, "help"), json=sibling)
     assert example.json()["source_item_id"] == "fr-two" and not example.json()["before_commit"]
 
 
@@ -206,7 +220,7 @@ def test_failed_grades_can_be_retried(study):
     fake.handlers["study.grade"] = broken
     aid = start(client, course_id, "fr-one")["attempt_id"]
     answer(client, course_id, aid, markdown="x")
-    client.post(url(course_id, aid, "reveal"))
+    reveal(client, course_id, aid)
     wait_grades(client)
     view = client.post(url(course_id, aid, "self-mark"), json={"criteria_met": ["k1", "k2"]}).json()
     assert view["grade"]["status"] == "failed" and view["stage"] == "graded"
@@ -223,7 +237,7 @@ def test_disagreement_is_disputed_until_resolved(study):
     aid = start(client, course_id, "fr-one")["attempt_id"]
     assert client.post(url(course_id, aid, "dispute"), json={}).status_code == 409
     answer(client, course_id, aid, markdown="x")
-    client.post(url(course_id, aid, "reveal"))
+    reveal(client, course_id, aid)
     wait_grades(client)
     view = client.post(url(course_id, aid, "self-mark"), json={"criteria_met": ["k1", "k2"]})
     grade = view.json()["grade"]
@@ -240,7 +254,7 @@ def test_learner_can_dispute_an_agreeing_grade(study):
     fake.handlers["study.grade"] = grade_all(met=True)
     aid = start(client, course_id, "fr-two")["attempt_id"]
     answer(client, course_id, aid, markdown="x")
-    client.post(url(course_id, aid, "reveal"))
+    reveal(client, course_id, aid)
     wait_grades(client)
     client.post(url(course_id, aid, "self-mark"), json={"criteria_met": ["k1", "k2"]})
     grade = client.post(url(course_id, aid, "dispute"), json={"reason": "luck"}).json()
@@ -268,9 +282,9 @@ def test_without_choices_reveal_names_the_right_option(study):
     view = client.get(url(course_id, aid)).json()
     assert view["item"]["choices"] == [] and view["variant"] == "without_choices"
     assert answer(client, course_id, aid, markdown="It is linear").status_code == 200
-    reveal = client.post(url(course_id, aid, "reveal")).json()["reveal"]
-    assert reveal["correct_choice"] == "A" and reveal["correct_choice_text"] == "Linear"
-    assert [c["id"] for c in reveal["choices"]] == ["A", "B"]
+    shown = reveal(client, course_id, aid).json()["reveal"]
+    assert shown["correct_choice"] == "A" and shown["correct_choice_text"] == "Linear"
+    assert [c["id"] for c in shown["choices"]] == ["A", "B"]
     fake.handlers["study.grade"] = grade_all(met=True)
     wait_grades(client)
     assert [c.stage for c in fake.calls] == ["study.grade"]  # rubric-graded, not by key

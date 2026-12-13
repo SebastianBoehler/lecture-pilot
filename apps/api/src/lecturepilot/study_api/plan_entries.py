@@ -41,7 +41,7 @@ def plan_inputs(store: StudyStore, at: datetime, course_ids: list[str] | None = 
             continue
         if snapshot is None:
             continue
-        state = replay(store.events(course_id), snapshot, at)
+        state = replay(store.published_events(course_id), snapshot, at)
         inputs.append(CoursePlanInput(course=course, knowledge=snapshot, state=state))
     return inputs
 

@@ -8,10 +8,13 @@ from typing import Any
 from lecturepilot.study.events import (
     AnswerCommitted,
     ConfidenceRated,
+    CorrectionSubmitted,
     CriterionVerdict,
     Graded,
     HelpOpened,
     ItemIssued,
+    ReferenceRevealed,
+    SelfMarkSkipped,
     StudyEvent,
 )
 from lecturepilot.study.knowledge import (
@@ -121,8 +124,11 @@ class Stream:
         uncertain: bool = False,
         could_not_start: bool = False,
         named_error: str | None = None,
+        finish: bool = True,
     ) -> str:
-        """Issue, optionally help, commit, rate and grade one attempt."""
+        """Issue, optionally help, commit, rate and grade one attempt. With `finish` the
+        learner also reveals, skips the self-mark and corrects a wrong answer, so the
+        attempt leaves no step open (`study.workflow`)."""
         self.events.append(
             ItemIssued(**self._base(ts, item_id, revision), attempt_id=attempt_id, mode=mode)
         )
@@ -166,7 +172,20 @@ class Stream:
                 uncertain=uncertain,
                 named_error=named_error,
             )
+        if finish:
+            self._finish(attempt_id, item_id, revision, commit_ts, wrong=bool(unmet))
         return attempt_id
+
+    def _finish(self, attempt_id: str, item_id: str, revision: int, at, *, wrong: bool) -> None:
+        later = at + timedelta(seconds=30)
+        common = {"attempt_id": attempt_id}
+        self.events.append(ReferenceRevealed(**self._base(later, item_id, revision), **common))
+        self.events.append(SelfMarkSkipped(**self._base(later, item_id, revision), **common))
+        if wrong:
+            done = at + timedelta(minutes=2)
+            self.events.append(
+                CorrectionSubmitted(**self._base(done, item_id, revision), **common, success=True)
+            )
 
     def grade(
         self,

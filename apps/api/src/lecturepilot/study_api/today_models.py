@@ -30,6 +30,8 @@ class EntryView(Wire):
     overdue_days: int | None = None
     mock_id: str | None = None  # a resume entry for an open mock: open the mock, not an item
     worksheet_id: str | None = None  # a resume entry for an open worksheet
+    # resume of an answered attempt: rate_confidence | reveal | self_mark | correct
+    stage: str | None = None
 
 
 class DisplacedView(Wire):

@@ -89,6 +89,9 @@ class AttemptRecord(StrictRecord):
     concept_ids: list[str]
     mode: IssueMode | None
     variant: IssueVariant = "standard"
+    mock_id: str | None = None  # set membership, from the issue event
+    worksheet_id: str | None = None
+    paper: bool = False
     issued_at: datetime | None
     committed_at: datetime | None
     commit_seq: int | None = None
@@ -101,6 +104,7 @@ class AttemptRecord(StrictRecord):
     confidence: int | None = None
     revealed: bool = False
     self_marked: list[str] | None = None
+    self_mark_skipped: bool = False
     outcome: AttemptOutcome = "open"
     unverified_reason: str | None = None
     verdict_source: str | None = None

@@ -1,7 +1,7 @@
 """Open one level of help on an attempt and persist the served text.
 
-Before commit: prompt, cue, sibling worked example or worked step (this item's first step);
-the attempt becomes assisted. Refused under exam conditions and in mocks and worksheets.
+Before commit: prompt, cue, sibling worked example or worked step (a safe first step of this
+item, refused when none exists); the attempt becomes assisted. Refused under exam conditions and in mocks and worksheets.
 After commit: sibling worked example or a worked step on a sibling; they never change the
 committed evidence. The `help_opened` event is appended before the text is returned.
 """
@@ -20,8 +20,10 @@ from lecturepilot.study_api.help_content import (
     choose_sibling,
     first_step,
     hint_call,
+    safe_first_step,
     worked_example_markdown,
 )
+from lecturepilot.study_api.attempts import require_confidence
 from lecturepilot.study_api.mock_store import require_no_exam_conditions
 from lecturepilot.study_api.model_seam import StudyModels
 from lecturepilot.study_api.store import StudyStore, now, read_json, write_json
@@ -44,14 +46,16 @@ def _plan(store: StudyStore, course_id: str, attempt_id: str, level: str):
         require_no_exam_conditions(store, course_id, "Help")
     elif level not in POST_COMMIT:
         raise HTTPException(409, "After the commit, help is a worked example or a worked step.")
+    else:
+        require_confidence(record)
     served = [h for h in data.state.help if h.attempt_id == attempt_id]
     sibling = None
     if level == "sibling_worked_example" or (level == "worked_step" and not before):
         sibling = choose_sibling(data, item)
         if sibling is None:
             raise HTTPException(404, "No similar worked problem is available for this item.")
-    elif level == "worked_step" and first_step(item) is None:
-        raise HTTPException(404, "This item has no worked solution to take a step from.")
+    elif level == "worked_step" and safe_first_step(item) is None:
+        raise HTTPException(404, "There is no first step to show without giving the answer away.")
     return item, before, sibling, served
 
 
@@ -78,7 +82,7 @@ async def open_help(
             f"**A worked step on a similar problem**\n\n{sibling.stem}\n\n{first_step(sibling)}"
         )
     else:
-        content = f"**First step**\n\n{first_step(item)}"
+        content = f"**First step**\n\n{safe_first_step(item)}"
     return await run_in_threadpool(
         _record, store, course_id, attempt_id, level, before, content, sibling
     )

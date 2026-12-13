@@ -26,6 +26,7 @@ from lecturepilot.study.events import (
     PlanOverridden,
     ReferenceRevealed,
     SelfMarked,
+    SelfMarkSkipped,
     StudyEvent,
 )
 from lecturepilot.study.learner_state import HelpRecord
@@ -41,6 +42,9 @@ class AttemptDraft:
     item_revision: int
     mode: str | None = None
     variant: str = "standard"
+    mock_id: str | None = None
+    worksheet_id: str | None = None
+    paper: bool = False
     issued_at: datetime | None = None
     issue_seq: int | None = None
     commit: AnswerCommitted | None = None
@@ -51,6 +55,7 @@ class AttemptDraft:
     feedback_started: bool = False
     revealed: bool = False
     self_mark: SelfMarked | None = None
+    self_mark_skipped: bool = False
     marks: list[tuple[int, GradingEvent]] = field(default_factory=list)
     correction: CorrectionSubmitted | None = None
 
@@ -121,6 +126,9 @@ def _apply(fold: Fold, seq: int, event: StudyEvent) -> None:
             item_revision=event.item_revision or 1,
             mode=event.mode,
             variant=event.variant,
+            mock_id=event.mock_id,
+            worksheet_id=event.worksheet_id,
+            paper=event.paper,
             issued_at=event.ts,
             issue_seq=seq,
         )
@@ -152,6 +160,9 @@ def _apply(fold: Fold, seq: int, event: StudyEvent) -> None:
                 draft.self_mark = event
             if isinstance(event, Graded):
                 draft.feedback_started = True
+    elif isinstance(event, SelfMarkSkipped):
+        if draft := _bound(fold, event, event.attempt_id, committed=True):
+            draft.self_mark_skipped = not draft.paper
     elif isinstance(event, CorrectionSubmitted):
         if draft := _bound(fold, event, event.attempt_id, committed=True):
             draft.correction = event

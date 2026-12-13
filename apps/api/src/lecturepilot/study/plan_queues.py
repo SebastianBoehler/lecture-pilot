@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import deque
 
-from lecturepilot.study.plan_context import CourseContext, attempt_minutes
+from lecturepilot.study.plan_context import CourseContext, attempt_minutes, correction_minutes
 from lecturepilot.study.plan_due import RULE_PRIORITY
 from lecturepilot.study.plan_models import (
     DisplacedEntry,
@@ -14,6 +14,7 @@ from lecturepilot.study.plan_models import (
 )
 from lecturepilot.study.plan_probes import ProbePlan
 from lecturepilot.study.plan_reserve import choose_review
+from lecturepilot.study.workflow import SET_MODES, workflow_stage
 
 QUEUE_ORDER = ("due", "new", "mixed")
 REPORT_DISPLACED = frozenset({"due", "new"})  # unpicked mixed items are optional fill
@@ -21,11 +22,38 @@ REPORT_DISPLACED = frozenset({"due", "new"})  # unpicked mixed items are optiona
 
 # Exam and worksheet attempts are resumed as their set (the API lists open sets), never
 # one item at a time: answering one alone would reveal its solution mid-exam.
-SET_MODES = frozenset({"mock", "sealed_mock", "worksheet"})
+
+
+def unfinished_entries(ctx: CourseContext) -> list[PlanEntry]:
+    """Answered practice whose next step is still the learner's (rate, reveal, self-mark or
+    correct): resumed by attempt id with that `stage`, before anything new."""
+    entries = []
+    for attempt in sorted(ctx.state.committed(), key=lambda a: (a.committed_at, a.attempt_id)):
+        item = ctx.knowledge.item_revision(attempt.item_id, attempt.item_revision)
+        stage = workflow_stage(attempt, item)
+        if stage is None or item is None:
+            continue
+        entries.append(
+            PlanEntry(
+                course_id=ctx.course_id,
+                kind="resume",
+                mode=attempt.mode,
+                item_ids=[item.id],
+                attempt_ids=[attempt.attempt_id],
+                concept_ids=list(item.concept_ids),
+                family_id=item.family_id,
+                est_minutes=correction_minutes(item.est_minutes) if stage == "correct" else 2,
+                hide_method_title=attempt.mode in ("review", "mixed"),
+                variant=attempt.variant,
+                stage=stage,
+                reason=f"Finish the attempt you answered: next step {stage.replace('_', ' ')}",
+            )
+        )
+    return entries
 
 
 def resume_entries(ctx: CourseContext, messages: list[str]) -> list[PlanEntry]:
-    entries = []
+    entries = unfinished_entries(ctx)
     for attempt in sorted(ctx.state.open_attempts(), key=lambda a: (a.issued_at, a.attempt_id)):
         if attempt.mode in SET_MODES:
             continue

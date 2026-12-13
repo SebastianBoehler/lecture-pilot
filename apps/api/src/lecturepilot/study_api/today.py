@@ -67,6 +67,7 @@ def entry_view(
         variant=entry.variant,
         due_on=entry.due_on,
         overdue_days=entry.overdue_days,
+        stage=entry.stage,
     )
 
 

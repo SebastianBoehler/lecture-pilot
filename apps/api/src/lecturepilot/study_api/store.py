@@ -29,6 +29,7 @@ from lecturepilot.study.ingest.records import MaterialsFile
 from lecturepilot.study.ingest.snapshot_store import read_materials, read_snapshot
 from lecturepilot.study.knowledge import Course, Item, KnowledgeSnapshot
 from lecturepilot.study.learner_state import LearnerState
+from lecturepilot.study.publish import published
 from lecturepilot.study.replay import replay
 from lecturepilot.study_api.paths import StudyPaths
 
@@ -129,9 +130,13 @@ class StudyStore:
     def events(self, course_id: str) -> list[StudyEvent]:
         return self.log(course_id).read()
 
+    def published_events(self, course_id: str) -> list[StudyEvent]:
+        """The log as learner-facing views may replay it (`study.publish`)."""
+        return published(self.events(course_id))
+
     def state(self, course_id: str, at: datetime | None = None) -> LearnerState:
         snapshot = self.require_snapshot(course_id)
-        return replay(self.events(course_id), snapshot, at or now())
+        return replay(self.published_events(course_id), snapshot, at or now())
 
     def event(self, cls: type, course_id: str, item: Item | None = None, **fields) -> StudyEvent:
         return cls(

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, Upl
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 
+from lecturepilot.study_api import attempt_review as review
 from lecturepilot.study_api import attempts as lifecycle
 from lecturepilot.study_api.answers import build_answer, image_bytes, parse_flag, read_uploads
 from lecturepilot.study_api.attempt_models import AttemptView, CorrectionResult, GradeView, HelpView
@@ -167,13 +168,13 @@ async def regrade(course_id: str, attempt_id: str, store: Store, study: Services
 
 @router.post("/{attempt_id}/dispute")
 def dispute(course_id: str, attempt_id: str, body: DisputeBody, store: Store) -> GradeView:
-    lifecycle.dispute(store, course_id, attempt_id, body.reason)
+    review.dispute(store, course_id, attempt_id, body.reason)
     return _view(store, course_id, attempt_id).grade
 
 
 @router.post("/{attempt_id}/resolve")
 def resolve(course_id: str, attempt_id: str, body: ResolveBody, store: Store) -> GradeView:
-    lifecycle.resolve(store, course_id, attempt_id, body.resolution, body.criteria_met)
+    review.resolve(store, course_id, attempt_id, body.resolution, body.criteria_met)
     return _view(store, course_id, attempt_id).grade
 
 
