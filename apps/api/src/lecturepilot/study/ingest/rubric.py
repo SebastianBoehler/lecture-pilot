@@ -12,7 +12,6 @@ from __future__ import annotations
 import hashlib
 
 from lecturepilot.study.items import RubricCriterion
-from lecturepilot.study.math_check import parse_unit
 from lecturepilot.study.math_parse import MathInputError, parse
 
 ALL = frozenset({"recall", "explain", "apply", "transfer", "discriminate"})
@@ -77,11 +76,9 @@ def final_expression(text: str | None) -> str | None:
 
 
 def answer_unit(text: str | None) -> str | None:
+    """The reference unit as written. An unreadable unit is kept (never dropped: a bare
+    number would then pass); the exact check defers it to the rubric grader."""
     if not text or not text.strip():
-        return None
-    try:
-        parse_unit(text)
-    except MathInputError:
         return None
     return text.strip()
 

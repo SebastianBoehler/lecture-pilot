@@ -124,3 +124,15 @@ def test_tiny_and_zero_quantities_use_scale_aware_tolerances():
     assert check_quantity("0 m", 0.0, None, "m").result == "equal"
     assert check_quantity("5 m", 0.0, None, "m").result == "different"
     assert check_quantity("1e-30 m", 0.0, None, "m").result == "inconclusive"
+
+
+def test_an_unreadable_reference_unit_defers_instead_of_dropping_the_unit():
+    from lecturepilot.study.ingest.rubric import answer_unit
+
+    assert answer_unit("m·s⁻²") == "m·s⁻²"
+    assert check_quantity("9.81 m/s^2", 9.81, None, "m·s⁻²").result == "equal"
+    assert check_quantity("9.81", 9.81, None, "m·s⁻²").reason == "missing unit"
+    assert answer_unit("Newton-Meter ✓") == "Newton-Meter ✓"  # kept: invalid, not absent
+    assert answer_unit("  ") is None
+    for given in ("9.81", "9.81 N m"):
+        assert check_quantity(given, 9.81, None, "Newton-Meter ✓").result == "inconclusive"

@@ -45,6 +45,8 @@ PIECEWISE = (sympy.Abs,)
 DEFAULT_RELATIVE_TOLERANCE = 0.005  # rounded numeric answers; an item tolerance wins
 ZERO_SCALE = 1e-12  # below this a nonzero answer to a zero reference is not decided
 MAX_UNIT_POWER = 4
+_SUPERSCRIPT = re.compile("⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+")
+_SUPER_DIGITS = str.maketrans("⁻⁰¹²³⁴⁵⁶⁷⁸⁹", "-0123456789")
 _UNIT_WORD = re.compile(r"[A-Za-zµμΩ°%]+")
 
 Result = Literal["equal", "different", "inconclusive", "invalid"]
@@ -158,6 +160,10 @@ def check_quantity(
         return MathCheck("invalid", "the final answer is not a real number")
     magnitude = float(sympy.re(value))
     if unit:
+        try:
+            parse_unit(unit)
+        except MathInputError:  # an unreadable reference unit: the rubric grader decides
+            return MathCheck("inconclusive", "reference unit not checkable")
         if not unit_text:
             return MathCheck("different", "missing unit")
         try:
@@ -222,8 +228,9 @@ def parse_unit(text: str):
     norm = text.strip()
     for old, new in (("°C", "degC"), ("°F", "degF"), ("°", "deg"), ("Ω", "ohm"), ("%", "percent")):
         norm = norm.replace(old, new)
-    for old, new in (("µ", "u"), ("μ", "u"), ("·", "*"), ("²", "^2"), ("³", "^3"), ("⁻¹", "^-1")):
+    for old, new in (("µ", "u"), ("μ", "u"), ("·", "*"), ("⋅", "*")):
         norm = norm.replace(old, new)
+    norm = _SUPERSCRIPT.sub(lambda m: "^" + m.group().translate(_SUPER_DIGITS), norm)
     norm = norm.replace("**", "^")
     if len(norm) > 60 or not re.fullmatch(r"[A-Za-z0-9^*/() \-]+", norm):
         raise MathInputError("unreadable unit")
