@@ -1,6 +1,17 @@
 import { it, expect, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
-import { mock as baseMock, submitted, open, root, item, attempt, grade, reveal } from "./testStudy";
+import {
+  mock as baseMock,
+  submitted,
+  open,
+  root,
+  item,
+  attempt,
+  grade,
+  reveal,
+  entry,
+  allocation,
+} from "./testStudy";
 
 it("records inability to start without sending an answer or revealing feedback", async () => {
   const { click } = open(root + "/attempts/a", (url, method, body) => {
@@ -157,4 +168,41 @@ it("lets the learner retry a failed photo restore without editing the saved text
   await click("Try again");
   await waitFor(() => expect(restore).toHaveBeenCalledTimes(2));
   expect(screen.getByLabelText("Your answer")).toHaveValue("saved text");
+});
+it("goes from a finished result straight into the next planned question", async () => {
+  const next = {
+    ...entry,
+    entry_id: "2",
+    kind: "placement",
+    mode: "placement",
+    item_id: "i2",
+    attempt_ids: [],
+    hide_method_title: false,
+    text: { code: "placement", params: { title: "Slopes", step: 2, of: 3 } },
+  };
+  const posted: unknown[] = [];
+  const { click } = open(root + "/attempts/a", (url, method, body) => {
+    if (url === "/study/today")
+      return {
+        courses: [
+          { ...allocation, next_action: { kind: "entry", entry_id: "2" }, entries: [next] },
+        ],
+      };
+    if (method === "POST") {
+      posted.push(body);
+      return { ...attempt, attempt_id: "b" };
+    }
+    if (url.endsWith("/attempts/b")) return { ...attempt, attempt_id: "b" };
+    return {
+      ...attempt,
+      stage: "done",
+      reveal,
+      self_mark: "saved",
+      grade,
+      correction_allowed: false,
+    };
+  });
+  await click("Next step");
+  expect(await screen.findByText("Commit answer")).toBeVisible();
+  expect(posted).toEqual([expect.objectContaining({ entry_id: "2", item_id: "i2" })]);
 });

@@ -180,3 +180,15 @@ it("focuses the first choice of a multiple-choice item and needs a choice to com
   expect(screen.getByRole("button", { name: "Commit answer" })).toBeEnabled();
   vi.unstubAllGlobals();
 });
+
+it("commits with Ctrl+Enter even when focus fell back to the page", async () => {
+  const calls: string[] = [];
+  const { user } = open(path, (url) => {
+    calls.push(url);
+    return url.endsWith("/answer") ? committed : attempt;
+  });
+  await user.click(await screen.findByRole("radio", { name: "Increasing" }));
+  (document.activeElement as HTMLElement).blur();
+  await user.keyboard("{Control>}{Enter}{/Control}");
+  await waitFor(() => expect(calls.filter((s) => s.endsWith("/answer"))).toHaveLength(1));
+});

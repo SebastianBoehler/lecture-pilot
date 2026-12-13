@@ -77,16 +77,21 @@ export function ResponseForm({
   const canCommit = hasAnswer(draft) && !ink && (!needsChoice || !!draft.choice);
   const send = () => commit(multipart(draft, a.attempt_id));
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+  useEffect(() => {
+    // Ctrl/Cmd+Enter commits from the answer or the page itself (focus drops to the body after
+    // moving an ordering step); the tutor's own text box keeps its Enter.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
+      const target = event.target as Node;
+      if (target !== document.body && !box.current?.contains(target)) return;
+      event.preventDefault();
+      if (canCommit && !disabled) send();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
   return (
-    <fieldset
-      ref={box}
-      disabled={disabled || hint.isPending || loading}
-      onKeyDown={(event) => {
-        if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
-        event.preventDefault();
-        if (canCommit && !disabled) send();
-      }}
-    >
+    <fieldset ref={box} disabled={disabled || hint.isPending || loading}>
       <AnswerEditor
         item={a.item}
         variant={a.variant}

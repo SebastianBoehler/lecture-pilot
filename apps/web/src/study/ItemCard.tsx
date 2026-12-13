@@ -15,6 +15,7 @@ import { registerTarget } from "./canvasTargets";
 import { Sources } from "./Tutor";
 import { Feedback, Submitted } from "./Feedback";
 import { clearDraft } from "./drafts";
+import { markContinue } from "./continueFlag";
 import { useExams } from "./MockGate";
 
 export default function ItemCard({
@@ -161,6 +162,7 @@ export default function ItemCard({
             const level = Number(event.key);
             if (!(level >= 1 && level <= 4) || event.metaKey || event.ctrlKey || event.altKey)
               return;
+            if (action.isPending || event.repeat) return event.preventDefault(); // one rating
             event.preventDefault();
             action.mutate({ step: "confidence", body: { confidence: level } });
           }}
@@ -207,10 +209,12 @@ export default function ItemCard({
           }
           finish={
             <button
+              className="primary-button"
               onClick={() => {
                 if (lesson) return go({ view: "lesson", courseId: cid, conceptId: lesson }, true);
                 if (a.worksheet_id) return go({ view: "worksheet", worksheetId: a.worksheet_id });
                 if (a.mock_id) return go({ view: "mock", courseId: cid, mockId: a.mock_id });
+                markContinue(cid);
                 go({ view: "course", courseId: cid, tab: "today" });
               }}
             >

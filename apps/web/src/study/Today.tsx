@@ -1,9 +1,10 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { usePlanText } from "../i18n/planNotes";
 import type { Go } from "../shell/appRoute";
 import { write } from "./api";
 import { IssueProblem } from "./IssueProblem";
+import { takeContinue } from "./continueFlag";
 import { PlanSets, setMode } from "./PlanSets";
 import { PlanHero, StartBar } from "./PlanHero";
 import { PlanDetails, useEntryText } from "./PlanDetails";
@@ -29,6 +30,7 @@ export function Today({ cid, go }: { cid?: string; go: Go }) {
             go={go}
             refresh={plan.refetch}
             date={plan.data.date}
+            fresh={!plan.isFetching}
           />
         </section>
       ))}
@@ -50,12 +52,14 @@ function Next({
   go,
   refresh,
   date,
+  fresh,
 }: {
   day: Allocation;
   global: boolean;
   go: Go;
   refresh: () => unknown;
   date: string;
+  fresh: boolean;
 }) {
   const c = useCopy(),
     text = usePlanText();
@@ -129,6 +133,21 @@ function Next({
     if (entry?.worked_example_item_id) return show(true);
     if (entry) start(entry);
   }
+  // "Next step" on a result goes straight into the next plain question; a lesson, example,
+  // exam, set or the end of today's work is shown here first.
+  const direct =
+    action?.kind === "entry" &&
+    !action.beyond_today &&
+    !action.attempt_id &&
+    !day.reentry &&
+    entry &&
+    !entry.worked_example_item_id &&
+    entry.text.code !== "learn_lesson" &&
+    !["lesson", "mock", "sealed_mock", "error_review"].includes(entry.kind);
+  useEffect(() => {
+    if (!fresh || !takeContinue(cid) || !direct || !entry) return;
+    start(entry);
+  });
   const below = (
     <>
       <PlanDetails day={day} go={go} entries={more.data?.entries} />
