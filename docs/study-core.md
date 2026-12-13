@@ -77,8 +77,10 @@ Per criterion and per concept, evidence states (the ONLY source of mastery label
 (two one-sleep mastery steps, below) → `relearning` after a later verified unaided failure
 (prior successes preserved in history).
 
-One-sleep rule (`evidence.after_sleep`): a step counts only on a later local day (the
-settings timezone) **and** at least 12 h after the previous step, so a 23 h next-morning pass
+One-sleep rule (`evidence.after_sleep`): a step counts only on a later study day **and** at
+least 12 h after the previous step. Each commit records its study day and zone
+(`answer_committed.study_day`), so a later zone change never moves past work; plans use the
+settings zone only, so a 23 h next-morning pass
 counts and same-day repeats never do. The epoch starts at the first observation or the last
 unaided failure. Step 1 is a fresh unaided pass one sleep after that start; step 2 is a pass on
 a distinct item one sleep after step 1, with at least one of the two applied/exam-style
@@ -94,7 +96,9 @@ Rules: a pass needs a grade that is not `uncertain` and not disputed (owner/mode
 flags a dispute; resolution is explicit and recorded). Help opened before commit makes the
 attempt assisted: it can reach `supported`, never independent credit. A hint tomorrow neither
 erases nor promotes yesterday's pass. Repeating the same item never gives independent credit.
-Self-marks schedule practice and are shown with provenance. "I know this" never counts.
+Self-marks schedule practice and are shown with provenance. "I know this" never counts, nor
+does the learner's own overturn or owner grade without a machine grade ("owner judgement
+only": shown and scheduled, never credited).
 
 Replay order and binding: events are ordered by timestamp, then log order, and that position
 (`seq`) decides every comparison (commit order, exposure before commit, dispute after
@@ -181,7 +185,7 @@ error log (named errors with links), coverage by exam weight (observed, no readi
   attempt; a started paper resumes only outstanding items, flagged ones are left out with a
   message, and the paper preempts optional placement in its window.
 - Placement (`plan_placement.py`): a system-bounded diagnostic, never a learner decision. At
-  most 8 probes and 20 minutes, short recall forms only (≤ 6 min, never long past-paper
+  most 8 probes and 20 minutes (reserved at issue, from plan entries only), short recall forms only (≤ 6 min, never long past-paper
   tasks), one unaided item per concept at or above the median weight, preferring items whose
   family keeps a fresh sibling. It alternates with acquisition, stops after 3 misses in a row
   and ends once other work was committed on an earlier day.

@@ -166,12 +166,14 @@ def test_semantic_criterion_ids_and_checked_metadata():
     raw = [
         {"text": "Picks  the model", "points": 1, "check": "reasoning", "facet": "discriminate",
          "required": True},
-        {"text": "picks the MODEL", "points": 1, "check": "result", "facet": "transfer",
+        {"text": "Picks the  model", "points": 1, "check": "result", "facet": "transfer",
          "required": False},
     ]  # fmt: skip
     first = rubric(raw, "recall", ["a"], keyed=False)
-    assert first[0].id == criterion_id("Picks the model", set())  # whitespace and case
+    assert first[0].id == criterion_id("Picks the model", set())  # whitespace only
     assert first[1].id == first[0].id + "-2"
+    # case is meaning in notation: 1 mW is not 1 MW
+    assert criterion_id("Power is 1 mW", set()) != criterion_id("Power is 1 MW", set())
     assert [c.facet for c in first] == ["recall", "recall"]  # a recall form shows recall
     assert [c.check for c in first] == ["reasoning", "reasoning"]  # no key, no result
     assert [c.concept_id for c in first] == ["a", "a"] and not first[1].required

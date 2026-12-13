@@ -25,7 +25,7 @@ KEYED_FORMS = frozenset({"mcq", "numeric", "ordering"})
 
 
 def criterion_id(text: str, taken: set[str]) -> str:
-    norm = " ".join(text.split()).casefold()
+    norm = " ".join(text.split())  # case is meaning in notation (mW vs MW)
     base = "c-" + hashlib.sha256(norm.encode("utf-8")).hexdigest()[:10]
     cid, n = base, 1
     while cid in taken:

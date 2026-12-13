@@ -31,12 +31,13 @@ cited page), DAG quarantine of cycle-closing edges with the cycle as reason, exa
 gap checks (anchors cite provided excerpts, criterion points sum to item points, MCQ has one
 key among ≥2 distinct choices, numeric answers parse) and item revisions.
 
-**Rubrics** (`rubric.py`). Criterion ids are digests of the normalised text (`c-<sha256[:10]>`),
+**Rubrics** (`rubric.py`). Criterion ids are digests of the whitespace-normalised text (case kept: `mW` is not `MW`; `c-<sha256[:10]>`),
 so an unchanged rubric keeps its ids and a changed meaning gets a new id; stored items keep
 their positional ids. Model metadata is checked against the form: only keyed forms (choice,
 number, expression, order) keep `result` criteria, each form admits only the facets it can
-show (else the form's default facet), a unit or final expression that the bounded math
-parser cannot read is dropped (never `sympify` or `eval` on text), and a rubric with no
+show (else the form's default facet), a final expression the bounded math parser cannot
+read is dropped (never `sympify` or `eval` on text), an unreadable reference unit is kept
+and defers its result criterion to the grader (a bare number never passes), and a rubric with no
 required criterion counts every criterion as required. Generated gap items
 (`gaps-v2`) carry the same metadata.
 
