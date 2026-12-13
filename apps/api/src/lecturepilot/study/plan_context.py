@@ -14,6 +14,8 @@ from lecturepilot.study.plan_models import CoursePlanInput
 from lecturepilot.study.plan_pace import Pace, correction_minutes, finish_pace, work_minutes
 from lecturepilot.study.workflow import workflow_stage
 
+WEAK_STATES = frozenset({"needs_work", "relearning"})
+
 LESSON_MINUTES = 8
 RETENTION_HORIZON_DAYS = 30  # keep mastered material at least this long (no exam date)
 HISTORY_DAYS = 7  # recent committed work that breaks daily queue ties
@@ -185,6 +187,29 @@ class CourseContext:
 
     def evidence(self, concept_id: str) -> float:
         return EVIDENCE_VALUE[self.concept_state(concept_id)]
+
+    def weak_facets(self, concept_ids) -> set[str]:
+        """Facets (recall, explain, apply, ...) whose verified evidence on these concepts is a
+        failure (`needs_work`, `relearning`). Legacy evidence without facets says nothing."""
+        return {
+            facet
+            for c in concept_ids
+            for facet, track in self.state.facets.get(c, {}).items()
+            if facet != "unknown" and track.state in WEAK_STATES
+        }
+
+    def weak_criteria(self, family_id: str) -> set[str]:
+        """Criteria of this family the learner last failed."""
+        tracks = self.state.criteria.get(family_id, {})
+        return {cid for cid, track in tracks.items() if track.state in WEAK_STATES}
+
+    def weakness(self, item: Item, concept_ids) -> tuple[int, int]:
+        """How many weak facets and failed criteria an item checks (more: practise it first)."""
+        criteria = {c.id for c in item.private.criteria}
+        return (
+            len(item.facets & self.weak_facets(concept_ids)),
+            len(criteria & self.weak_criteria(item.family_id)),
+        )
 
     def weight(self, concept_id: str) -> float:
         return self._weights.get(concept_id, 0.0)

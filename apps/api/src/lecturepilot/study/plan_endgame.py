@@ -88,7 +88,7 @@ def mock_exam(ctx: CourseContext, minutes: int, taken: set[str]) -> PlanEntry | 
 
 
 def error_review(ctx: CourseContext, minutes: int) -> PlanEntry | None:
-    """Optional recap of named errors not re-practiced since; only in leftover minutes."""
+    """Optional recap of named errors not solved since; only in leftover minutes."""
     if not ctx.cal.endgame or minutes < ERROR_REVIEW_MINUTES:
         return None
     seen: set[str] = set()
@@ -99,10 +99,11 @@ def error_review(ctx: CourseContext, minutes: int) -> PlanEntry | None:
             continue
         if any(
             later.family_id == attempt.family_id
+            and later.full_credit
             and (later.commit_seq or 0) > (attempt.commit_seq or 0)
             for later in ctx.evidence_attempts
         ):
-            continue  # practised again since: the recap is done
+            continue  # solved since: the recap is done (a later miss keeps it)
         seen.add(attempt.named_error)
         picked.append(attempt)
         if len(picked) == limit:
@@ -140,7 +141,10 @@ def mixed_entries(ctx: CourseContext, taken: set[str], busy: set[str]) -> list[P
     def need(i: Item) -> float:
         return sum(ctx.weight(c) * (1 - ctx.evidence(c)) for c in i.concept_ids)
 
-    pool.sort(key=lambda i: (i.origin != "past_exam", -need(i), i.id))
+    def weak(i: Item) -> int:
+        return ctx.weakness(i, i.concept_ids)[0]
+
+    pool.sort(key=lambda i: (i.origin != "past_exam", -need(i), -weak(i), i.id))
     picked: list[Item] = []
     spent = set(taken)
     covered = set(busy) | ctx.touched_today()  # so replanning cannot drain the bank

@@ -6,7 +6,9 @@
 - Worked examples prefer items whose solution was already exposed (showing it again costs no
   freshness); otherwise a fresh item whose family keeps another fresh one; otherwise none
   (the lesson page comes first).
-- A review must cover the concepts it was scheduled for. It prefers a fresh sibling, then a
+- A review must cover the concepts it was scheduled for. Among equally authentic items it
+  prefers one that checks the learner's weak facets and failed criteria. It prefers a fresh
+  sibling, then a
   fresh item of another family of the same concepts (one that keeps a spare, else the last
   fresh item of a family nobody has attempted yet: it has no delayed check to reserve for),
   then a repeat; a same-day rehearsal (exam eve) accepts only a fresh item.
@@ -52,10 +54,14 @@ def choose_example(
     return fresh[0] if fresh else None
 
 
-def _fresh_rank(variant: str):
+def _fresh_rank(ctx: CourseContext, schedule: FamilySchedule):
+    """Authentic first (never traded away), then the item that checks what went wrong: the
+    learner's weak facets on these concepts, then the criteria they failed in this family."""
+
     def rank(i: Item) -> tuple:
-        no_choices = variant == "without_choices" and i.form == "mcq"
-        return (no_choices, not i.authentic, not i.applied, i.est_minutes, i.id)
+        no_choices = schedule.variant == "without_choices" and i.form == "mcq"
+        facets, criteria = ctx.weakness(i, schedule.concept_ids)
+        return (no_choices, not i.authentic, -facets, -criteria, not i.applied, i.est_minutes, i.id)
 
     return rank
 
@@ -78,7 +84,7 @@ def choose_review(
         ]
     if not covering and not others:
         covering = same  # nothing covers every scheduled concept: stay within the family
-    rank = _fresh_rank(schedule.variant)
+    rank = _fresh_rank(ctx, schedule)
     fresh_same = sorted((i for i in covering if ctx.fresh(i.id)), key=rank)
     if fresh_same:
         return fresh_same[0], True

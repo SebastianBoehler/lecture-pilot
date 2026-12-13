@@ -164,7 +164,9 @@ error log (named errors with links), coverage by exam weight (observed, no readi
   sole verdict and ticks exactly the rubric gets the success gap);
   low-confidence correct (esp. MCQ, also when assisted) → revisit without choices (the issued
   variant is persisted and resumes keep it); success → the next check by phase (see Pace); a
-  fresh sibling preferred over the same item; every concept
+  fresh sibling preferred over the same item, and among equally authentic ones the item that
+  checks the learner's weak facets (`needs_work`/`relearning` facet tracks) and failed
+  criteria (mixed work breaks ties the same way); every concept
   with any pass gets one retrieval in [exam−3d, exam−1d] when time allows; never schedule past
   the exam — clip to the last study day and record the actual gap (never past it).
 - New work priority: `exam_weight × (1 − evidence) × prerequisites_ready`; two failures on a
@@ -178,7 +180,8 @@ error log (named errors with links), coverage by exam weight (observed, no readi
 - Phase share: mixed exam-style items rise as the exam approaches; endgame (last ~20% of the
   runway): timed mock from past-exam blueprint (20–90 min of timed work, review time on top;
   the reason says when no past-exam item was available and how much exam weight it covers),
-  error-log review only in leftover minutes for errors not practised since, sealed paper 3–5
+  error-log review only in leftover minutes for errors not solved since (a later miss keeps
+  them), sealed paper 3–5
   days before the exam under exam conditions, light final review (new work capped at 20% of
   the last day, no mixed share).
 - Sealed paper: the sealed items anchored to one sealed material, in page order. It starts with

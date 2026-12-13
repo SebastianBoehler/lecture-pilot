@@ -40,7 +40,7 @@ def test_an_assisted_placement_pass_still_gets_the_lesson() -> None:
 def test_a_failed_worksheet_probe_gets_the_lesson_and_counts_as_placement() -> None:
     s = Stream()
     planned = {"worksheet_id": "w1", "entry_mode": "placement"}
-    s.attempt("w", "a1", T0, mode="worksheet", issue=planned, met=None, unmet=("k1",))
+    s.attempt("w", "a1", T0, mode="worksheet", issue=planned, met=(), unmet=("k1",))
     assert "a" in taught_next(s)
     result = plan_one(s, kb(), course(None), T0 + timedelta(hours=1), minutes=240)
     probes = [e for e in [*result.entries, *result.more] if e.kind == "placement"]
@@ -50,12 +50,21 @@ def test_a_failed_worksheet_probe_gets_the_lesson_and_counts_as_placement() -> N
 def test_a_worksheet_item_planned_as_new_work_counts_as_taught() -> None:
     s = Stream()
     planned = {"worksheet_id": "w1", "entry_mode": "new"}
-    s.attempt("w", "a1", T0, mode="worksheet", issue=planned, met=None, unmet=("k1",))
+    s.attempt("w", "a1", T0, mode="worksheet", issue=planned, met=(), unmet=("k1",))
     assert "a" not in taught_next(s)
 
 
 def test_a_legacy_worksheet_failure_no_longer_skips_teaching() -> None:
     s = Stream()
-    s.attempt("w", "a1", T0, mode="worksheet", issue={"worksheet_id": "w1"}, met=None,
+    s.attempt("w", "a1", T0, mode="worksheet", issue={"worksheet_id": "w1"}, met=(),
               unmet=("k1",))  # fmt: skip
     assert "a" in taught_next(s)
+
+
+def test_a_practice_exam_first_teaches_what_it_missed_and_tests_out_what_it_passed() -> None:
+    """Starting with a whole practice exam is a wide diagnostic: misses get lessons."""
+    s = Stream()
+    s.attempt("m1", "a1", T0, mode="mock", issue={"mock_id": "m"}, met=(), unmet=("k1",))
+    s.attempt("m2", "b1", T0, mode="mock", issue={"mock_id": "m"})
+    taught = taught_next(s)
+    assert "a" in taught and "b" not in taught
