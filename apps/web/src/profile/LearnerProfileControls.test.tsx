@@ -23,7 +23,7 @@ const profile: LearnerProfile = {
 
       files: [
         {
-          path: "lectures/lecture-01/canvas/student/summary.md",
+          path: "summary.md",
           size_bytes: 12,
           content: "# Summary",
         },
@@ -108,7 +108,7 @@ describe("LearnerProfileControls", () => {
 
     expect(screen.getByText("Prefers short summaries.")).toBeInTheDocument();
     expect(screen.getByText("Needs more Bayes examples.")).toBeInTheDocument();
-    expect(screen.getByText("lecture-01 · summary.md")).toBeInTheDocument();
+    expect(screen.getByText("summary.md")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /remove analogy/i }));
     expect(removePreference).toHaveBeenCalledWith("analogy");
     await user.click(screen.getByRole("button", { name: /clear course memory/i }));
