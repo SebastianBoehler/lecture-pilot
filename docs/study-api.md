@@ -23,7 +23,8 @@ variant: standard|without_choices, ordering_steps?: [{id, text}]}`.
   Review, mixed, worksheet, mock and sealed-mock views carry `family_id: null`, no concept
   ids and no anchors. A `without_choices` MCQ carries no choices. An ordering item (only
   when its solution states an order of unique step labels) carries `ordering_steps`
-  (shuffled per attempt, opaque ids) and no subparts. Anchors never hit solution/sealed files.
+  (shuffled per attempt, opaque ids) and no subparts. Anchors never hit solution/sealed files. An attempt's item carries `anchors` only after the
+  reveal (empty before; sources point at the answer).
 - `Anchor {material_digest, page, page_end?, path?}` is an in-app reference; there are no
   external links anywhere.
 
@@ -192,8 +193,9 @@ results?:[AttemptView], summary?, selection_note, worked_example_ids[]}`. `items
   optional `POST /mocks/{mid}/items/{item_id}/photo` multipart `images[]` → `AttemptView`
   (background model grade after the self-grade, else 409 `self_grade_required`; agreement
   verifies it, disagreement is disputed). 409 `grading_in_progress`; ≤ 8 photos in total.
-- `GET /mocks/{mid}/pdf` and `/solutions/pdf` (`?format=html`; see PDFs). Browser mocks:
-  solutions after submit. Paper: solutions before `finish` make every attempt assisted.
+- `GET /mocks/{mid}/pdf` and `/solutions/pdf` (`?format=html`; see PDFs). Solutions, in
+  either format, return 409 `{code: finish_required}` until the set is submitted (browser) or
+  finished (paper); the same holds for worksheets.
 - `GET /mocks/{mid}/images/{name}` → draft images.
 - `summary {items, graded_items, score, max_score, verified_score, self_graded_score,
 by_concept:[{concept_id, title, score, max_score, items, named_errors[]}],

@@ -3,8 +3,9 @@
 A set issues one attempt per item up front. Paper sets are committed by `finish` (empty
 answers marked as paper, confidence per item, then reveal); browser mocks by `submit`
 (autosaved drafts, confidence, reveal). Afterwards each item is self-graded against its
-criteria and may get a photo for a model second opinion. Opening the solution sheet is
-logged as `help_opened(solution)`: before the set is closed it makes every attempt assisted.
+criteria and may get a photo for a model second opinion. The solution sheet opens only once
+the set is finished (409 `finish_required` before), and opening it is logged as post-commit
+`help_opened(solution)`.
 
 Both ends of a set are resumable. Creation writes the set record with pre-assigned attempt
 ids (`issuing`) before issuing them; closing writes `closing_at` with the frozen answers and
@@ -154,30 +155,35 @@ def add_photos(
     return attempt_id
 
 
+def require_finished(record: PaperSet) -> None:
+    """Solutions come after the work: the sheet opens only once the set is finished."""
+    if not record.closed:
+        raise Conflict(
+            "Solutions open after you finish. Finish the set first.",
+            code="finish_required",
+        )
+
+
 def log_solutions(store: StudyStore, course_id: str, record: PaperSet) -> bool:
-    """Log opening the solution sheet once per phase; returns whether the record changed."""
-    before = not record.closed
-    if (record.solutions_opened_before if before else record.solutions_opened_after) is not None:
+    """Log opening the solution sheet of a finished set once; returns whether it changed."""
+    require_finished(record)
+    if record.solutions_opened_after is not None:
         return False
     with store.lock(course_id):
         data = load(store, course_id)
         for item_id in record.item_ids:
             attempt_id = record.attempts[item_id]
             attempt = data.record(attempt_id)
-            if (attempt.committed_at is None) != before:
+            if attempt.committed_at is None:
                 continue
             event = store.event(
                 HelpOpened,
                 course_id,
                 data.item_of(attempt),
                 level="solution",
-                before_commit=before,
+                before_commit=False,
                 attempt_id=attempt_id,
             )
             store.append(course_id, event)
-    stamp = now()
-    if before:
-        record.solutions_opened_before = stamp
-    else:
-        record.solutions_opened_after = stamp
+    record.solutions_opened_after = now()
     return True
