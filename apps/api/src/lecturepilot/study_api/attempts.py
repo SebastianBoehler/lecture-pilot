@@ -238,6 +238,8 @@ def self_mark(
             raise HTTPException(409, "The criteria are shown after the reveal.")
         if record.self_marked is not None or record.self_mark_skipped:
             raise HTTPException(409, "This attempt was already self-marked.")
+        if record.keyed:
+            raise HTTPException(409, "The answer key already settled this attempt.")
         item = data.item_of(record)
         if criteria_met is None:
             if record.paper:

@@ -2,7 +2,8 @@
 
 The learner's criterion checklist is an independent calibration signal, so a machine grade
 (and any dispute or resolution of it) is held back until the attempt's self-mark is saved or
-explicitly skipped. Every projection (attempt and grade views, set results, progress,
+explicitly skipped. A certain answer-key grade (MCQ, ordering, exact numeric) is released at
+once: the key settled the attempt, so there is no self-mark to protect. Every projection (attempt and grade views, set results, progress,
 diagnostics, the planner) replays `published(events)`, so the result is released to all of
 them at once. A skip never releases a paper attempt: paper evidence needs the self-grade.
 The raw log stays authoritative for writers (grade jobs, adjudication checks).
@@ -30,8 +31,14 @@ def released_attempts(events: list[StudyEvent]) -> set[str]:
     for event in events:
         if isinstance(event, ItemIssued) and event.paper:
             paper.add(event.attempt_id)
-        elif isinstance(event, SelfMarked) or (
-            isinstance(event, AnswerCommitted) and event.could_not_start
+        elif (
+            isinstance(event, SelfMarked)
+            or (isinstance(event, AnswerCommitted) and event.could_not_start)
+            or (
+                isinstance(event, Graded)
+                and event.grader == "deterministic"
+                and not event.uncertain
+            )
         ):
             released.add(event.attempt_id)
         elif isinstance(event, SelfMarkSkipped) and event.attempt_id not in paper:

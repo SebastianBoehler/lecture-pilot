@@ -52,7 +52,7 @@ export function Feedback({
   const c = useCopy();
   const client = useQueryClient();
   const [met, setMet] = useState<string[]>(a.criteria_met ?? []);
-  const saved = a.self_mark === "saved" || a.self_mark === "skipped";
+  const saved = a.self_mark !== "pending";
   const gradePath = path + "/grade";
   const polling = saved && (!a.grade || a.grade.status === "pending" || a.grade.withheld);
   const query = useJob<Grade>(gradePath, (g) => !g.withheld && g.status === "pending", polling);

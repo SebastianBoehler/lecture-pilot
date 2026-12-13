@@ -1,7 +1,7 @@
 """The learner's next required step on a committed practice attempt (pure, from replay).
 
 An answered attempt is rated for confidence, then revealed, then self-marked (or the
-self-mark is skipped), and a wrong result is corrected once (a wrong MCQ choice until the
+self-mark is skipped; an attempt the answer key settled needs none), and a wrong result is corrected once (a wrong MCQ choice until the
 right option is chosen). Attempts of mocks and worksheets finish through their set.
 """
 
@@ -35,6 +35,15 @@ def correction_due(record: AttemptRecord, item: Item | None) -> bool:
     return item.form == "mcq" and not record.correction_success
 
 
+def self_mark_due(record: AttemptRecord) -> bool:
+    return not (
+        record.could_not_start
+        or record.keyed
+        or record.self_marked is not None
+        or record.self_mark_skipped
+    )
+
+
 def workflow_stage(record: AttemptRecord, item: Item | None) -> WorkflowStage | None:
     if record.committed_at is None or in_set(record):
         return None
@@ -42,7 +51,7 @@ def workflow_stage(record: AttemptRecord, item: Item | None) -> WorkflowStage | 
         if not record.could_not_start and record.confidence is None:
             return "rate_confidence"
         return "reveal"
-    if not record.could_not_start and record.self_marked is None and not record.self_mark_skipped:
+    if self_mark_due(record):
         return "self_mark"
     return "correct" if correction_due(record, item) else None
 
@@ -51,6 +60,6 @@ def review_pending(record: AttemptRecord, item: Item | None) -> bool:
     """An attempt of a closed set that still waits for its self-grade or a due correction."""
     if record.committed_at is None:
         return True
-    if not record.could_not_start and record.self_marked is None and not record.self_mark_skipped:
+    if self_mark_due(record):
         return True
     return correction_due(record, item)

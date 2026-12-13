@@ -93,7 +93,7 @@ Settings, overrides, `GET /study/today` and `POST /study/today/more` are specifi
 - `GET /attempts/{aid}` → `AttemptView {attempt_id, course_id, stage, mode, variant, item:
 ItemView, help_used:[level], help:[{level, content_markdown, source_item_id?,
 before_commit, at}], answer?: {markdown, images:[url], choice?, numeric?, ordering?,
-could_not_start}, confidence?, reveal?, criteria_met?, self_mark: pending|saved|skipped,
+could_not_start}, confidence?, reveal?, criteria_met?, self_mark: pending|saved|skipped|not_needed,
 grade?, correction?: {markdown, choice?, success, feedback_markdown}, correction_allowed,
 assisted, paper, mock_id?, worksheet_id?, issued_at, committed_at?}`.
   Stages: `issued` → `committed` → `rated` (confidence given, could-not-start, or paper) →
@@ -116,12 +116,14 @@ option_explanations?, correct_choice?, correct_choice_text?, choices? (MCQ optio
 for `without_choices`), numeric_answer?, ordering_solution?: [step id]}`; starts grading.
   409 `{code: "confidence_required"}` for an answered attempt outside a set until rated.
 - `POST /attempts/{aid}/self-mark` `{criteria_met[]}` or `{skip: true}` → `AttemptView`.
-  Paper attempts cannot skip: 409 `{code: "self_grade_required"}`.
+  Paper attempts cannot skip: 409 `{code: "self_grade_required"}`. An attempt a certain
+  answer-key grade settled (`self_mark: not_needed`) has no self-mark: 409.
 - `GET /attempts/{aid}/grade` → `GradeView {status: pending|done|failed|none, grader?,
 verdicts:[{criterion_id, met, outcome: met|unmet|unclear|not_elicited, basis?:
 deterministic|quote|region|judgement|owner, quote?, region?: {image, box?}}], score?, max_score, named_error?, error_severity?:
 minor|major|conceptual, correction_hint?, uncertain, disputed, outcome|null, verified,
-withheld, dispute_allowed, error?}`. Until the self-mark is saved or skipped every
+withheld, dispute_allowed, error?}`. Until the self-mark is saved or skipped (unless a
+  certain answer-key grade settled the attempt) every
   projection (grade, attempt, set results, progress, diagnostics) shows `withheld: true`,
   `outcome: null` and no verdicts, score or error. Resolved grades show the effective
   verdicts. Only `met` earns credit; an `unclear` required criterion withholds the concept's

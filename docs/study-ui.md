@@ -120,8 +120,8 @@ criteria_met, grade, correction_allowed, correction`. Nullable values can be abs
 - `reveal` returns the attempt with `reference_markdown, worked_solution_markdown,
 criteria[{id,text,points,facet?,required}], criteria_source, option_explanations, correct_choice, correct_choice_text,
 numeric_answer, ordering_solution` in its reveal object. The UI uses `self_mark` for
-  gating across `revealed, graded, correcting, done`. Only `saved` or `skipped` exposes
-  feedback. POST `self-mark` with `{criteria_met}`. Only non-paper items allow `{skip:true}`.
+  gating across `revealed, graded, correcting, done`. Only `saved`, `skipped` or
+  `not_needed` (a certain answer-key grade: MCQ, ordering, exact numeric) exposes feedback. POST `self-mark` with `{criteria_met}`. Only non-paper items allow `{skip:true}`.
 - `grade` carries `status, grader, withheld, verdicts[{criterion_id,met,outcome,basis?,quote?,region?}], score,
 max_score, named_error, error_severity, correction_hint, uncertain, disputed, verified,
 outcome, error, dispute_allowed`. Only `dispute_allowed: true` offers **Dispute grade**.
@@ -129,7 +129,7 @@ outcome, error, dispute_allowed`. Only `dispute_allowed: true` offers **Dispute 
   verify) and `not_elicited` (not assessed) separately. An unclear required criterion
   withholds evidence. Show supporting quotes and number the photos from one.
   Severity is `minor|major|conceptual`. Poll `pending`, retry `failed` via
-  `regrade`. With `withheld: true`, display **Grade withheld** without any grade, error,
+  `regrade`. With `withheld: true`, say that the grade appears after the learner's mark, without any grade, error,
   correction or verdict. Set totals and concept scores wait for all marks. After grading,
   refetch the attempt to read its stage and `correction_allowed`. Paper without a photo
   may have status `none`.

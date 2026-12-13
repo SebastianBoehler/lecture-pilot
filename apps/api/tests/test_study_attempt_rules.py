@@ -110,9 +110,9 @@ def test_an_overturned_grade_shows_the_adjudicated_points(study):
     client, course_id, _ = study
     aid = start(client, course_id, "mcq-one")["attempt_id"]
     answer(client, course_id, aid, choice="B")
-    reveal(client, course_id, aid)
-    marked = client.post(url(course_id, aid, "self-mark"), json={"criteria_met": ["k1"]})
-    assert marked.json()["grade"]["disputed"] and not marked.json()["grade"]["dispute_allowed"]
+    assert reveal(client, course_id, aid).json()["grade"]["dispute_allowed"]  # keyed: no self-mark
+    disputed = client.post(url(course_id, aid, "dispute"), json={}).json()
+    assert disputed["disputed"] and not disputed["dispute_allowed"]
     body = {"resolution": "overturned", "criteria_met": ["k1"]}
     grade = client.post(url(course_id, aid, "resolve"), json=body).json()
     # the learner's own verdict is shown, but it is never verified evidence

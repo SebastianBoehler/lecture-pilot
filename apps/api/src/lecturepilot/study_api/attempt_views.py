@@ -1,9 +1,10 @@
 """Build `AttemptView` and `GradeView` from the replayed state, the log and side files.
 
 Stages: issued → committed → rated → revealed (self-mark outstanding) → graded (self-mark
-done, machine grade still pending or failed) → correcting (a correction is expected) → done. The grade's verdicts, score and named error
-are withheld until the learner saved or skipped the self-mark, so the self-mark stays an
-independent calibration signal.
+done, machine grade still pending or failed) → correcting (a correction is expected) → done.
+The grade's verdicts, score and named error are withheld until the learner saved or skipped
+the self-mark, so the self-mark stays an independent calibration signal. An attempt the
+answer key settled (MCQ, ordering, exact numeric) has no self-mark (`not_needed`).
 """
 
 from __future__ import annotations
@@ -94,7 +95,7 @@ def self_mark_state(record: AttemptRecord) -> str:
         return "saved"
     if record.self_mark_skipped or record.could_not_start:
         return "skipped"
-    return "pending"
+    return "not_needed" if record.keyed else "pending"
 
 
 def grade_view(data: CourseData, record: AttemptRecord, item: Item, meta: AttemptMeta) -> GradeView:

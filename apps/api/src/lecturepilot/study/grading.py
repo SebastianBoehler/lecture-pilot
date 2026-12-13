@@ -178,6 +178,17 @@ class _Walk:
         return _owner_only(scored) if self.machine is None else scored
 
 
+def answer_keyed(draft: AttemptDraft, item: Item | None) -> bool:
+    """A certain deterministic grade covers the whole rubric: the key settled the attempt."""
+    if item is None:
+        return False
+    walk = _Walk(item=item, variant=draft.variant)
+    return any(
+        isinstance(e, Graded) and e.grader == "deterministic" and not e.uncertain and walk.valid(e)
+        for _, e in draft.marks
+    )
+
+
 def _owner_only(verdict: Verdict) -> Verdict:
     """The learner's own judgement never credits a criterion as independent evidence."""
     if not verdict.criteria_met:

@@ -63,7 +63,8 @@ written.
   `plan_overridden{set_course_minutes | deprioritise | reprioritise}` (`skip_placement` replays
   as a legacy end of placement), `session_started/ended`.
 - A model grade stays withheld (the `published` projection) until the learner self-marks or
-  skips; paper attempts require photos and a self-mark before grading.
+  skips. A certain deterministic grade is released at once and the attempt needs no self-mark
+  (`AttemptRecord.keyed`); paper attempts require photos and a self-mark before grading.
 - Write-time binding (`event_rules.py`, under the log lock): a commit, grade, rating, dispute,
   resolution, correction or reveal must name an issued attempt for the same item and revision;
   post-commit events need the commit; help's `before_commit` must match the log and help on an

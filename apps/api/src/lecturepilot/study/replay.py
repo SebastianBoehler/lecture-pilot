@@ -25,7 +25,7 @@ from lecturepilot.study.credit import (
 )
 from lecturepilot.study.events import StudyEvent
 from lecturepilot.study.evidence import evaluate_track
-from lecturepilot.study.grading import Verdict, effective_verdict
+from lecturepilot.study.grading import Verdict, answer_keyed, effective_verdict
 from lecturepilot.study.items import Item
 from lecturepilot.study.knowledge import KnowledgeSnapshot
 from lecturepilot.study.learner_state import (
@@ -177,6 +177,7 @@ def _record(draft: AttemptDraft, item: Item | None, verdict: Verdict, fresh: boo
         revealed=draft.revealed,
         self_marked=list(draft.self_mark.criteria_met) if draft.self_mark else None,
         self_mark_skipped=draft.self_mark_skipped,
+        keyed=answer_keyed(draft, item),
         outcome=verdict.outcome,
         unverified_reason=verdict.reason,
         verdict_source=verdict.source,

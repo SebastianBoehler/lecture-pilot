@@ -104,7 +104,7 @@ class AttemptView(Wire):
     confidence: int | None = None
     reveal: RevealView | None = None
     criteria_met: list[str] | None = None
-    self_mark: Literal["pending", "saved", "skipped"]
+    self_mark: Literal["pending", "saved", "skipped", "not_needed"]
     grade: GradeView | None = None
     correction: CorrectionView | None = None
     correction_allowed: bool = False

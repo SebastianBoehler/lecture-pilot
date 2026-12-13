@@ -120,8 +120,11 @@ def test_mcq_is_graded_at_once_and_corrected_by_choice(study):
     assert answer(client, course_id, aid, choice="B").status_code == 200
     view = reveal(client, course_id, aid).json()
     assert view["reveal"]["correct_choice"] == "A"
-    view = client.post(url(course_id, aid, "self-mark"), json={"criteria_met": []}).json()
-    assert view["grade"]["grader"] == "deterministic"
+    # The answer key settled it: no self-mark step, the result shows with the reveal.
+    assert view["self_mark"] == "not_needed" and view["stage"] == "correcting"
+    marked = client.post(url(course_id, aid, "self-mark"), json={"criteria_met": []})
+    assert marked.status_code == 409
+    assert view["grade"]["grader"] == "deterministic" and not view["grade"]["withheld"]
     assert view["grade"]["named_error"] == "Chose distractor B"
     assert view["grade"]["correction_hint"] == "Quadratic terms do not appear."
     missing = client.post(url(course_id, aid, "correction"), json={"markdown": "because"})
@@ -138,8 +141,8 @@ def test_numeric_answers_accept_decimal_commas(study):
     client, course_id, _ = study
     aid = start(client, course_id, "num-one")["attempt_id"]
     answer(client, course_id, aid, numeric="2,5")
-    reveal(client, course_id, aid)
-    view = client.post(url(course_id, aid, "self-mark"), json={"criteria_met": ["k1"]}).json()
+    view = reveal(client, course_id, aid).json()
+    assert view["self_mark"] == "not_needed"
     assert view["grade"]["score"] == 1 and view["grade"]["verified"]
     assert view["stage"] == "done"
 
@@ -161,7 +164,7 @@ def test_ordering_steps_are_opaque_and_graded_by_permutation(study):
     assert answer(client, course_id, aid, ordering=json.dumps(wrong)).status_code == 200
     view = reveal(client, course_id, aid).json()
     assert view["reveal"]["ordering_solution"] == right
-    view = client.post(url(course_id, aid, "self-mark"), json={"skip": True}).json()
+    assert view["self_mark"] == "not_needed"
     assert view["grade"]["named_error"] == "Steps out of order"
 
 

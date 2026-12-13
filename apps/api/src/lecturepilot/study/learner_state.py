@@ -115,6 +115,7 @@ class AttemptRecord(StrictRecord):
     revealed: bool = False
     self_marked: list[str] | None = None
     self_mark_skipped: bool = False
+    keyed: bool = False  # a certain answer-key grade covers the rubric: no self-mark step
     outcome: AttemptOutcome = "open"
     unverified_reason: str | None = None
     verdict_source: str | None = None

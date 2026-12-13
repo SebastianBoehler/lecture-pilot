@@ -64,7 +64,7 @@ export type Attempt = {
   mode: Mode;
   variant: Entry["variant"];
   help: Help[];
-  self_mark: "saved" | "pending" | "skipped";
+  self_mark: "saved" | "pending" | "skipped" | "not_needed";
   course_id: string;
   assisted: boolean;
   paper: boolean;

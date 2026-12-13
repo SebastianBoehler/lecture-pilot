@@ -36,7 +36,9 @@ export function ReviewNavigation({
               ? c("Needs review", "Prüfen")
               : a.self_mark === "skipped"
                 ? c("Skipped", "Übersprungen")
-                : c("Marked", "Bewertet"),
+                : a.self_mark === "not_needed"
+                  ? c("Checked", "Geprüft")
+                  : c("Marked", "Bewertet"),
         )}
       />
       {!current.worksheet_id && <Report key={current.item.id} cid={cid} itemId={current.item.id} />}
