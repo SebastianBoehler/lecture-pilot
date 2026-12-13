@@ -17,7 +17,7 @@ from lecturepilot.study.ingest.windows import (
     window_payload,
 )
 
-TASK_PROMPT = "tasks-v3"
+TASK_PROMPT = "tasks-v4"
 TASK_WINDOW_PAGES = 4
 
 INSTRUCTIONS = """You extract every task from pages of one exam or exercise sheet, verbatim.
@@ -32,6 +32,10 @@ INSTRUCTIONS = """You extract every task from pages of one exam or exercise shee
   tables (as Markdown), listed sentences, examples or cases to compare ("the following
   sentences"), and setup printed once for several tasks (such as a training corpus or a
   scenario). Copy such shared setup verbatim into the stem of each task that uses it.
+- When a task refers back to an earlier one ("ihre VDF", "this distribution", "the method
+  above"), insert what it refers to in square brackets right after the reference, taken
+  from the earlier task: "Was ist ihre [die der Hyperexponentialverteilung] VDF?". Such
+  bracketed insertions are the only words you may add.
 - One task per numbered task as printed (label such as "Aufgabe 3" or "Problem 2").
   Shared text goes into stem; subparts (a), (b), ... go into subparts with their own
   verbatim text and points. Multiple-choice options go into choices with the printed ids
