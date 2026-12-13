@@ -112,8 +112,9 @@ class WorkedExampleView(BaseModel):
 def worked_example(
     course_id: str, item_id: str, store: Store, timezone: Timezone = None
 ) -> WorkedExampleView:
-    """Today's planned worked example (or an item whose solution was already seen). Opening
-    it is logged as studied: the item is no longer fresh for practice. An item without a
+    """Today's planned worked example, keep-going entries included (or an item whose
+    solution was already seen). Opening it is logged as studied: the item is no longer fresh
+    for practice. An item without a
     worked solution or reference is 404 `no_worked_example`, before anything is logged."""
     require_no_exam_conditions(store, course_id, "Worked examples")
     with store.lock(course_id):
@@ -130,7 +131,8 @@ def worked_example(
         state = store.state(course_id)
         plan = course_plan(store, course_id, timezone)
         planned = plan is not None and any(
-            e.worked_example_item_id == item_id for e in [*plan.entries, *plan.pending]
+            e.worked_example_item_id == item_id
+            for e in [*plan.entries, *plan.pending, *plan.more]  # keep going counts too
         )
         seen = item_id in state.exposed_items or any(
             a.item_id == item_id and a.revealed for a in state.attempts

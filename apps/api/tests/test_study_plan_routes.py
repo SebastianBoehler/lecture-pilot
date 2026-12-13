@@ -176,3 +176,32 @@ def test_a_zero_minute_pin_closes_the_course(study):
     assert more.status_code == 200 and more.json()["entries"] == []
     issued = client.post(f"/courses/{course_id}/study/attempts", json={"entry_id": entry_id})
     assert issued.status_code != 201
+
+
+def test_a_keep_going_lesson_opens_its_worked_example(study):
+    from lecturepilot.study.events import PlanOverridden
+    from lecturepilot.study_api.store import StudyStore
+
+    from lecturepilot.study.ingest.paths import KnowledgePaths
+    from lecturepilot.study.ingest.snapshot_store import write_snapshot
+    from study_api_support import _item, private, snapshot
+
+    client, course_id = study
+    knowledge, materials = snapshot(course_id)  # a third sibling: the example keeps a spare
+    extra = _item("fr-three", family="fam-ft", private=private("fr-three"))
+    knowledge = knowledge.model_copy(update={"items": [*knowledge.items, extra]})
+    write_snapshot(KnowledgePaths(client.app.state.layout, course_id), knowledge, materials, {}, {})
+    store = StudyStore(client.app.state.layout, "local-owner", "s")
+    legacy_skip = store.event(PlanOverridden, course_id, action="skip_placement")
+    store.append(course_id, legacy_skip)  # placement over: learning comes next
+    client.put("/study/settings", json={"daily_minutes": 1, "timezone": "UTC"})
+    more = client.post("/study/today/more", json={"course_id": course_id, "minutes": 600})
+    learn = [e for e in more.json()["entries"] if e.get("worked_example_item_id")]
+    assert learn, more.json()
+    example = learn[0]["worked_example_item_id"]
+    url = f"/courses/{course_id}/study/worked-examples/{example}"
+    assert client.get(url).status_code == 200
+    issued = client.post(
+        f"/courses/{course_id}/study/attempts", json={"entry_id": learn[0]["entry_id"]}
+    )
+    assert issued.status_code == 201
