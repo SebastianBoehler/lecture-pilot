@@ -6,8 +6,8 @@ from pathlib import Path
 from lecturepilot.sources.document_converter_client import (
     DocumentConverterClient,
     DocumentConverterError,
-    DocumentConverterUnavailable,
 )
+from lecturepilot.sources.local_office import LocalOfficeConverter
 from lecturepilot.sources.source_bundle import SourceBundleFile
 
 
@@ -24,9 +24,7 @@ def normalize_selected_documents(
     if not selected:
         return
     configured = os.getenv("LECTUREPILOT_DOCUMENT_CONVERTER_URL", "").strip()
-    if not configured:
-        raise DocumentConverterUnavailable()
-    client = DocumentConverterClient(configured)
+    client = DocumentConverterClient(configured) if configured else LocalOfficeConverter()
     for file in selected:
         if not file.sha256:
             raise DocumentConverterError(f"Source revision is unavailable for {file.path}.")

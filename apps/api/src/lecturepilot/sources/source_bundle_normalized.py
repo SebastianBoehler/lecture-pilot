@@ -121,7 +121,7 @@ def _rendered_slides(
 def _spreadsheet_sections(document: NormalizedDocument) -> list[CanvasSection]:
     sections = []
     for index, block in enumerate(document.blocks, start=1):
-        if block.kind != "table" or not block.cells:
+        if block.kind != "table" or not (block.cells or block.text):
             continue
         sheet = block.locator.sheet or f"Sheet {index}"
         cell_range = block.locator.cell_range or "used cells"
@@ -134,7 +134,7 @@ def _spreadsheet_sections(document: NormalizedDocument) -> list[CanvasSection]:
                     CanvasBlock(
                         id=f"{slug(document.source_path)}-table-{index}",
                         type="table",
-                        text=_markdown_table(block),
+                        text=_markdown_table(block) if block.cells else block.text,
                     )
                 ],
             )

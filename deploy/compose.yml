@@ -31,13 +31,14 @@ services:
     user: "${LOCAL_UID:-10001}:${LOCAL_GID:-10001}"
     environment:
       LECTUREPILOT_MODEL: ${LECTUREPILOT_MODEL:?Set LECTUREPILOT_MODEL in .env.local}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       HF_TOKEN: ${HF_TOKEN:-}
       LECTUREPILOT_WORKSPACE_ROOT: /app/storage
       LECTUREPILOT_LATEX_COMPILER_URL: http://latex-compiler:8080
-      LECTUREPILOT_DOCUMENT_CONVERTER_URL: http://document-converter:8080
+      LECTUREPILOT_DOCUMENT_CONVERTER_URL: ${LECTUREPILOT_DOCUMENT_CONVERTER_URL:-}
     volumes:
       - ${LECTUREPILOT_WORKSPACE_ROOT:-.lecturepilot}:/app/storage
     depends_on:
@@ -45,6 +46,7 @@ services:
         condition: service_healthy
       document-converter:
         condition: service_healthy
+        required: false
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=6)"]
       interval: 10s
@@ -70,6 +72,7 @@ services:
     cpus: 1
 
   document-converter:
+    profiles: [authoring]
     <<: *isolated
     build:
       context: .
