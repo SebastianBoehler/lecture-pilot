@@ -41,6 +41,19 @@ DueRule = Literal[
 ]
 CheckPhase = Literal["mastery", "maintenance"]
 Minutes = Annotated[int, Field(ge=0)]
+NoteParam = str | int | float | list[str]
+
+
+class PlanNote(StrictRecord):
+    """Learner-facing text as a code and parameters; the client renders it (en/de). The codes
+    and their parameters are listed in docs/study-plan-codes.md."""
+
+    code: str
+    params: dict[str, NoteParam] = Field(default_factory=dict)
+
+
+def note(code: str, **params: NoteParam) -> PlanNote:
+    return PlanNote(code=code, params=params)
 
 
 class StudyBudget(StrictRecord):
@@ -118,7 +131,7 @@ class PlanEntry(StrictRecord):
 
 class DisplacedEntry(StrictRecord):
     entry: PlanEntry
-    reason: str
+    reason: PlanNote
 
 
 class UncoveredTopic(StrictRecord):
@@ -126,14 +139,14 @@ class UncoveredTopic(StrictRecord):
     title: str
     exam_weight: float
     state: str
-    reason: str
+    reason: PlanNote
     at_risk: bool
 
 
 class NeedsProblem(StrictRecord):
     concept_id: str
     family_id: str | None
-    reason: str
+    reason: PlanNote
 
 
 class Reentry(StrictRecord):
@@ -182,7 +195,7 @@ class CoursePlan(StrictRecord):
     uncovered_topics: list[UncoveredTopic]
     needs_another_problem: list[NeedsProblem]
     schedule: list[FamilySchedule]
-    messages: list[str]
+    messages: list[PlanNote]
     # Keep going: work beyond today's minutes, offered now (displaced and deferred work,
     # checks that may be pulled forward), in the order it would be planned.
     more: list[PlanEntry] = Field(default_factory=list)

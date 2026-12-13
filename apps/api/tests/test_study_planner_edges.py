@@ -12,6 +12,7 @@ from lecturepilot.study.plan_models import StudyBudget
 from lecturepilot.study.planner import plan
 from lecturepilot.study.replay import replay
 from study_test_helpers import (
+    codes,
     T0,
     Stream,
     concept,
@@ -61,14 +62,14 @@ def test_exam_tomorrow_clips_due_dates_and_reviews_first() -> None:
     result = plan_one(_started(), standard_kb(), course(TODAY + DAY), NOW)
     assert all(s.due_on is None or s.due_on <= TODAY for s in result.schedule)
     assert [e.kind for e in result.entries if e.kind != "error_review"][0] == "review"
-    assert any("Last study day" in m for m in result.messages)
+    assert "last_study_day" in codes(result.messages)
 
 
 def test_budget_too_small_triages_explicitly() -> None:
     result = plan_one(_started(), standard_kb(), course(TODAY + 10 * DAY), NOW, minutes=8)
     assert result.planned_minutes <= 8
     assert result.displaced
-    assert any(m.startswith("Triage") for m in result.messages)
+    assert "triage" in codes(result.messages)
     planned = {c for e in result.entries for c in e.concept_ids}
     assert all(u.concept_id not in planned for u in result.uncovered_topics)
 
@@ -117,7 +118,7 @@ def test_single_item_family_reports_needs_another_problem() -> None:
     review = next(e for e in result.entries if e.kind == "review")
     assert review.item_ids == ["only"] and "no independent credit" in review.reason
     assert [(n.concept_id, n.family_id) for n in result.needs_another_problem] == [("a", "solo")]
-    assert "needs another problem" in result.needs_another_problem[0].reason
+    assert result.needs_another_problem[0].reason.code in ("no_fresh_in_family", "no_usable_review")
 
 
 def test_dst_boundary_uses_local_dates() -> None:

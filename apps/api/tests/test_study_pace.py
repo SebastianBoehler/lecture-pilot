@@ -95,7 +95,8 @@ def test_check_waits_for_one_sleep_and_says_when() -> None:
     s.attempt("l", "p1", T0 + timedelta(hours=13))  # 22:00
     early = today(s, snapshot, T0 + DAY - timedelta(hours=2))  # next day 7:00, 9 h later
     assert not [e for e in early.entries if e.kind == "review" and "p" in e.concept_ids]
-    assert any("counts from 10:05" in m for m in early.messages)
+    waits = [m for m in early.messages if m.code == "check_waits_for_sleep"]
+    assert [m.params["at"] for m in waits] == ["2026-12-02T10:05:00+00:00"]
     later = today(s, snapshot, T0 + DAY + timedelta(hours=2))
     review = next(e for e in later.entries if e.kind == "review")
     assert (review.check_phase, review.mastery_step) == ("mastery", 1)

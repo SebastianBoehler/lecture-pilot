@@ -21,6 +21,7 @@ NonNegative = Annotated[float, Field(ge=0)]
 Facet = Literal["recall", "explain", "apply", "transfer", "discriminate"]
 FACETS: tuple[str, ...] = ("recall", "explain", "apply", "transfer", "discriminate")
 APPLIED_FACETS = frozenset({"apply", "transfer"})
+RESULT_FORMS = frozenset({"numeric", "mcq", "ordering"})  # a result a check can decide
 CriterionCheck = Literal["result", "reasoning"]  # result: decidable by a key, number or order
 # Legacy rubrics (no facets): problem-solving forms and past-exam items count as applied.
 APPLIED_FORMS: frozenset[str] = frozenset({"free_response", "derivation", "numeric"})
@@ -112,6 +113,7 @@ class ItemPublicView(StrictRecord):
     choices: list[McqChoice]
     anchors: list[Anchor]
     final_answer: Literal["number", "expression"] | None = None  # the final-answer field
+    asks_working: bool = False  # a result-form item that also grades the working
 
 
 class SealedItemError(PermissionError):
@@ -171,6 +173,16 @@ class Item(StrictRecord):
         return self.form in APPLIED_FORMS or self.origin == "past_exam"
 
     @property
+    def asks_working(self) -> bool:
+        """A numeric or choice item whose rubric judges more than the result: a correct
+        result without working leaves those criteria unmet or unclear."""
+        criteria = self.private.criteria
+        if self.form not in RESULT_FORMS:
+            return False
+        legacy = len(criteria) == 1 and criteria[0].check is None
+        return not legacy and any(c.check != "result" and c.required for c in criteria)
+
+    @property
     def final_answer(self) -> Literal["number", "expression"] | None:
         if self.form == "numeric":
             return "number"
@@ -199,4 +211,5 @@ class Item(StrictRecord):
             choices=list(self.choices),
             anchors=list(self.anchors),
             final_answer=self.final_answer,
+            asks_working=self.asks_working,
         )

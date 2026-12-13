@@ -8,7 +8,7 @@ prerequisite inherits from not-yet-secure dependents (see `CourseContext`).
 from __future__ import annotations
 
 from lecturepilot.study.plan_context import LESSON_MINUTES, CourseContext
-from lecturepilot.study.plan_models import NeedsProblem, PlanEntry
+from lecturepilot.study.plan_models import NeedsProblem, PlanEntry, note
 from lecturepilot.study.plan_reserve import choose_example
 
 
@@ -66,7 +66,7 @@ def _learn_entry(
             NeedsProblem(
                 concept_id=concept_id,
                 family_id=None,
-                reason="No practice problem for this concept yet: needs another problem",
+                reason=note("no_problem"),
             )
         )
         return PlanEntry(
@@ -87,7 +87,7 @@ def _learn_entry(
             NeedsProblem(
                 concept_id=concept_id,
                 family_id=target.family_id,
-                reason="Only one problem in this family: a delayed check needs another problem",
+                reason=note("single_problem_family"),
             )
         )
     shown = f"worked example ({example.id}) first, then attempt" if example else "lesson page first"

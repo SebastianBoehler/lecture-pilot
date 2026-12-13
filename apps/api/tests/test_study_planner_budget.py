@@ -9,6 +9,7 @@ from lecturepilot.study.knowledge import Anchor
 from lecturepilot.study.plan_models import StudyBudget
 from lecturepilot.study.planner import plan
 from study_test_helpers import (
+    codes,
     T0,
     UTC,
     Stream,
@@ -114,7 +115,7 @@ def test_open_attempt_beyond_the_budget_is_pending_not_funded() -> None:
     result = plan_one(s, standard_kb(), course(EXAM), T0, minutes=0)
     assert result.entries == [] and result.planned_minutes == 0
     assert [e.attempt_ids for e in result.pending] == [["open"]]
-    assert any("beyond today's" in m for m in result.messages)
+    assert "open_attempt_over_budget" in codes(result.messages)
 
 
 def test_work_already_done_today_is_subtracted() -> None:
@@ -164,8 +165,8 @@ def test_flagged_sealed_item_is_dropped_with_a_message() -> None:
     s.add(ItemFlagged, SEALED_DAY - DAY + timedelta(minutes=1), "s2", 1, reason="illegible")
     result = plan_one(s, _sealed_kb(), course(EXAM), SEALED_DAY, minutes=120)
     assert not [e for e in result.entries if e.kind == "sealed_mock"]
-    assert any("1 flagged problem" in m for m in result.messages)
-    assert not any("s2" in m for m in result.messages)  # no raw ids in learner text
+    flagged = [m for m in result.messages if m.code == "sealed_flagged_left_out"]
+    assert [m.params for m in flagged] == [{"count": 1}]  # no raw ids in learner text
 
 
 def test_one_committed_sealed_item_does_not_complete_the_paper() -> None:

@@ -276,6 +276,11 @@ def plan_one(
     return plan([plan_input(stream, kb, crs, now, tz)], now, budget).course(crs.id)
 
 
+def codes(notes) -> list[str]:
+    """Codes of planner notes (messages, reasons), for assertions."""
+    return [n.code for n in notes]
+
+
 def standard_kb(**extra: Any) -> KnowledgeSnapshot:
     """a (3) -> b (2); c (1); d (2) confusable with a. Two 2-item families per concept."""
     concepts = [

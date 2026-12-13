@@ -84,7 +84,7 @@ def attempted_today(store_inputs: list[CoursePlanInput], course_id: str, day: da
 def find_entry(plan_: Plan, wanted: str) -> PlanEntry | None:
     for course in plan_.courses:
         day = course.today
-        for entry in [*course.entries, *course.pending]:
+        for entry in [*course.entries, *course.pending, *course.more]:
             if entry_id(entry, day) == wanted:
                 return entry
     return None

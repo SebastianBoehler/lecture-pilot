@@ -5,7 +5,17 @@ from datetime import UTC, date, datetime, timedelta
 from lecturepilot.study.events import ItemIssued, PlanOverridden
 from lecturepilot.study.knowledge import McqChoice
 from lecturepilot.study.plan_calendar import round_half_up
-from study_test_helpers import T0, Stream, concept, course, item, knowledge, plan_one, standard_kb
+from study_test_helpers import (
+    T0,
+    Stream,
+    codes,
+    concept,
+    course,
+    item,
+    knowledge,
+    plan_one,
+    standard_kb,
+)
 
 DAY = timedelta(days=1)
 HOUR = timedelta(hours=1)
@@ -133,7 +143,7 @@ def test_new_work_priority_follows_weight_and_prerequisites() -> None:
     learned = [e.concept_ids[0] for e in plan.entries if e.kind == "learn"]
     assert learned == ["a", "d", "c"]  # b waits for its prerequisite a
     blocked = next(u for u in plan.uncovered_topics if u.concept_id == "b")
-    assert "prerequisite" in blocked.reason
+    assert blocked.reason.code == "waiting_prerequisites"
 
 
 def test_prerequisite_inherits_dependent_weight() -> None:
@@ -161,7 +171,7 @@ def test_two_failures_trigger_one_prerequisite_probe_before_more_teaching() -> N
     probes = [e for e in plan.entries if e.kind == "probe"]
     assert len(probes) == 1 and probes[0].concept_ids == ["a"] and probes[0].mode == "probe"
     assert not any(e.kind == "review" and "b" in e.concept_ids for e in plan.entries)
-    assert any("waits for the prerequisite" in m for m in plan.messages)
+    assert "review_waits_probe_today" in codes(plan.messages)
 
 
 def test_reviews_interleave_confusable_concepts() -> None:

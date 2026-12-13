@@ -17,7 +17,7 @@ from lecturepilot.study.knowledge import McqChoice
 from lecturepilot.study.plan_models import CoursePlanInput, StudyBudget
 from lecturepilot.study.planner import plan
 from lecturepilot.study.replay import replay
-from study_test_helpers import T0, Stream, concept, course, item, knowledge, plan_one
+from study_test_helpers import T0, Stream, codes, concept, course, item, knowledge, plan_one
 
 DAY = timedelta(days=1)
 EXAM = date(2026, 12, 21)
@@ -111,7 +111,8 @@ def test_one_probe_at_a_time_bound_to_its_failed_concept() -> None:
     probes = [e for e in result.entries if e.kind == "probe"]
     assert [p.concept_ids for p in probes] == [["p"]]
     assert not any(e.kind == "review" and {"a", "b"} & set(e.concept_ids) for e in result.entries)
-    assert any("one check at a time" in m and "Q" in m for m in result.messages)
+    assert any(m.code == "review_waits_probe" and m.params["prerequisite"] == "Q" for m in
+               result.messages)  # fmt: skip
 
 
 def test_committing_one_probe_releases_only_its_own_review() -> None:
@@ -137,13 +138,14 @@ def test_missing_probe_item_is_reported_and_does_not_hold_the_review() -> None:
     result = plan_one(s, _probe_kb(False), course(EXAM), T0 + DAY, minutes=300)
     assert any(e.kind == "review" and "a" in e.concept_ids for e in result.entries)
     assert any(n.concept_id == "p" for n in result.needs_another_problem)
-    assert not any("planned today" in m for m in result.messages)
+    assert "review_waits_probe_today" not in codes(result.messages)
 
 
 def test_displaced_probe_says_so() -> None:
     result = plan_one(_probe_stream(), _probe_kb(), course(EXAM), T0 + DAY, minutes=4)
     assert not any(e.kind == "probe" for e in result.entries)
-    assert any("did not fit" in m and "P" in m for m in result.messages)
+    assert any(m.code == "probe_did_not_fit" and m.params["title"] == "P" for m in
+               result.messages)  # fmt: skip
 
 
 # -- I5: family coverage ----------------------------------------------------------------------
@@ -193,7 +195,7 @@ def test_zero_day_rehearsal_needs_a_fresh_item_or_says_why() -> None:
     assert all(e.item_ids != ["a1"] for e in reviews)
     probe = [e for e in result.entries if e.kind == "probe"]
     assert probe and probe[0].item_ids == ["a2"]
-    assert any("serves as" in m for m in result.messages)
+    assert "probe_is_rehearsal" in codes(result.messages)
 
 
 def test_plan_rejects_a_state_replayed_past_the_planning_instant() -> None:

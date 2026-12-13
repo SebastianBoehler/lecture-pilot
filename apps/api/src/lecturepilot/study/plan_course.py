@@ -11,8 +11,11 @@ from lecturepilot.study.plan_models import (
     FamilySchedule,
     NeedsProblem,
     PlanEntry,
+    PlanNote,
     UncoveredTopic,
+    note,
 )
+from lecturepilot.study.plan_pace import finish_pace
 from lecturepilot.study.plan_new_work import learn_entries, new_work_priority
 from lecturepilot.study.plan_placement import alternate, placement_entries
 from lecturepilot.study.plan_more import cap_catch_up, pull_forward
@@ -35,7 +38,7 @@ def _shares(ctx: CourseContext) -> dict[str, float]:
 
 
 def _fund_resumes(
-    resumes: list[PlanEntry], funded: int, messages: list[str]
+    resumes: list[PlanEntry], funded: int, messages: list[PlanNote]
 ) -> tuple[list[PlanEntry], list[PlanEntry]]:
     """Open attempts come first but spend today's minutes; those beyond them are pending.
     A started sealed paper is the one exception: it is finished under exam conditions."""
@@ -48,29 +51,21 @@ def _fund_resumes(
             left -= entry.est_minutes
         else:
             pending.append(entry)
-            messages.append(
-                f"An open attempt needs {entry.est_minutes} min beyond today's budget: "
-                "finish it when you have time."
-            )
+            messages.append(note("open_attempt_over_budget", minutes=entry.est_minutes))
     return entries, pending
 
 
 def plan_course(ctx: CourseContext, minutes: int) -> CoursePlan:
-    messages: list[str] = []
+    messages: list[PlanNote] = []
     needs: list[NeedsProblem] = []
     plan = _Builder(ctx, minutes, messages, needs)
     if not ctx.cal.can_study:
-        closed = (
-            "Exam is today: no new work planned."
-            if ctx.cal.status == "exam_today"
-            else ("Exam date has passed: nothing planned.")
-        )
-        messages.append(closed)
+        messages.append(note(ctx.cal.status))  # exam_today | exam_passed
         return plan.build("none", [], [], [], [], 0)
     spent = ctx.spent_today()
     funded = max(0, minutes - spent)
     if spent:
-        messages.append(f"About {spent} min already done today; {funded} of {minutes} min left.")
+        messages.append(note("spent_today", spent=spent, left=funded, minutes=minutes))
     schedules = family_schedules(ctx)
     entries, pending = _fund_resumes(resume_entries(ctx, messages), funded, messages)
     taken = {i for e in [*entries, *pending] for i in e.item_ids}
@@ -87,7 +82,7 @@ def plan_course(ctx: CourseContext, minutes: int) -> CoursePlan:
             used += fixed.est_minutes
             taken.update(fixed.item_ids)
         else:
-            displaced.append(DisplacedEntry(entry=fixed, reason="Does not fit today's minutes"))
+            displaced.append(DisplacedEntry(entry=fixed, reason=note("over_budget")))
 
     back = reentry(ctx) if fixed is None else None
     if back is not None:
@@ -133,22 +128,20 @@ def plan_course(ctx: CourseContext, minutes: int) -> CoursePlan:
             deferred.append(entry)
     for entry in probes.entries:
         if any(d.entry is entry for d in displaced):
-            waiting = ", ".join(ctx.concepts[c].title for c in probes.served[entry.concept_ids[0]])
-            messages.append(
-                f"The prerequisite check on '{ctx.concepts[entry.concept_ids[0]].title}' did not "
-                f"fit today's minutes; reviews of {waiting} wait for it."
-            )
+            waiting = [ctx.concepts[c].title for c in probes.served[entry.concept_ids[0]]]
+            title = ctx.concepts[entry.concept_ids[0]].title
+            messages.append(note("probe_did_not_fit", title=title, waiting=waiting))
     if ctx.cal.final_day:
-        messages.append("Last study day: review first, keep new material light, sleep well.")
+        messages.append(note("last_study_day"))
     if displaced:
         n_due = sum(d.entry.kind == "review" for d in displaced)
         due_min = sum(d.entry.est_minutes for d in displaced if d.entry.kind == "review")
         n_new = len(displaced) - n_due
         new_min = sum(d.entry.est_minutes for d in displaced) - due_min
         messages.append(
-            f"Triage: today's {funded} min do not fit everything; displaced {n_due} review(s) "
-            f"({due_min} min) and {n_new} other task(s) ({new_min} min)."
-        )
+            note("triage", minutes=funded, reviews=n_due, review_minutes=due_min,
+                 others=n_new, other_minutes=new_min)
+        )  # fmt: skip
     phase = ctx.cal.phase
     plan.more = _more(displaced, deferred)
     return plan.build(phase, entries, displaced, pending, schedules, spent, blocked, shares)
@@ -179,11 +172,12 @@ class _Builder:
             uncovered = _uncovered(ctx, entries, list(blocked), minutes, schedules)
         at_risk = [u for u in uncovered if u.at_risk]
         if at_risk:
-            weight = sum(u.exam_weight for u in at_risk)
+            basis = "observed_pace" if finish_pace(ctx.state, ctx.cal.tz) else "estimate"
             self.messages.append(
-                f"At {minutes} min/day, {len(at_risk)} topic(s) (exam weight {weight:g}) will "
-                "not be reached before the exam: " + ", ".join(u.title for u in at_risk)
-            )
+                note("topics_at_risk", count=len(at_risk), basis=basis,
+                     titles=[u.title for u in at_risk], concept_ids=[u.concept_id for u in
+                     at_risk])
+            )  # fmt: skip
         unique_needs = {(n.concept_id, n.family_id): n for n in self.needs}
         funded = max(0, minutes - spent) if ctx.cal.can_study else 0
         return CoursePlan(
@@ -234,11 +228,11 @@ def _uncovered(
         items = ctx.concept_items(concept_id)
         if concept_id in blocked:
             missing = [p for p in concept.prerequisites if p not in planned]
-            reason = "Waiting for prerequisite(s): " + ", ".join(missing or concept.prerequisites)
+            reason = note("waiting_prerequisites", concept_ids=missing or concept.prerequisites)
         elif not items:
-            reason = "No practice problem yet: needs another problem"
+            reason = note("no_problem")
         else:
-            reason = "Not reached today"
+            reason = note("not_reached_today")
         needed += concept_minutes(ctx, concept_id, minutes)
         out.append(
             UncoveredTopic(

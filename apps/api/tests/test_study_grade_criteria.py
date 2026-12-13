@@ -177,3 +177,24 @@ def test_semantic_criterion_ids_and_checked_metadata():
     assert [c.concept_id for c in first] == ["a", "a"] and not first[1].required
     assert rubric(raw, "numeric", ["a", "b"], keyed=True)[1].check == "result"
     assert rubric(raw, "numeric", ["a", "b"], keyed=True)[0].concept_id is None
+
+
+def test_asks_working_flags_result_items_that_grade_more_than_the_result() -> None:
+    from lecturepilot.study.items import RubricCriterion
+    from study_test_helpers import item
+
+    def with_criteria(form: str, *criteria: RubricCriterion):
+        base = item("x", ["a"])  # the form's answer key does not matter here
+        private = base.private.model_copy(update={"criteria": list(criteria)})
+        return base.model_copy(update={"form": form, "private": private})
+
+    result = RubricCriterion(id="r", text="result", points=1, check="result")
+    working = RubricCriterion(id="w", text="setup", points=1, check="reasoning")
+    optional = working.model_copy(update={"required": False})
+    assert with_criteria("numeric", result, working).asks_working
+    assert with_criteria("mcq", result, working).public_view().asks_working
+    assert not with_criteria("numeric", result).asks_working
+    assert not with_criteria("numeric", result, optional).asks_working
+    assert not with_criteria("free_response", result, working).asks_working  # always written
+    legacy = item("legacy", ["a"]).model_copy(update={"form": "numeric"})
+    assert not legacy.asks_working  # one unchecked criterion
