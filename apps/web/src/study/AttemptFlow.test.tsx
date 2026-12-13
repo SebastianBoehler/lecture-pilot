@@ -255,3 +255,22 @@ it("removes a draft committed on another tab", async () => {
   expect(localStorage.getItem(key)).toBeNull();
   expect(localStorage.getItem(key + ":ink")).toBeNull();
 });
+
+it("offers the correction or the next step even when grading failed", async () => {
+  const failed = {
+    ...attempt,
+    stage: "correcting",
+    reveal,
+    self_mark: "saved",
+    criteria_met: [],
+    grade: { ...grade, status: "failed", error: "OpenAI API credits are exhausted." },
+  };
+  const first = open(path, () => ({ ...failed, correction_allowed: true }));
+  expect(await screen.findByText("OpenAI API credits are exhausted.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Try grading again" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Check correction" })).toBeVisible();
+  first.unmount();
+  open(path, () => ({ ...failed, stage: "done", correction_allowed: false }));
+  await screen.findByText("OpenAI API credits are exhausted.");
+  expect(screen.getByRole("button", { name: /Next step|Return/ })).toBeVisible();
+});

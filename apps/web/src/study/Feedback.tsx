@@ -128,6 +128,9 @@ export function Feedback({
                 {c("Try grading again", "Erneut bewerten")}
               </button>
               <Problem error={regrade.error} />
+              {/* The self-mark already decides the next step; a failed grade never traps. */}
+              {a.correction_allowed && <Revise path={path} attempt={a} helpAllowed={helpAllowed} />}
+              {(a.correction || !a.correction_allowed) && finish}
             </>
           )}
           {grade?.status === "none" && a.paper && (
