@@ -21,7 +21,6 @@ export const courseMessages = {
     "courseForm.language.de": "German",
     "courseForm.language.en": "English",
     "courseForm.examDate": "Exam date (optional)",
-    "courseForm.dailyMinutes": "Daily study minutes (optional)",
     "courseForm.examNotes": "Exam notes (optional)",
     "courseForm.examNotesHelp":
       "Format, duration, allowed aids — anything that shapes your preparation.",
@@ -105,7 +104,6 @@ export const courseMessages = {
     "courseForm.language.de": "Deutsch",
     "courseForm.language.en": "Englisch",
     "courseForm.examDate": "Prüfungsdatum (optional)",
-    "courseForm.dailyMinutes": "Tägliche Lernminuten (optional)",
     "courseForm.examNotes": "Hinweise zur Prüfung (optional)",
     "courseForm.examNotesHelp":
       "Format, Dauer, erlaubte Hilfsmittel – alles, was deine Vorbereitung prägt.",

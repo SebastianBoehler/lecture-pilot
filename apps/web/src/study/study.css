@@ -216,3 +216,22 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.study.placement {
+  gap: 16px;
+  max-width: 620px;
+  padding: 8px 0 16px;
+}
+.study.placement h3 {
+  font: 530 clamp(1.6rem, 3vw, 2rem)/1.32 var(--reading);
+}
+.placement p {
+  max-width: 54ch;
+  font-size: 1.07rem;
+}
+
+.proposal-topics {
+  max-height: 14rem;
+  overflow: auto;
+  line-height: 1.75;
+}

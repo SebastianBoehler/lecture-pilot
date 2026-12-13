@@ -24,7 +24,6 @@ export function CourseForm({
   const [title, setTitle] = useState(course?.title ?? "");
   const [language, setLanguage] = useState<CourseLanguage>(course?.language ?? locale);
   const [examDate, setExamDate] = useState(course?.exam_date ?? "");
-  const [dailyMinutes, setDailyMinutes] = useState(course?.daily_minutes?.toString() ?? "");
   const [examNotes, setExamNotes] = useState(course?.exam_notes ?? "");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,7 +35,6 @@ export function CourseForm({
       title: title.trim(),
       language,
       exam_date: examDate || null,
-      daily_minutes: course ? undefined : dailyMinutes ? Number(dailyMinutes) : null,
       exam_notes: examNotes.trim() || null,
     };
     setPending(true);
@@ -109,21 +107,6 @@ export function CourseForm({
         <details open={!!course}>
           <summary>{c("Exam details (optional)", "Prüfungsdetails (optional)")}</summary>
           <div className="exam-options">
-            {!course && (
-              <>
-                <label htmlFor={`${id}-minutes`}>{t("courseForm.dailyMinutes")}</label>
-                <input
-                  id={`${id}-minutes`}
-                  inputMode="numeric"
-                  max={1440}
-                  min={1}
-                  step={1}
-                  type="number"
-                  value={dailyMinutes}
-                  onChange={(event) => setDailyMinutes(event.target.value)}
-                />
-              </>
-            )}
             <label htmlFor={`${id}-notes`}>{t("courseForm.examNotes")}</label>
             <textarea
               aria-describedby={`${id}-notes-help`}

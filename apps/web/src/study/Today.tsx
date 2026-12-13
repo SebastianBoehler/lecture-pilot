@@ -1,232 +1,226 @@
-import { PlanSets, setMode } from "./PlanSets";
-import { DailyBudget } from "./DailyBudget";
 import { lazy, Suspense, useState } from "react";
-import { IssueProblem } from "./IssueProblem";
 import { useMutation } from "@tanstack/react-query";
-import { study, write } from "./api";
-import { useIssue, usePlan } from "./query";
-import type { Allocation, Entry } from "./types";
+import { usePlanText } from "../i18n/planNotes";
 import type { Go } from "../shell/appRoute";
-import { useCopy, percent, Problem, Loading } from "./ui";
+import { write } from "./api";
+import { IssueProblem } from "./IssueProblem";
+import { PlanSets, setMode } from "./PlanSets";
+import { PlanDetails } from "./PlanDetails";
+import { usePlan, useIssue, zone } from "./query";
+import type { Allocation, Entry } from "./types";
+import { Loading, Problem, useCopy } from "./ui";
 
 const WorkedExample = lazy(() => import("./WorkedExample"));
 export function Today({ cid, go }: { cid?: string; go: Go }) {
   const c = useCopy();
   const plan = usePlan();
-  if (!plan.data) return <Loading query={plan} />;
+  if (!plan.data || plan.error) return <Loading query={plan} />;
   const courses = plan.data.courses.filter((x) => !cid || x.course_id === cid);
-  const first =
-    courses.find((x) => x.entries[0]?.kind === "resume") ?? courses.find((x) => x.entries.length);
   return (
-    <section className="study">
-      <h2>
-        {c("Today", "Heute")} · {cid ? (courses[0]?.minutes ?? 0) : plan.data.daily_minutes} min
-      </h2>
-      {!cid && <DailyBudget minutes={plan.data.daily_minutes} refresh={plan.refetch} />}
-      <PlanSets date={plan.data.date} courses={courses} cid={cid} go={go} />
-      {!cid && (
-        <div className="row">
-          {courses.map((x) => (
-            <button
-              key={x.course_id}
-              onClick={() => go({ view: "course", courseId: x.course_id, tab: "today" })}
-            >
-              {x.title} · {x.minutes} min
-            </button>
-          ))}
-        </div>
-      )}
+    <section className="study today">
+      <h2>{c("Today", "Heute")}</h2>
+      {courses.map((day) => (
+        <section className="study line" key={day.course_id}>
+          <Next
+            key={JSON.stringify(day.next_action)}
+            day={day}
+            global={!cid}
+            go={go}
+            refresh={plan.refetch}
+          />
+          <PlanDetails day={day} refresh={plan.refetch} />
+        </section>
+      ))}
       {!courses.length && cid && (
         <button onClick={() => go({ view: "materials", courseId: cid })}>
-          {c("Add or process materials", "Materialien hinzufügen oder verarbeiten")}
+          {c("Open materials", "Materialien öffnen")}
         </button>
       )}
-      {courses.map((x) => (
-        <Day
-          key={x.course_id}
-          day={x}
-          go={go}
-          refresh={plan.refetch}
-          primary={first === x}
-          global={!cid}
-        />
-      ))}
+      <PlanSets date={plan.data.date} courses={courses} cid={cid} go={go} />
     </section>
   );
 }
 
-function Day({
+function Next({
   day,
-  go,
-  primary,
   global,
+  go,
   refresh,
 }: {
   day: Allocation;
-  go: Go;
-  primary: boolean;
   global: boolean;
+  go: Go;
   refresh: () => unknown;
 }) {
-  const c = useCopy();
-  const cid = day.course_id;
-  const [example, showExample] = useState("");
+  const c = useCopy(),
+    text = usePlanText();
+  const { course_id: cid, next_action: action, waiting } = day;
   const issue = useIssue(cid, go);
-  const change = useMutation({
-    mutationFn: (body: { kind: "skip_placement" | "set_course_minutes"; value?: number }) =>
-      write(study(cid) + "/overrides", body),
-    onSuccess: () => {
-      void refresh();
+  const [example, show] = useState(false);
+  const more = useMutation({
+    mutationFn: () =>
+      write<{ entries: Entry[]; available: number }>("/study/today/more", {
+        course_id: cid,
+        timezone: zone(),
+        minutes: 30,
+      }),
+    onSuccess: (result) => {
+      if (!result.entries.length) void refresh();
     },
   });
-  function start(e: Entry) {
-    switch (e.kind) {
-      case "resume":
-        return go({ view: "attempt", courseId: cid, attemptId: e.attempt_ids[0] });
-      case "lesson":
-        return go({ view: "lesson", courseId: cid, conceptId: e.concept_ids[0] });
-      case "sealed_mock":
-      case "mock":
-        return go({ view: "course", courseId: cid, tab: "exam" });
-      default:
-        if (e.mode && !setMode(e.mode) && e.item_id)
-          issue.mutate({ item_id: e.item_id, mode: e.mode, entry_id: e.entry_id });
-    }
-  }
-  const stages = {
+  const entry = action?.beyond_today
+    ? more.data?.entries[0]
+    : [...day.entries, ...day.pending].find((x) => x.entry_id === action?.entry_id);
+  const materials = () => go({ view: "materials", courseId: cid });
+  const step = {
     rate_confidence: c("Continue: rate your confidence", "Weiter: Sicherheit einschätzen"),
     reveal: c("Continue: see the solution", "Weiter: Lösung ansehen"),
     self_mark: c("Continue: mark your answer", "Weiter: Antwort bewerten"),
     correct: c("Continue: correct your answer", "Weiter: Antwort korrigieren"),
   };
-  const entries = [...day.entries, ...day.pending].filter(
-    (e) =>
-      e.kind === "mock" ||
-      e.kind === "sealed_mock" ||
-      (!setMode(e.mode) && !e.mock_id && !e.worksheet_id),
-  );
-  return (
-    <section className="line">
-      {global && (
-        <h3>
-          {day.title} · {day.minutes} min
-        </h3>
-      )}
-      {day.messages.map((m, i) => (
-        <p key={i}>{m}</p>
-      ))}
-      {!day.entries.length && !day.pending.length && (
+  function start(e: Entry) {
+    if (e.text.code === "learn_lesson" && e.item_id)
+      return go({
+        view: "lesson",
+        courseId: cid,
+        conceptId: e.concept_ids[0],
+        practice: { entryId: e.entry_id, itemId: e.item_id },
+      });
+    if (e.kind === "lesson")
+      return go({ view: "lesson", courseId: cid, conceptId: e.concept_ids[0] });
+    if (e.kind === "mock" || e.kind === "sealed_mock")
+      return go({ view: "course", courseId: cid, tab: "exam" });
+    if (e.kind === "error_review" && !e.mode)
+      return go({ view: "attempt", courseId: cid, attemptId: e.attempt_ids[0] });
+    if (e.mode && !setMode(e.mode) && e.item_id)
+      issue.mutate({ item_id: e.item_id, mode: e.mode, entry_id: e.entry_id });
+  }
+  const [heading, reason] = entry ? text(entry.text) : [];
+  const resume = action?.kind === "attempt" || action?.kind === "set";
+  const label =
+    action?.kind === "set"
+      ? action.mock_id
+        ? c("Resume exam", "Prüfung fortsetzen")
+        : c("Resume worksheet", "Aufgabenblatt fortsetzen")
+      : action?.kind === "attempt"
+        ? entry?.stage
+          ? step[entry.stage]
+          : c("Resume", "Fortsetzen")
+        : entry?.kind === "placement"
+          ? c("Start check", "Einstufung starten")
+          : entry?.kind === "lesson" || entry?.text.code === "learn_lesson"
+            ? c("Read lesson", "Lektion lesen")
+            : entry?.kind === "mock" || entry?.kind === "sealed_mock"
+              ? c("Open exams", "Prüfungen öffnen")
+              : entry?.worked_example_item_id
+                ? c("Study example", "Beispiel ansehen")
+                : c("Start practice", "Übung starten");
+  function launch() {
+    if (action?.mock_id) return go({ view: "mock", courseId: cid, mockId: action.mock_id });
+    if (action?.worksheet_id) return go({ view: "worksheet", worksheetId: action.worksheet_id });
+    if (action?.attempt_id)
+      return go({ view: "attempt", courseId: cid, attemptId: action.attempt_id });
+    if (entry?.worked_example_item_id) return show(true);
+    if (entry) start(entry);
+  }
+  const context = global ? <span>{day.title}</span> : null;
+  if (!action && waiting)
+    return (
+      <div className="study placement">
+        <h3>{global ? day.title : c("No practice due", "Keine Übung fällig")}</h3>
         <p>
-          {c("No tasks planned.", "Keine Aufgaben geplant.")}{" "}
-          <button onClick={() => go({ view: "materials", courseId: cid })}>
-            {c("Materials", "Materialien")}
-          </button>
+          {
+            text({
+              code: waiting.code,
+              params: { until: waiting.until ?? "", on: waiting.on ?? "" },
+            })[0]
+          }
         </p>
+        {waiting.code === "needs_problems" && (
+          <button onClick={materials}>{c("Open materials", "Materialien öffnen")}</button>
+        )}
+      </div>
+    );
+  if (action?.kind === "setup")
+    return (
+      <div className="study placement">
+        <h3>{global ? day.title : c("Prepare your course", "Kurs vorbereiten")}</h3>
+        <p>
+          {c(
+            "Add your materials so LecturePilot can choose the first question.",
+            "Füge deine Materialien hinzu, damit LecturePilot die erste Aufgabe auswählen kann.",
+          )}
+        </p>
+        <button className="primary-button" onClick={materials}>
+          {c("Open materials", "Materialien öffnen")}
+        </button>
+      </div>
+    );
+  if (action?.beyond_today && !entry)
+    return (
+      <div className="study placement">
+        <h3>
+          {global ? day.title : c("Today’s work is complete", "Das heutige Pensum ist geschafft")}
+        </h3>
+        <p>
+          {c(
+            "You can stop here. Another question is ready if you want to continue.",
+            "Du kannst hier aufhören. Eine weitere Aufgabe ist bereit.",
+          )}
+        </p>
+        <button className="primary-button" disabled={more.isPending} onClick={() => more.mutate()}>
+          {c("Keep going", "Weitermachen")}
+        </button>
+        <Problem error={more.error} />
+      </div>
+    );
+  if (!action || (!resume && !entry))
+    return (
+      <div role="alert">
+        {c("The plan changed.", "Der Plan hat sich geändert.")}{" "}
+        <button onClick={() => refresh()}>{c("Refresh", "Aktualisieren")}</button>
+      </div>
+    );
+  return (
+    <div className="study placement">
+      <h3>{heading ?? label}</h3>
+      <div className="row plan-context">
+        {context}
+        {!!entry?.est_minutes && (
+          <span>
+            {c("About", "Etwa")} {entry.est_minutes} min
+          </span>
+        )}
+      </div>
+      {day.reentry && entry?.kind === "reentry" ? (
+        <p>
+          {c(
+            "Welcome back. Start with a short recall after " +
+              day.reentry.days_away +
+              " days away.",
+            "Willkommen zurück. Nach " +
+              day.reentry.days_away +
+              " Tagen Pause geht es mit einer kurzen Wiederholung los.",
+          )}
+        </p>
+      ) : (
+        reason && <p>{reason}</p>
       )}
-      {entries.map((e, i) => {
-        if (e.kind === "error_review" && !e.mode)
-          return (
-            <div key={e.entry_id} className="row">
-              {e.attempt_ids.map((attemptId, index) => (
-                <button
-                  key={attemptId}
-                  onClick={() => go({ view: "attempt", courseId: cid, attemptId })}
-                >
-                  {e.label} · {index + 1}
-                </button>
-              ))}
-              <span>{e.public_reason}</span>
-            </div>
-          );
-        const available =
-          e.kind === "resume"
-            ? e.attempt_ids.length
-            : e.kind === "lesson"
-              ? e.concept_ids.length
-              : e.kind === "mock" || e.kind === "sealed_mock" || (e.mode && e.item_id);
-        return (
-          <div key={e.entry_id} className="row">
-            <button
-              className={primary && i === 0 ? "primary-button" : "secondary-button"}
-              disabled={issue.isPending || !available}
-              onClick={() => (e.worked_example_item_id ? showExample(e.entry_id) : start(e))}
-            >
-              {e.kind === "resume" && e.stage ? stages[e.stage] : e.label} · {e.est_minutes} min
-            </button>
-            <span>{e.public_reason}</span>
-            {e.worked_example_item_id && example === e.entry_id && (
-              <Suspense>
-                <WorkedExample
-                  cid={cid}
-                  itemId={e.worked_example_item_id}
-                  start={() => start(e)}
-                  disabled={issue.isPending}
-                />
-              </Suspense>
-            )}
-            {e.kind === "placement" && e === day.entries.find((x) => x.kind === "placement") && (
-              <button
-                disabled={change.isPending}
-                onClick={() => {
-                  if (window.confirm(c("Skip the placement checks?", "Einstufung überspringen?")))
-                    change.mutate({ kind: "skip_placement" });
-                }}
-              >
-                {c("Skip placement", "Einstufung überspringen")}
-              </button>
-            )}
-          </div>
-        );
-      })}
+      {example && entry?.worked_example_item_id ? (
+        <Suspense>
+          <WorkedExample
+            cid={cid}
+            itemId={entry.worked_example_item_id}
+            start={() => start(entry)}
+            disabled={issue.isPending}
+          />
+        </Suspense>
+      ) : (
+        <button className="primary-button" disabled={issue.isPending} onClick={launch}>
+          {label}
+        </button>
+      )}
       <IssueProblem error={issue.error} cid={cid} go={go} />
-      <Problem error={change.error} />
-      {day.displaced.length > 0 && (
-        <>
-          <h3>{c("Outside today’s budget", "Heute ohne Zeitbudget")}</h3>
-          {day.displaced.map(({ entry: e, reason }, i) => (
-            <p key={i}>
-              <strong>{e.label}</strong>{" "}
-              <span>{e.hide_method_title ? e.public_reason : reason}</span>
-            </p>
-          ))}
-        </>
-      )}
-      {day.uncovered.length > 0 && (
-        <>
-          <h3>{c("Topics without coverage", "Nicht abgedeckte Themen")}</h3>
-          {day.uncovered.map((x) => (
-            <p key={x.concept_id}>
-              {x.title} · {percent(x.exam_weight)}
-            </p>
-          ))}
-        </>
-      )}
-      <details>
-        <summary>{c("Adjust minutes", "Minuten anpassen")}</summary>
-        <form
-          className="row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            change.mutate({
-              kind: "set_course_minutes",
-              value: Number(new FormData(e.currentTarget).get("minutes")),
-            });
-          }}
-        >
-          <label>
-            {c("Minutes", "Minuten")}{" "}
-            <input
-              type="number"
-              min="0"
-              max="1440"
-              name="minutes"
-              required
-              defaultValue={day.minutes}
-            />
-          </label>
-          <button disabled={change.isPending}>{c("Apply", "Übernehmen")}</button>
-        </form>
-      </details>
-    </section>
+    </div>
   );
 }

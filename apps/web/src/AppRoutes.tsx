@@ -134,6 +134,7 @@ export function AppRoutes({ courses, learnerProfile, route, go }: AppRoutesProps
           ) : (
             <Lesson
               activity={route.activity}
+              practice={route.practice}
               cid={courseId}
               conceptId={route.conceptId}
               key={route.conceptId}

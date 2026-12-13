@@ -50,36 +50,38 @@ next_due_at, item_count, has_lesson, owner_flags.not_examined`. Weights are frac
 
 ## Today
 
-- `GET /study/today?timezone=&locale=` uses the browser's IANA zone and the UI language.
-  The plan supplies `date, generated_at, timezone, daily_minutes, total_minutes, allocations,
-courses`. Each course supplies `course_id, title, ready, exam_date, days_remaining, phase,
-minutes, planned_minutes, spent_today_minutes, entries, pending, messages, displaced,
-uncovered`. An unbuilt course can have null `phase` and `days_remaining`. Its messages
-  follow the requested locale. The projection uses `uncovered[{concept_id,title,exam_weight}]`
-  and `displaced[{entry,reason}]`. Both plan and concept `exam_weight` are fractions
-  of the course total (0..1), formatted as percentages.
-- Entries carry `entry_id, kind, mode, label, public_reason, hide_method_title, variant,
-item_ids, item_id, attempt_ids, concept_ids, worked_example_item_id, est_minutes, due_on,
-overdue_days`. Show the public label and reason. Hidden entries also suppress the raw
-  displacement reason. The server must make both public strings neutral.
-- A set resume carries `mock_id` or `worksheet_id`. Today groups these entries by set.
-  Only the set can commit its answers. An issued attempt in a set offers **Resume**.
-  The client never issues `mock`, `sealed_mock` or `worksheet` via the practice endpoint.
-- An ordinary `resume` opens the existing attempt by ID. Its optional `stage` gives the
-  next step. `rate_confidence`, `reveal`, `self_mark` and `correct` show **Continue** with
-  the action to take. `lesson` opens its concept. `mock` and `sealed_mock`
-  open exam setup. For `learn, review, probe, placement, mixed, error_review`, the server
-  projects the first unattempted member of `item_ids` as `item_id`. Send
-  `{entry_id,item_id,mode,timezone}` to `attempts`. The server binds the variant. An error review with
-  no issue mode opens its original attempts. If assigned, first fetch
-  `worked-examples/{id}?timezone=` for `{item,worked_solution_markdown}`. A successful
-  read counts as study. On 404 `no_worked_example`, show that the example is unavailable
-  and let the learner start the assigned problem. Other errors offer a retry.
-- On 409 `attempt_open_elsewhere` from `POST attempts`, Today, the item bank and lesson
-  checks use `mode` to explain the conflict and link directly to `attempt_id`.
-- Global edits PUT `{daily_minutes,timezone}` to `/study/settings`. A new course can set an
-  initial `daily_minutes` pin. Subsequent changes post `{kind:"set_course_minutes",value}`
-  to the course's `overrides`. Skipping placement posts `{kind:"skip_placement"}`.
+- `GET /study/today?timezone=` uses the browser's IANA zone. See [the plan contract](study-today.md)
+  and [the bilingual text codes](study-plan-codes.md). Render `PlanNote.code` and `params` in the
+  active UI language. Never render audit reasons, private method names or storage ids.
+- Display one `next_action` per course. Open `set` by mock or worksheet ID, `attempt`
+  by attempt ID, `setup` in Materials, and `entry` by matching `entry_id` in entries
+  or pending. A null action carries `waiting`. Distinguish the next check date, the
+  overnight limit, missing problems, exam day, a past exam date and completion.
+- When `beyond_today` is true, **Keep going** reads `POST /study/today/more` with
+  `{course_id,timezone,minutes:30}`. Show the first returned entry. Reading this list
+  never issues an attempt. A re-entry warm-up does not name its topic.
+- `deadline_risk.proposal.accept` sends the provided POST body to this course's override
+  path only. Refresh the plan on success. The only pacing controls are this proposal
+  and Keep going. Each course has its own time allowance, including learned pace.
+- Pass `{entry_id,item_id,mode,timezone}` to `attempts` for practice. A lesson opens its
+  concept, exams open the launcher and an error review without an issue mode opens a
+  previous attempt. On `attempt_open_elsewhere` offer the linked attempt. Open any
+  assigned `worked-examples/{id}?timezone=` first. A 404 `no_worked_example` allows
+  practice, other failures have retry. Never issue set items as individual practice.
+- Keep worksheet printing and unfinished review available. Deduplicate open sets against
+  the action the server chose.
+
+## Study session
+
+- `SessionProvider` lives above the routes. The dock uses the active course and exactly
+  one server-issued lesson or attempt scope. Replies retain the server's `history_id`
+  in memory per scope. The service has no cross-scope conversation identifier.
+- The dock collapses to a bottom sheet below 1100 px. No composer while a mock gates,
+  while checking restrictions or between commitment and reveal. Before commitment
+  assistance requires explicit consent. Show citations only for a normal lesson or
+  after reveal. All tutor requests remain subject to server gating.
+- `canvasTargets.ts` registers only mounted lesson, block, item and source elements.
+  Focusing a missing target fails without opening or generating material.
 
 ## Attempts, lessons and tutor
 

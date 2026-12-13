@@ -9,7 +9,9 @@ import { useConfidenceGate, useRead } from "./query";
 import { useCopy, Loading, Problem } from "./ui";
 import { Stem } from "./AnswerEditor";
 import type { Attempt } from "./attemptTypes";
-import { Tutor, Sources } from "./Tutor";
+import { Conversation } from "./Session";
+import { registerTarget } from "./canvasTargets";
+import { Sources } from "./Tutor";
 import { Feedback, Submitted } from "./Feedback";
 import { clearDraft } from "./drafts";
 import { useExams } from "./MockGate";
@@ -90,7 +92,9 @@ export default function ItemCard({
   return (
     <article className="study item" ref={article}>
       <Problem error={query.error} retry={query.refetch} />
-      <Stem item={a.item} />
+      <div ref={registerTarget("item", a.item.id)}>
+        <Stem item={a.item} />
+      </div>
       {feedback && a.reveal && <Sources sources={a.item.anchors} />}
       {supported ? (
         <strong>
@@ -182,17 +186,33 @@ export default function ItemCard({
           void query.refetch();
         }}
       />
-      <div hidden={!visible}>
-        <Tutor
-          cid={cid}
-          scope={{ attempt_id: aid }}
-          showSources={feedback && !!a.reveal}
-          assisted={issued}
-          disabled={!visible || action.isPending}
-          onAssisted={() => void query.refetch()}
-          onBusy={setAsking}
-        />
-      </div>
+      <Conversation
+        title={
+          issued
+            ? c("This question · help counts as assisted", "Diese Aufgabe · Hilfe wird vermerkt")
+            : c("This answer", "Diese Antwort")
+        }
+        blocked={
+          !gate.available
+            ? c(
+                "Tutor unavailable while exam access is checked or restricted.",
+                "Tutor während der Prüfungsbeschränkung oder Prüfung des Zugriffs nicht verfügbar.",
+              )
+            : !visible
+              ? c(
+                  "Rate your confidence and reveal the solution first.",
+                  "Gib zuerst deine Sicherheit an und zeige die Lösung an.",
+                )
+              : undefined
+        }
+        cid={cid}
+        scope={{ attempt_id: aid }}
+        showSources={feedback && !!a.reveal}
+        assisted={issued}
+        disabled={!visible || action.isPending}
+        onAssisted={() => void query.refetch()}
+        onBusy={setAsking}
+      />
     </article>
   );
 }

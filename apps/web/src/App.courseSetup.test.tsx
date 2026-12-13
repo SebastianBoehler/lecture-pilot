@@ -103,7 +103,6 @@ describe("local course setup", () => {
     await user.selectOptions(screen.getByLabelText("Course language"), "de");
     await user.type(screen.getByLabelText("Exam date (optional)"), "2027-02-15");
     await user.click(screen.getByText("Exam details (optional)"));
-    await user.type(screen.getByLabelText("Daily study minutes (optional)"), "45");
     await user.type(screen.getByLabelText("Exam notes (optional)"), "Closed book");
     await user.click(screen.getByRole("button", { name: "Create course" }));
 
@@ -116,7 +115,6 @@ describe("local course setup", () => {
       title: "Statistics II",
       language: "de",
       exam_date: "2027-02-15",
-      daily_minutes: 45,
       exam_notes: "Closed book",
     });
     expect(new Headers(init?.headers).has("X-User-Id")).toBe(false);

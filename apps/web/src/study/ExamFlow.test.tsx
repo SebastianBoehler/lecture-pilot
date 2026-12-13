@@ -92,12 +92,19 @@ it.each(["worksheet", "mock"])(
     const { click, user } = open(worksheet ? root : root + "/exam", (url, method, body) => {
       if (url === "/study/today")
         return {
-          daily_minutes: 20,
           courses: [
             {
               course_id: cid,
+              next_action: { kind: "entry", entry_id: "1" },
+              ready: true,
               entries: [
-                { entry_id: "1", label: "Mixed", kind: "mixed", mode: "mixed", item_ids: ["i"] },
+                {
+                  entry_id: "1",
+                  text: { code: "mixed", params: { n: 1 } },
+                  kind: "mixed",
+                  mode: "mixed",
+                  item_ids: ["i"],
+                },
               ],
               messages: [],
               pending: [],

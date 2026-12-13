@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { hasApiCode, apiRequest } from "../shared/apiRequest";
 import { follow, study, write } from "./api";
-import { useI18n } from "../i18n/i18n";
+
 import type { Mode, Plan } from "./types";
 import type { Attempt } from "./attemptTypes";
 import type { Go } from "../shell/appRoute";
@@ -83,8 +83,7 @@ export function zone() {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 export function usePlan() {
-  const { locale } = useI18n();
   const timezone = zone();
-  const path = "/study/today?" + new URLSearchParams({ timezone, locale });
+  const path = "/study/today?" + new URLSearchParams({ timezone });
   return useRead<Plan>(path);
 }

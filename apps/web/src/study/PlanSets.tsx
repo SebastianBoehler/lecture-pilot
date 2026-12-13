@@ -37,19 +37,13 @@ export function PlanSets({
   for (const sheet of list.data?.worksheets ?? []) {
     if (!cid || sheet.course_id === cid) sheets.set(sheet.worksheet_id, sheet);
   }
-  const mocks = new Map<string, { courseId: string; mockId: string }>();
-  for (const day of courses) {
-    function addSheet(wid: string) {
-      if (!sheets.has(wid)) sheets.set(wid, { worksheet_id: wid, course_id: day.course_id });
-    }
-    if (day.open_worksheet_id) addSheet(day.open_worksheet_id);
-    for (const e of [...day.entries, ...day.pending]) {
-      if (e.kind !== "resume") continue;
-      if (e.worksheet_id) addSheet(e.worksheet_id);
-      if (e.mock_id)
-        mocks.set(day.course_id + "/" + e.mock_id, { courseId: day.course_id, mockId: e.mock_id });
-    }
-  }
+  for (const day of courses)
+    if (day.open_worksheet_id)
+      sheets.set(day.open_worksheet_id, {
+        course_id: day.course_id,
+        worksheet_id: day.open_worksheet_id,
+      });
+  const current = new Set(courses.map((day) => day.next_action?.worksheet_id));
   const awaiting = new Map<string, Sheet>();
   for (const sheet of reviews.data?.worksheets ?? []) {
     if (cid && sheet.course_id !== cid) continue;
@@ -58,6 +52,8 @@ export function PlanSets({
   }
   const printable = courses.filter(
     (day) =>
+      day.next_action?.kind === "entry" &&
+      !day.next_action.beyond_today &&
       ![...sheets.values()].some(
         (sheet) =>
           sheet.course_id === day.course_id && (!sheet.plan_date || sheet.plan_date === date),
@@ -77,20 +73,17 @@ export function PlanSets({
   );
   return (
     <>
-      {[...mocks].map(([key, target]) => (
-        <button key={key} onClick={() => go({ view: "mock", ...target })}>
-          {c("Resume exam", "Prüfung fortsetzen")} · {titles.get(target.courseId)}
-        </button>
-      ))}
-      {[...awaiting, ...sheets].map(([wid, sheet]) => (
-        <button key={wid} onClick={() => resume(wid)}>
-          {awaiting.has(wid)
-            ? c("Finish reviewing", "Bewertung abschließen")
-            : c("Resume worksheet", "Aufgabenblatt fortsetzen")}
-          {!cid && titles.has(sheet.course_id) && " · " + titles.get(sheet.course_id)}
-          {sheet.plan_date && " · " + sheet.plan_date}
-        </button>
-      ))}
+      {[...awaiting, ...sheets]
+        .filter(([wid]) => !current.has(wid))
+        .map(([wid, sheet]) => (
+          <button key={wid} onClick={() => resume(wid)}>
+            {awaiting.has(wid)
+              ? c("Finish reviewing", "Bewertung abschließen")
+              : c("Resume worksheet", "Aufgabenblatt fortsetzen")}
+            {!cid && titles.has(sheet.course_id) && " · " + titles.get(sheet.course_id)}
+            {sheet.plan_date && " · " + sheet.plan_date}
+          </button>
+        ))}
       {list.data &&
         printable.map((day) => (
           <button

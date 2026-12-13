@@ -29,6 +29,7 @@ describe("app routes", () => {
         conceptId: "c",
         activity: { blockId: "q", attemptId: "a" },
       },
+      { view: "lesson", courseId: "ml", conceptId: "c", practice: { entryId: "e", itemId: "i" } },
       { view: "profile" },
       { view: "privacy" },
     ];

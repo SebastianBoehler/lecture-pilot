@@ -1,16 +1,18 @@
 import { parseBlock } from "./lessonBlock";
-import { useRef, useState, lazy, Suspense } from "react";
+import { useState, lazy, Suspense } from "react";
 import { hasApiCode } from "../shared/apiRequest";
 import { IssueProblem } from "./IssueProblem";
 import { useMutation } from "@tanstack/react-query";
 import { ComponentBlock } from "../canvas/CanvasInteractiveComponents";
 import { course, study, id, write } from "./api";
 import { MockGate, useExams } from "./MockGate";
-import { useJob } from "./query";
+import { useJob, useIssue } from "./query";
 import { Loading, Problem, useCopy } from "./ui";
 import { Text } from "./AnswerEditor";
 import ItemCard from "./ItemCard";
-import { Sources, Tutor } from "./Tutor";
+import { Conversation } from "./Session";
+import { registerTarget, focusTarget } from "./canvasTargets";
+import { Sources } from "./Tutor";
 import type { Go } from "../shell/appRoute";
 import type { Lesson as Content } from "./types";
 import type { Attempt } from "./attemptTypes";
@@ -19,11 +21,13 @@ type Props = {
   cid: string;
   conceptId: string;
   go: Go;
+  practice?: { entryId: string; itemId: string };
   activity?: { blockId: string; attemptId: string };
 };
-export default function Lesson({ cid, conceptId, go, activity }: Props) {
+export default function Lesson({ cid, conceptId, go, activity, practice }: Props) {
   const c = useCopy();
-  const article = useRef<HTMLElement>(null);
+
+  const practiceIssue = useIssue(cid, go);
   const path = course(cid) + "/lessons/" + id(conceptId);
   const gate = useExams(cid);
   const query = useJob<Content>(path, (v) => "status" in v, gate.available);
@@ -65,15 +69,28 @@ export default function Lesson({ cid, conceptId, go, activity }: Props) {
   const sections = [...value.markdown.matchAll(/^## +(.+)$/gm)];
   return (
     <div className="study-spread">
-      <article ref={article} className="study lesson-page" key={value.generated_at}>
-        <DocumentBody
-          activity={activity}
-          cid={cid}
-          conceptId={conceptId}
-          go={go}
-          markdown={value.markdown}
-        />
-
+      <article className="study lesson-page" key={value.generated_at}>
+        <div className="study" ref={registerTarget("lesson", conceptId)}>
+          <DocumentBody cid={cid} conceptId={conceptId} go={go} markdown={value.markdown} />
+        </div>
+        {practice && (
+          <>
+            <button
+              className="primary-button"
+              disabled={practiceIssue.isPending}
+              onClick={() =>
+                practiceIssue.mutate({
+                  entry_id: practice.entryId,
+                  item_id: practice.itemId,
+                  mode: "new",
+                })
+              }
+            >
+              {c("Try the next problem", "Nächste Aufgabe versuchen")}
+            </button>
+            <IssueProblem cid={cid} go={go} error={practiceIssue.error} />
+          </>
+        )}
         <div className="row">
           <button onClick={() => go({ view: "course", courseId: cid, tab: "lessons" })}>
             {c("All lessons", "Alle Lektionen")}
@@ -98,12 +115,7 @@ export default function Lesson({ cid, conceptId, go, activity }: Props) {
               <button
                 key={i}
                 onClick={() => {
-                  const el = article.current?.querySelectorAll<HTMLElement>(".reading h2")[i];
-                  if (el) {
-                    el.tabIndex = -1;
-                    el.focus();
-                    el.scrollIntoView();
-                  }
+                  focusTarget("lesson", conceptId, i);
                 }}
               >
                 {text}
@@ -150,7 +162,7 @@ function DocumentBody({ cid, conceptId, go, markdown, activity }: Props & { mark
         if ("item_id" in data) {
           const faded = type === "faded_worked_example";
           return (
-            <section key={i} className="line">
+            <section ref={registerTarget("block", block.id)} key={i} className="line">
               {prompt && <Text text={prompt} />}
               {faded && data.steps && (
                 <ol>
@@ -189,31 +201,44 @@ function DocumentBody({ cid, conceptId, go, markdown, activity }: Props & { mark
           );
         }
         if ("reveal" in data)
-          return <Prediction key={i} prompt={prompt ?? title ?? ""} reveal={data.reveal} />;
+          return (
+            <div ref={registerTarget("block", block.id)} key={i}>
+              <Prediction prompt={prompt ?? title ?? ""} reveal={data.reveal} />
+            </div>
+          );
         if ("function" in data)
           return (
-            <Suspense key={i}>
-              <FunctionPlot spec={data} title={title} />
-            </Suspense>
+            <div ref={registerTarget("block", block.id)} key={i}>
+              <Suspense>
+                <FunctionPlot spec={data} title={title} />
+              </Suspense>
+            </div>
           );
         return (
-          <ComponentBlock
-            key={i}
-            sourceMarker={null}
-            className="canvas-block"
-            block={{
-              type: "component",
-              id: block.id,
-              items: [],
-              caption: title,
-              text: prompt,
-              component_type: type === "step_trace" ? "process_explorer" : type,
-              component_data: data,
-            }}
-          />
+          <div ref={registerTarget("block", block.id)} key={i}>
+            <ComponentBlock
+              sourceMarker={null}
+              className="canvas-block"
+              block={{
+                type: "component",
+                id: block.id,
+                items: [],
+                caption: title,
+                text: prompt,
+                component_type: type === "step_trace" ? "process_explorer" : type,
+                component_data: data,
+              }}
+            />
+          </div>
         );
       })}
-      {!activity && <Tutor cid={cid} scope={{ concept_id: conceptId }} />}
+      {!activity && (
+        <Conversation
+          title={markdown.match(/^# +(.+)$/m)?.[1] ?? c("This lesson", "Diese Lektion")}
+          cid={cid}
+          scope={{ concept_id: conceptId }}
+        />
+      )}
     </>
   );
 }
