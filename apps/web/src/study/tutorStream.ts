@@ -1,0 +1,61 @@
+import { apiUrl, jsonPost } from "../shared/api";
+import { readApiError } from "../shared/apiError";
+import { study } from "./api";
+import type { Anchor } from "./types";
+export type Reply = { message: string; citations?: Anchor[]; history_id?: string };
+type Event =
+  | { type: "delta"; text: string }
+  | { type: "result"; result: Reply }
+  | { type: "error"; message: string }
+  | { type: "activity"; tag: string };
+
+export async function stream(
+  cid: string,
+  input: {
+    message: string;
+    concept_id?: string;
+    attempt_id?: string;
+    history_id?: string;
+    assisted?: boolean;
+  },
+  signal: AbortSignal,
+  delta: (text: string) => void,
+  failure: string,
+) {
+  const response = await fetch(apiUrl(study(cid) + "/tutor/stream"), {
+    ...jsonPost(input),
+    signal,
+  });
+  if (!response.ok) throw Error(readApiError(await response.json().catch(() => null), failure));
+  if (!response.body) throw Error(failure);
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let draft = "";
+  function parse(line: string) {
+    const raw = line.trim();
+    if (!raw || raw.startsWith(":") || raw.startsWith("event:")) return;
+    const event = JSON.parse(raw.replace(/^data:\s*/, "")) as Event;
+    if (event.type === "error") throw Error(event.message);
+    if (event.type === "delta") {
+      draft += event.text;
+      delta(draft);
+    }
+    if (event.type === "result") return event.result;
+  }
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      buffer += decoder.decode(chunk.value, { stream: !chunk.done });
+      const lines = buffer.split("\n");
+      buffer = chunk.done ? "" : lines.pop()!;
+      for (const line of lines) {
+        const result = parse(line);
+        if (result) return result;
+      }
+      if (chunk.done) throw Error(failure);
+    }
+  } finally {
+    await reader.cancel();
+  }
+}

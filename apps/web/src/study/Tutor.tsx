@@ -1,0 +1,111 @@
+import { useEffect, useRef, useState } from "react";
+import { TutorComposer } from "../lesson/TutorComposer";
+import { useI18n } from "../i18n/i18n";
+import { Text } from "./AnswerEditor";
+import { useCopy } from "./ui";
+import { stream, type Reply } from "./tutorStream";
+import type { Anchor } from "./types";
+
+export function Sources({ sources }: { sources: Anchor[] }) {
+  const c = useCopy();
+  if (!sources.length) return null;
+  return (
+    <details>
+      <summary>
+        {c("Sources", "Quellen")} ({sources.length})
+      </summary>
+      {sources.map((s, i) => (
+        <div key={i}>
+          <strong>{s.path ?? s.material_digest}</strong> · {c("Page", "Seite")} {s.page}
+          {s.page_end ? "–" + s.page_end : ""}
+          {s.excerpt && <blockquote>{s.excerpt}</blockquote>}
+        </div>
+      ))}
+    </details>
+  );
+}
+export function Consent({ accept }: { accept: () => void }) {
+  const c = useCopy();
+  return (
+    <div className="row">
+      <span>
+        {c(
+          "Help before you commit counts as assisted practice. You cannot earn independent credit.",
+          "Hilfe vor der Abgabe zählt als unterstützte Übung. Du erhältst keinen Nachweis für selbstständiges Lösen.",
+        )}
+      </span>
+      <button onClick={accept}>{c("Continue with assistance", "Mit Hilfe fortfahren")}</button>
+    </div>
+  );
+}
+export function Tutor({
+  cid,
+  aid,
+  conceptId,
+  assisted = false,
+  onAssisted,
+  onBusy,
+}: {
+  cid: string;
+  aid?: string;
+  conceptId?: string;
+  assisted?: boolean;
+  onAssisted?: () => void;
+  onBusy?: (busy: boolean) => void;
+}) {
+  const { t } = useI18n();
+  const [accepted, setAccepted] = useState(false);
+  const [turns, setTurns] = useState<{ question: string; reply: Reply }[]>([]);
+  const [live, setLive] = useState("");
+  const controller = useRef<AbortController | null>(null);
+  useEffect(() => () => controller.current?.abort(), []);
+  async function send(message: string) {
+    const abort = new AbortController();
+    controller.current = abort;
+    onBusy?.(true);
+    try {
+      const reply = await stream(
+        cid,
+        {
+          message,
+          attempt_id: aid,
+          concept_id: conceptId,
+          history_id: turns.at(-1)?.reply.history_id,
+          assisted: assisted || undefined,
+        },
+        abort.signal,
+        setLive,
+        t("chat.failed"),
+      );
+      setTurns([...turns, { question: message, reply }]);
+      if (assisted) onAssisted?.();
+    } finally {
+      setLive("");
+      onBusy?.(false);
+    }
+  }
+  return (
+    <details className="line">
+      <summary>{t("chat.title")}</summary>
+      {assisted && !accepted ? (
+        <Consent accept={() => setAccepted(true)} />
+      ) : (
+        <>
+          {turns.map(({ question, reply }, i) => (
+            <div key={i}>
+              <strong>{question}</strong>
+              <Text text={reply.message} />
+              <Sources sources={reply.citations ?? []} />
+            </div>
+          ))}
+          {live && (
+            <div role="status">
+              <Text text={live} />
+            </div>
+          )}
+          <TutorComposer pending={false} onSendMessage={send} />
+        </>
+      )}
+    </details>
+  );
+}
