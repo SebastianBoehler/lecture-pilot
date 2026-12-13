@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
@@ -64,15 +65,15 @@ class StepRunner:
     def step(self, name: str) -> StepStatus:
         return self.status.setdefault(name, StepStatus())
 
-    def cached(self, step: str, key: str) -> dict | None:
-        found = self.store.get(step, key)
+    async def cached(self, step: str, key: str) -> dict | None:
+        found = await asyncio.to_thread(self.store.get, step, key)
         if found is not None:
             self.step(step).cached += 1
         return found
 
     async def call(self, request: ModelRequest, key: str, *, extra: dict | None = None) -> dict:
         """Return the saved artifact for `key`, or make the call and save it as a resume point."""
-        found = self.cached(request.step, key)
+        found = await self.cached(request.step, key)
         if found is not None:
             return found
         if self.guard is not None:
@@ -86,7 +87,12 @@ class StepRunner:
             meter.input_tokens += reply.input_tokens
             meter.output_tokens += reply.output_tokens
         output = request.validate(reply.output) if request.validate else reply.output
-        record = self.store.put(request.step, key, {"output": output, **(extra or {})})
+        record = await asyncio.to_thread(
+            self.store.put, request.step, key, {"output": output, **(extra or {})}
+        )
         if self.on_change is not None:
             await self.on_change()
         return record
+
+    async def put(self, step: str, key: str, value: dict) -> dict:
+        return await asyncio.to_thread(self.store.put, step, key, value)

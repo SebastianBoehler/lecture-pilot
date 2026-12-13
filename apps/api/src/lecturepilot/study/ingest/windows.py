@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 
 from lecturepilot.study.ingest.model_client import PageImage
@@ -84,6 +85,24 @@ def window_images(
         if png:
             images.append(PageImage(f"Rendered page {page} of {manifest.path}:", png))
     return tuple(images)
+
+
+async def file_windows(paths: KnowledgePaths, manifest: PageManifest, max_pages: int):
+    return await asyncio.to_thread(lambda: page_windows(page_sizes(paths, manifest), max_pages))
+
+
+async def window_payload(
+    paths: KnowledgePaths, manifest: PageManifest, window: Window, *, only_sparse: bool = False
+) -> tuple[str, tuple[PageImage, ...]]:
+    """Page text and images of one window, read off the event loop."""
+
+    def build():
+        return (
+            window_text(paths, manifest, window),
+            window_images(paths, manifest, window, only_sparse=only_sparse),
+        )
+
+    return await asyncio.to_thread(build)
 
 
 def check_page_coverage(pages, window: Window) -> None:

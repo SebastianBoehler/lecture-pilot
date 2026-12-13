@@ -11,12 +11,10 @@ from lecturepilot.study.ingest.paths import KnowledgePaths
 from lecturepilot.study.ingest.records import PageManifest
 from lecturepilot.study.ingest.windows import (
     Window,
-    window_bounds,
     check_page_coverage,
-    page_sizes,
-    page_windows,
-    window_images,
-    window_text,
+    file_windows,
+    window_bounds,
+    window_payload,
 )
 
 TASK_PROMPT = "tasks-v1"
@@ -77,10 +75,6 @@ class TaskWindowOut(Output):
     pages: list[PageOut]
 
 
-def task_windows(paths: KnowledgePaths, manifest: PageManifest) -> list[Window]:
-    return page_windows(page_sizes(paths, manifest), TASK_WINDOW_PAGES)
-
-
 def task_key(manifest: PageManifest, window: Window) -> str:
     return artifact_key("tasks", TASK_PROMPT, manifest.digest, window_bounds(window))
 
@@ -111,22 +105,26 @@ async def extract_tasks(
 ) -> list[dict]:
     """One artifact per window; returns them in page order."""
     results = []
-    for window in task_windows(paths, manifest):
-        prompt = (
-            f"File: {manifest.path} ({role.replace('_', ' ')}), {manifest.page_count} pages.\n"
-            f"Owned pages: {window.start}-{window.end}.\n\n{window_text(paths, manifest, window)}"
-        )
-        request = ModelRequest(
-            step="tasks",
-            instructions=INSTRUCTIONS,
-            context="",
-            prompt=prompt,
-            schema=schema(TaskWindowOut),
-            images=window_images(paths, manifest, window),
-            validate=parser(TaskWindowOut, _check(window)),
-        )
-        record = await runner.call(
-            request, task_key(manifest, window), extra={"start": window.start, "end": window.end}
-        )
+    for window in await file_windows(paths, manifest, TASK_WINDOW_PAGES):
+        key = task_key(manifest, window)
+        record = await runner.cached("tasks", key)
+        if record is None:
+            text, images = await window_payload(paths, manifest, window)
+            request = ModelRequest(
+                step="tasks",
+                instructions=INSTRUCTIONS,
+                context="",
+                prompt=(
+                    f"File: {manifest.path} ({role.replace('_', ' ')}), "
+                    f"{manifest.page_count} pages.\n"
+                    f"Owned pages: {window.start}-{window.end}.\n\n{text}"
+                ),
+                schema=schema(TaskWindowOut),
+                images=images,
+                validate=parser(TaskWindowOut, _check(window)),
+            )
+            record = await runner.call(
+                request, key, extra={"start": window.start, "end": window.end}
+            )
         results.append(record)
     return results

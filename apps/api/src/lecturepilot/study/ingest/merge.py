@@ -8,6 +8,7 @@ no remaining candidate disappears with them.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import re
@@ -74,7 +75,7 @@ async def merge_candidates(
     runner: StepRunner, paths: KnowledgePaths, candidates: dict[str, dict]
 ) -> list[dict]:
     concepts = []
-    for concept in load_state(paths):
+    for concept in await asyncio.to_thread(load_state, paths):
         kept = [cid for cid in concept["candidate_ids"] if cid in candidates]
         if kept:
             concepts.append({**concept, "candidate_ids": kept})
@@ -82,9 +83,9 @@ async def merge_candidates(
     new = [candidates[cid] for cid in sorted(set(candidates) - assigned)]
     for start in range(0, len(new), MERGE_BATCH):
         concepts = await _merge_batch(runner, concepts, new[start : start + MERGE_BATCH])
-        save_state(paths, concepts)
+        await asyncio.to_thread(save_state, paths, concepts)
     if not new:
-        save_state(paths, concepts)
+        await asyncio.to_thread(save_state, paths, concepts)
     return concepts
 
 

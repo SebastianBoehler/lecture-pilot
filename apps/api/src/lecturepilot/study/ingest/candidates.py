@@ -14,11 +14,9 @@ from lecturepilot.study.ingest.tasks import PageOut
 from lecturepilot.study.ingest.windows import (
     Window,
     check_page_coverage,
-    page_sizes,
-    page_windows,
+    file_windows,
     window_bounds,
-    window_images,
-    window_text,
+    window_payload,
 )
 
 CANDIDATE_PROMPT = "candidates-v1"
@@ -82,22 +80,26 @@ async def extract_candidates(
     runner: StepRunner, paths: KnowledgePaths, manifest: PageManifest
 ) -> list[dict]:
     results = []
-    for window in page_windows(page_sizes(paths, manifest), CANDIDATE_WINDOW_PAGES):
-        prompt = (
-            f"Document: {manifest.path}, {manifest.page_count} pages.\n"
-            f"Owned pages: {window.start}-{window.end}.\n\n{window_text(paths, manifest, window)}"
-        )
-        request = ModelRequest(
-            step="candidates",
-            instructions=INSTRUCTIONS,
-            context="",
-            prompt=prompt,
-            schema=schema(CandidateWindowOut),
-            images=window_images(paths, manifest, window, only_sparse=True),
-            validate=parser(CandidateWindowOut, _check(window)),
-        )
+    for window in await file_windows(paths, manifest, CANDIDATE_WINDOW_PAGES):
         key = artifact_key("candidates", CANDIDATE_PROMPT, manifest.digest, window_bounds(window))
-        record = await runner.call(request, key, extra={"start": window.start, "end": window.end})
+        record = await runner.cached("candidates", key)
+        if record is None:
+            text, images = await window_payload(paths, manifest, window, only_sparse=True)
+            request = ModelRequest(
+                step="candidates",
+                instructions=INSTRUCTIONS,
+                context="",
+                prompt=(
+                    f"Document: {manifest.path}, {manifest.page_count} pages.\n"
+                    f"Owned pages: {window.start}-{window.end}.\n\n{text}"
+                ),
+                schema=schema(CandidateWindowOut),
+                images=images,
+                validate=parser(CandidateWindowOut, _check(window)),
+            )
+            record = await runner.call(
+                request, key, extra={"start": window.start, "end": window.end}
+            )
         for candidate in record["output"]["candidates"]:
             candidate["id"] = candidate_id(manifest.digest, window, candidate["title"])
             candidate["digest"] = manifest.digest

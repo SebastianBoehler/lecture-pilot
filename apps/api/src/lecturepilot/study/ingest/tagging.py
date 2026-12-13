@@ -44,7 +44,7 @@ async def tag_items(
     tags: dict[str, list[str]] = {}
     pending = []
     for draft in sorted(drafts, key=lambda d: d.id):
-        found = runner.cached("tag", tag_key(draft, listing))
+        found = await runner.cached("tag", tag_key(draft, listing))
         if found is None:
             pending.append(draft)
         else:
@@ -54,7 +54,7 @@ async def tag_items(
         output = await _tag_batch(runner, batch, listing)
         for draft in batch:
             ids = output[draft.id]
-            runner.store.put("tag", tag_key(draft, listing), {"concept_ids": ids})
+            await runner.put("tag", tag_key(draft, listing), {"concept_ids": ids})
             tags[draft.id] = ids
     return tags
 

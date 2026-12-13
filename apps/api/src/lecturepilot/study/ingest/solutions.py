@@ -10,12 +10,10 @@ from lecturepilot.study.ingest.records import PageManifest
 from lecturepilot.study.ingest.tasks import PageOut
 from lecturepilot.study.ingest.windows import (
     Window,
-    window_bounds,
     check_page_coverage,
-    page_sizes,
-    page_windows,
-    window_images,
-    window_text,
+    file_windows,
+    window_bounds,
+    window_payload,
 )
 
 SOLUTION_PROMPT = "solutions-v1"
@@ -48,10 +46,6 @@ class SolutionWindowOut(Output):
     pages: list[PageOut]
 
 
-def solution_windows(paths: KnowledgePaths, manifest: PageManifest) -> list[Window]:
-    return page_windows(page_sizes(paths, manifest), SOLUTION_WINDOW_PAGES)
-
-
 def _check(window: Window, labels: list[str]):
     def check(output: SolutionWindowOut) -> None:
         check_page_coverage(output.pages, window)
@@ -78,26 +72,28 @@ async def extract_solutions(
 ) -> list[dict]:
     labels = sorted(set(task_labels))
     results = []
-    for window in solution_windows(paths, solution):
-        prompt = (
-            f"Solution file: {solution.path}, {solution.page_count} pages.\n"
-            f"Task labels of the solved file: {', '.join(labels) or '(none found)'}\n"
-            f"Owned pages: {window.start}-{window.end}.\n\n"
-            f"{window_text(paths, solution, window)}"
-        )
-        request = ModelRequest(
-            step="solutions",
-            instructions=INSTRUCTIONS,
-            context="",
-            prompt=prompt,
-            schema=schema(SolutionWindowOut),
-            images=window_images(paths, solution, window),
-            validate=parser(SolutionWindowOut, _check(window, labels)),
-        )
+    for window in await file_windows(paths, solution, SOLUTION_WINDOW_PAGES):
         key = artifact_key(
             "solutions", SOLUTION_PROMPT, solution.digest, window_bounds(window), labels
         )
-        results.append(
-            await runner.call(request, key, extra={"start": window.start, "end": window.end})
-        )
+        record = await runner.cached("solutions", key)
+        if record is None:
+            text, images = await window_payload(paths, solution, window)
+            request = ModelRequest(
+                step="solutions",
+                instructions=INSTRUCTIONS,
+                context="",
+                prompt=(
+                    f"Solution file: {solution.path}, {solution.page_count} pages.\n"
+                    f"Task labels of the solved file: {', '.join(labels) or '(none found)'}\n"
+                    f"Owned pages: {window.start}-{window.end}.\n\n{text}"
+                ),
+                schema=schema(SolutionWindowOut),
+                images=images,
+                validate=parser(SolutionWindowOut, _check(window, labels)),
+            )
+            record = await runner.call(
+                request, key, extra={"start": window.start, "end": window.end}
+            )
+        results.append(record)
     return results

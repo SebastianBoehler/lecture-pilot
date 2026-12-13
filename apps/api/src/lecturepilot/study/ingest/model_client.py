@@ -122,7 +122,7 @@ class NativeIngestModel:
                 raise ModelExecutionError(
                     model_provider_error_message(exc, provider=settings.provider)
                 ) from exc
-        usage = result.usage()
+        usage = result.usage
         return ModelReply(
             output=result.output,
             input_tokens=usage.input_tokens,

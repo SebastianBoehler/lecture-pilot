@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from typing import Literal
 
@@ -70,15 +71,11 @@ async def classify_role(
         if output.detected_date is not None and not _DATE.fullmatch(output.detected_date):
             raise ValueError("detected_date must be YYYY, YYYY-MM or YYYY-MM-DD")
 
-    pages = min(FIRST_PAGES, manifest.pages_extracted)
-    text = "\n\n".join(
-        f"=== page {n} ===\n{read_page_text(paths, manifest.digest, n)}"
-        for n in range(1, pages + 1)
-    )[:FIRST_PAGE_CHARS]
-    images: tuple[PageImage, ...] = ()
-    if pages and manifest.images and len(text.strip()) < 200:
-        png = read_page_image(paths, manifest.digest, 1)
-        images = (PageImage("Rendered page 1:", png),) if png else ()
+    key = role_key(manifest)
+    found = await runner.cached("role", key)
+    if found is not None:
+        return found["output"]
+    text, images = await asyncio.to_thread(_first_pages, paths, manifest)
     prompt = (
         f"File path: {manifest.path}\nFile kind: {manifest.kind}\n"
         f"Pages: {manifest.page_count}\n"
@@ -96,5 +93,19 @@ async def classify_role(
         max_tokens=2_000,
         tier="utility",
     )
-    record = await runner.call(request, role_key(manifest))
+    record = await runner.call(request, key)
     return record["output"]
+
+
+def _first_pages(paths: KnowledgePaths, manifest: PageManifest) -> tuple[str, tuple]:
+    """A classification preview: the first pages' text, plus page 1 rendered if text is thin."""
+    pages = min(FIRST_PAGES, manifest.pages_extracted)
+    text = "\n\n".join(
+        f"=== page {n} ===\n{read_page_text(paths, manifest.digest, n)}"
+        for n in range(1, pages + 1)
+    )[:FIRST_PAGE_CHARS]
+    images: tuple[PageImage, ...] = ()
+    if pages and manifest.images and len(text.strip()) < 200:
+        png = read_page_image(paths, manifest.digest, 1)
+        images = (PageImage("Rendered page 1:", png),) if png else ()
+    return text, images

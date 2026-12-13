@@ -1,0 +1,79 @@
+"""Owner overrides rebuild from saved artifacts; item revisions track content changes."""
+
+import pytest
+
+from lecturepilot.study.ingest.service import IngestionService
+
+from ingest_course import fake_model, write_course
+from ingest_helpers import make_course
+
+
+@pytest.fixture
+async def ingested(tmp_path, monkeypatch):
+    monkeypatch.setenv("LECTUREPILOT_BOUNDED_PROCESSING", "0")
+    layout, course_id = make_course(tmp_path)
+    write_course(layout, course_id)
+    model = fake_model()
+    service = IngestionService(layout, lambda: model)
+    await service.start_ingestion(course_id)
+    await service.wait(course_id)
+    return service, course_id, model
+
+
+async def test_rename_and_merge_concepts_without_model_calls(ingested):
+    service, course_id, model = ingested
+    calls = len(model.requests)
+    snapshot = await service.knowledge_snapshot(course_id)
+    ids = {c.title: c.id for c in snapshot.concepts}
+    await service.rename_concept(course_id, ids["Fourier transform"], "Fourier transform (FT)")
+    await service.merge_concepts(course_id, ids["Convolution theorem"], ids["Fourier transform"])
+    snapshot = await service.knowledge_snapshot(course_id)
+    assert [c.title for c in snapshot.concepts] == ["Fourier transform (FT)"]
+    assert all(i.concept_ids == [ids["Fourier transform"]] for i in snapshot.items)
+    assert len(model.requests) == calls
+
+
+async def test_flagged_items_stay_out_of_practice(ingested):
+    service, course_id, model = ingested
+    item = (await service.knowledge_snapshot(course_id)).items[0]
+    status = await service.flag_item(course_id, item.id, "wrong stem")
+    assert status.stale
+    snapshot = await service.knowledge_snapshot(course_id)
+    flagged = snapshot.item(item.id)
+    assert flagged.status == "flagged" and flagged.revision == item.revision + 1
+    assert snapshot.item_revision(item.id, item.revision) == item  # evidence stays resolvable
+    public = await service.public_knowledge(course_id)
+    assert item.id in {i.id for i in public.items}  # visible to the owner for review
+
+
+async def test_owner_role_change_wins_and_marks_work_stale(ingested):
+    service, course_id, model = ingested
+    status = await service.set_material_role(course_id, "sheets/sheet1.pdf", "other")
+    public = await service.public_knowledge(course_id)
+    sheet = next(m.material for m in public.materials if m.material.path == "sheets/sheet1.pdf")
+    assert (sheet.role, sheet.role_source, status.stale) == ("other", "owner", True)
+    assert not [i for i in public.items if i.origin == "exercise_sheet"]
+
+
+async def test_new_prompt_version_redoes_only_that_step(ingested, monkeypatch):
+    service, course_id, model = ingested
+    before = {i.id: i for i in (await service.knowledge_snapshot(course_id)).items}
+    from lecturepilot.study.ingest import criteria
+
+    monkeypatch.setattr(criteria, "CRITERIA_PROMPT", "criteria-v2")
+    await service.start_ingestion(course_id)
+    status = await service.wait(course_id)
+    assert status.steps["criteria"].calls > 0 and status.steps["tasks"].calls == 0
+    after = await service.knowledge_snapshot(course_id)
+    # Same criteria text from the fake model: content is unchanged, so are revisions.
+    assert {i.id: i.revision for i in after.items} == {i: x.revision for i, x in before.items()}
+    assert after.revision == (await service.knowledge_snapshot(course_id)).revision
+
+
+async def test_unknown_course_is_rejected(tmp_path):
+    from fastapi import HTTPException
+
+    layout, _ = make_course(tmp_path)
+    service = IngestionService(layout, fake_model)
+    with pytest.raises(HTTPException):
+        await service.start_ingestion("0" * 32)
