@@ -35,19 +35,20 @@ def after_sleep(earlier: datetime, later: datetime, tz: ZoneInfo) -> bool:
     )
 
 
-def delayed_passes(
+def mastery_steps(
     anchor: datetime, passes: list[EvidenceObservation], tz: ZoneInfo, require_applied: bool
-) -> int:
-    """0, 1 or 2: how many mastery steps the passes of one epoch complete."""
+) -> tuple[int, datetime]:
+    """(0, 1 or 2 mastery steps the passes of one epoch complete, the moment of the last
+    completed step): the next step counts one sleep after that moment (the anchor at 0)."""
     first = [p for p in passes if after_sleep(anchor, p.ts, tz)]
     if not first:
-        return 0
-    for a in first:
-        for b in passes:
+        return 0, anchor
+    for b in passes:
+        for a in first:
             applied = a.applied or b.applied or not require_applied
             if b.item_id != a.item_id and applied and after_sleep(a.ts, b.ts, tz):
-                return 2
-    return 1
+                return 2, b.ts
+    return 1, first[0].ts
 
 
 def evaluate_track(
@@ -59,7 +60,7 @@ def evaluate_track(
     state: EvidenceState = "untested"
     epoch_passes: list[EvidenceObservation] = []
     anchor: datetime | None = None
-    steps = 0
+    steps, step_at = 0, None
     transitions: list[StateTransition] = []
     failures_since_pass = 0
     last_pass = last_failure = None
@@ -77,10 +78,10 @@ def evaluate_track(
             # A verified unaided failure reopens any independent claim; history is kept and
             # the failure is the new learning moment.
             state = "relearning" if (state in _INDEPENDENT or epoch_passes) else "needs_work"
-            epoch_passes, anchor, steps = [], obs.ts, 0
+            epoch_passes, anchor, steps, step_at = [], obs.ts, 0, obs.ts
         elif not obs.assisted and obs.fresh:
             epoch_passes.append(obs)
-            steps = delayed_passes(anchor, epoch_passes, tz, require_applied)
+            steps, step_at = mastery_steps(anchor, epoch_passes, tz, require_applied)
             state = "demonstrated_after_delay" if steps >= 2 else "independent_once"
         elif obs.passed:
             # Help or a repeated item: success without independent credit.
@@ -100,4 +101,5 @@ def evaluate_track(
         last_failure_at=last_failure,
         learned_at=anchor,
         delayed_passes=steps,
+        step_at=step_at or anchor,
     )

@@ -9,11 +9,13 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from lecturepilot.study.plan_allocation import allocate
 from lecturepilot.study.plan_calendar import course_calendar
 from lecturepilot.study.plan_context import CourseContext
 from lecturepilot.study.plan_course import plan_course
+from lecturepilot.study.plan_pace import pace
 from lecturepilot.study.plan_models import (
     CourseAllocation,
     CoursePlan,
@@ -35,8 +37,14 @@ def plan(courses: Sequence[CoursePlanInput], now: datetime, budget: StudyBudget)
                 f"learner state of {c.course.id} was replayed to {c.state.as_of.isoformat()}, "
                 "in the future of the planning instant"
             )
+    learner = pace(courses, ZoneInfo(budget.timezone))
     contexts = {
-        c.course.id: CourseContext(c, course_calendar(c.course, c.state, now, budget.timezone))
+        c.course.id: CourseContext(
+            c,
+            course_calendar(c.course, c.state, now, budget.timezone),
+            learner,
+            budget.daily_minutes,
+        )
         for c in courses
     }
     allocations = allocate(list(contexts.values()), budget)
@@ -46,6 +54,8 @@ def plan(courses: Sequence[CoursePlanInput], now: datetime, budget: StudyBudget)
         generated_at=now,
         timezone=budget.timezone,
         daily_minutes=budget.daily_minutes,
+        settings_daily_minutes=budget.settings_minutes,
+        learned_daily_minutes=budget.learned_minutes,
         allocations=allocations,
         courses=[plans[a.course_id] for a in allocations],
     )

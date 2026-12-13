@@ -65,6 +65,7 @@ class EvidenceTrack(StrictRecord):
     last_failure_at: datetime | None = None
     learned_at: datetime | None = None  # learning moment of the current epoch
     delayed_passes: int = 0  # mastery steps done in this epoch: 0, 1 or 2 (= demonstrated)
+    step_at: datetime | None = None  # last mastery step (else the learning moment)
 
     @property
     def ever_passed(self) -> bool:

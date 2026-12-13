@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from lecturepilot.study.plan_context import LESSON_MINUTES, CourseContext
+from lecturepilot.study.plan_context import CourseContext
 from lecturepilot.study.plan_due import family_schedules
 from lecturepilot.study.plan_endgame import error_review, mixed_entries, mock_exam
 from lecturepilot.study.plan_models import (
@@ -19,11 +19,13 @@ from lecturepilot.study.plan_new_work import (
     placement_active,
     placement_entries,
 )
+from lecturepilot.study.plan_more import cap_catch_up, pull_forward
 from lecturepilot.study.plan_probes import probe_plan
 from lecturepilot.study.plan_queues import due_entries, fill, interleave, resume_entries
+from lecturepilot.study.plan_reentry import reentry, reentry_entries
+from lecturepilot.study.plan_risk import UNCOVERED_STATES, concept_minutes, deadline_risk
 from lecturepilot.study.plan_sealed import sealed_paper
 
-UNCOVERED_STATES = frozenset({"untested", "needs_work", "relearning"})
 FINAL_DAY_NEW_SHARE = 0.2
 
 
@@ -90,6 +92,7 @@ def plan_course(ctx: CourseContext, minutes: int) -> CoursePlan:
         return plan.build("placement", entries + chosen, [], pending, schedules, spent)
 
     displaced: list[DisplacedEntry] = []
+    deferred: list[PlanEntry] = []  # waits silently beyond today's minutes (keep going)
     fixed = sealed or mock_exam(ctx, funded - used, taken)
     if fixed is not None:
         if fixed.kind == "sealed_mock" or fixed.est_minutes <= funded - used:
@@ -99,15 +102,31 @@ def plan_course(ctx: CourseContext, minutes: int) -> CoursePlan:
         else:
             displaced.append(DisplacedEntry(entry=fixed, reason="Does not fit today's minutes"))
 
+    back = reentry(ctx) if fixed is None else None
+    if back is not None:
+        warm = reentry_entries(ctx, back, taken)
+        fits, left = [], funded - used
+        for entry in warm:
+            (fits if entry.est_minutes <= left else deferred).append(entry)
+            left -= entry.est_minutes if entry.est_minutes <= left else 0
+        entries += fits
+        used += sum(e.est_minutes for e in fits)
+        plan.reentry = back
     probes = probe_plan(ctx, set(taken), needs)
     messages += probes.messages
     queue_taken = set(taken) | {i for e in probes.entries for i in e.item_ids}
     due = due_entries(ctx, schedules, probes, messages, needs, queue_taken)
+    warmed = {c for e in entries if e.kind == "reentry" for c in e.concept_ids}
+    due = [e for e in due if not set(e.concept_ids) & warmed]
+    remaining = max(0, funded - used)
+    due, late = cap_catch_up(due, remaining)
+    deferred += late
+    busy = {c for e in [*entries, *due, *deferred] for c in e.concept_ids}
+    early = pull_forward(ctx, schedules, queue_taken, busy)
     learn, blocked = learn_entries(ctx, needs, queue_taken)
-    busy = {c for e in [*entries, *due] for c in e.concept_ids}
+    busy |= {c for e in early for c in e.concept_ids}
     mixed = mixed_entries(ctx, queue_taken, busy)
     queues = {"due": due, "new": probes.entries + learn, "mixed": mixed}
-    remaining = max(0, funded - used)
     caps = {"new": int(FINAL_DAY_NEW_SHARE * remaining)} if ctx.cal.final_day else None
     shares = _shares(ctx)
     chosen, overflow = fill(queues, remaining, shares, taken, ctx.recent_minutes(), caps)
@@ -115,6 +134,14 @@ def plan_course(ctx: CourseContext, minutes: int) -> CoursePlan:
     displaced += overflow
     recap = error_review(ctx, funded - sum(e.est_minutes for e in entries))
     entries += [recap] if recap else []
+    spare = funded - sum(e.est_minutes for e in entries)
+    for entry in early:  # mastery checks fill spare minutes; the rest wait for keep going
+        if entry.check_phase == "mastery" and entry.est_minutes <= spare:
+            entries.append(entry)
+            taken.update(entry.item_ids)
+            spare -= entry.est_minutes
+        else:
+            deferred.append(entry)
     for entry in probes.entries:
         if any(d.entry is entry for d in displaced):
             waiting = ", ".join(ctx.concepts[c].title for c in probes.served[entry.concept_ids[0]])
@@ -134,12 +161,27 @@ def plan_course(ctx: CourseContext, minutes: int) -> CoursePlan:
             f"({due_min} min) and {n_new} other task(s) ({new_min} min)."
         )
     phase = ctx.cal.phase
+    plan.more = _more(displaced, deferred)
     return plan.build(phase, entries, displaced, pending, schedules, spent, blocked, shares)
+
+
+def _more(displaced: list[DisplacedEntry], deferred: list[PlanEntry]) -> list[PlanEntry]:
+    """Keep going: checks first (re-entry, due, deferred catch-up), then new work, then
+    mixed practice and checks pulled forward."""
+    pool = [d.entry for d in displaced] + deferred
+    order = {"reentry": 0, "review": 1, "probe": 2, "learn": 3, "lesson": 3}
+    ranked = sorted(
+        enumerate(pool),
+        key=lambda p: (order.get(p[1].kind, 4) + (3 if p[1].pulled_forward else 0), p[0]),
+    )
+    return [entry for _, entry in ranked]
 
 
 class _Builder:
     def __init__(self, ctx, minutes, messages, needs) -> None:
         self.ctx, self.minutes, self.messages, self.needs = ctx, minutes, messages, needs
+        self.more: list[PlanEntry] = []
+        self.reentry = None
 
     def build(self, phase, entries, displaced, pending, schedules, spent, blocked=(), shares=None):
         ctx, minutes = self.ctx, self.minutes
@@ -174,6 +216,9 @@ class _Builder:
             ),
             schedule=sorted(schedules, key=lambda s: (s.due_on is None, s.due_on, s.family_id)),
             messages=self.messages,
+            more=self.more,
+            reentry=self.reentry,
+            deadline_risk=deadline_risk(ctx, minutes) if ctx.cal.can_study else None,
         )
 
 
@@ -194,7 +239,7 @@ def _uncovered(
     order = sorted(ctx.concepts, key=lambda c: (-new_work_priority(ctx, c), -ctx.weight(c), c))
     for concept_id in order:
         state = ctx.concept_state(concept_id)
-        if state not in UNCOVERED_STATES or concept_id in planned:
+        if state not in UNCOVERED_STATES or concept_id in planned or not ctx.active(concept_id):
             continue
         concept = ctx.concepts[concept_id]
         items = ctx.concept_items(concept_id)
@@ -205,7 +250,7 @@ def _uncovered(
             reason = "No practice problem yet: needs another problem"
         else:
             reason = "Not reached today"
-        needed += min((i.est_minutes for i in items), default=0) * 2 + LESSON_MINUTES
+        needed += concept_minutes(ctx, concept_id, minutes)
         out.append(
             UncoveredTopic(
                 concept_id=concept_id,

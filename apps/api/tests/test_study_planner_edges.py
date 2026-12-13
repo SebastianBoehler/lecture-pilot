@@ -64,13 +64,6 @@ def test_exam_tomorrow_clips_due_dates_and_reviews_first() -> None:
     assert any("Last study day" in m for m in result.messages)
 
 
-def test_no_exam_date_uses_a_fixed_horizon_for_success_gaps() -> None:
-    result = plan_one(_started(), standard_kb(), course(None), NOW)
-    success = next(s for s in result.schedule if s.family_id == "fa1")
-    assert success.intended_gap_days == 6 and not success.clipped
-    assert "no exam date" in success.reason
-
-
 def test_budget_too_small_triages_explicitly() -> None:
     result = plan_one(_started(), standard_kb(), course(TODAY + 10 * DAY), NOW, minutes=8)
     assert result.planned_minutes <= 8

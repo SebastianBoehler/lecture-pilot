@@ -252,11 +252,13 @@ class Stream:
         self.events.append(cls(**self._base(ts, item_id, revision), **fields))
 
 
-def plan_input(stream: "Stream", kb: KnowledgeSnapshot, crs: Course, now: datetime):
+def plan_input(
+    stream: "Stream", kb: KnowledgeSnapshot, crs: Course, now: datetime, tz: str = "UTC"
+):
     from lecturepilot.study.plan_models import CoursePlanInput
     from lecturepilot.study.replay import replay
 
-    return CoursePlanInput(course=crs, knowledge=kb, state=replay(stream.events, kb, now))
+    return CoursePlanInput(course=crs, knowledge=kb, state=replay(stream.events, kb, now, tz))
 
 
 def plan_one(
@@ -271,7 +273,7 @@ def plan_one(
     from lecturepilot.study.planner import plan
 
     budget = StudyBudget(daily_minutes=minutes, timezone=tz)
-    return plan([plan_input(stream, kb, crs, now)], now, budget).course(crs.id)
+    return plan([plan_input(stream, kb, crs, now, tz)], now, budget).course(crs.id)
 
 
 def standard_kb(**extra: Any) -> KnowledgeSnapshot:

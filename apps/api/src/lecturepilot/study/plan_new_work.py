@@ -8,12 +8,7 @@ from __future__ import annotations
 
 from statistics import median
 
-from lecturepilot.study.plan_context import (
-    LESSON_MINUTES,
-    CourseContext,
-    attempt_minutes,
-    example_minutes,
-)
+from lecturepilot.study.plan_context import LESSON_MINUTES, CourseContext
 from lecturepilot.study.plan_models import NeedsProblem, PlanEntry
 from lecturepilot.study.plan_reserve import choose_example
 
@@ -26,7 +21,7 @@ def new_work_priority(ctx: CourseContext, concept_id: str) -> float:
 def unseen_concepts(ctx: CourseContext) -> list[str]:
     """Concepts without an evidence-bearing attempt (any revision), in priority order."""
     attempted = {cid for record in ctx.evidence_attempts for cid in record.concept_ids}
-    pending = [c for c in ctx.concepts if c not in attempted]
+    pending = [c for c in ctx.concepts if c not in attempted and ctx.active(c)]
     return sorted(pending, key=lambda c: (-new_work_priority(ctx, c), -ctx.weight(c), c))
 
 
@@ -96,7 +91,7 @@ def _learn_entry(
         concept_ids=[concept_id],
         family_id=target.family_id,
         worked_example_item_id=example.id if example else None,
-        est_minutes=example_minutes(example) + attempt_minutes(target),
+        est_minutes=ctx.example_minutes(example) + ctx.attempt_minutes(target),
         reason=f"New topic '{concept.title}' (exam weight {weight:g}, prerequisites ready): "
         f"{shown}",
     )
@@ -139,7 +134,7 @@ def placement_entries(ctx: CourseContext) -> list[PlanEntry]:
                 item_ids=[items[0].id],
                 concept_ids=[concept_id],
                 family_id=items[0].family_id,
-                est_minutes=attempt_minutes(items[0]),
+                est_minutes=ctx.attempt_minutes(items[0]),
                 reason=f"Optional placement check on '{ctx.concepts[concept_id].title}' "
                 f"(weight {ctx.weight(concept_id):g}): one unaided try, then rate confidence; "
                 "seeds evidence and primes later learning",

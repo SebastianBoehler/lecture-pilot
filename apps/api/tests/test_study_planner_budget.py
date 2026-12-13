@@ -109,8 +109,8 @@ def test_work_already_done_today_is_subtracted() -> None:
     s.attempt("t0", "a1", T0)
     s.attempt("t1", "c1", T0 + timedelta(hours=1))
     result = plan_one(s, standard_kb(), course(EXAM), T0 + timedelta(hours=3), minutes=20)
-    assert result.spent_today_minutes == 12
-    assert result.planned_minutes <= 8
+    assert result.spent_today_minutes == 14  # measured 5 min + 2 min correction, twice
+    assert result.planned_minutes <= 6
 
 
 # -- I9: sealed paper -------------------------------------------------------------------------

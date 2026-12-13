@@ -25,6 +25,7 @@ EntryKind = Literal[
     "mock",
     "sealed_mock",
     "error_review",
+    "reentry",
 ]
 CourseStatus = Literal["active", "no_exam", "exam_today", "exam_passed"]
 Phase = Literal[
@@ -40,12 +41,15 @@ DueRule = Literal[
     "self_marked_success",
     "final_window",
 ]
+CheckPhase = Literal["mastery", "maintenance"]
 Minutes = Annotated[int, Field(ge=0)]
 
 
 class StudyBudget(StrictRecord):
-    daily_minutes: Minutes
+    daily_minutes: Minutes  # what the plan spends: max(settings, learned)
     timezone: str
+    settings_minutes: Minutes | None = None  # the saved setting, when the budget was learned
+    learned_minutes: Minutes | None = None  # median measured study minutes per day
     course_minutes: dict[str, Minutes] = Field(default_factory=dict)  # owner overrides
 
     @field_validator("timezone")
@@ -85,6 +89,12 @@ class FamilySchedule(StrictRecord):
     actual_gap_days: int | None
     clipped: bool = False
     variant: Literal["standard", "without_choices"] = "standard"
+    # Success checks: mastery (until demonstrated after a delay) or maintenance; the check
+    # counts from `earliest_at` (one sleep after the last step); `due_on` is a latest-by date.
+    phase: CheckPhase | None = None
+    mastery_step: int | None = None  # 1 or 2: which delayed check this is
+    earliest_at: datetime | None = None
+    multiplier: float = 1.0  # gap multiplier from the learner's delayed checks
     reason: str
 
 
@@ -105,6 +115,9 @@ class PlanEntry(StrictRecord):
     due_on: date | None = None
     overdue_days: int | None = None
     stage: WorkflowStage | None = None  # resume of an answered attempt: the next step
+    check_phase: CheckPhase | None = None
+    mastery_step: int | None = None
+    pulled_forward: bool = False  # due later; offered now because the minimum delay holds
 
 
 class DisplacedEntry(StrictRecord):
@@ -125,6 +138,26 @@ class NeedsProblem(StrictRecord):
     concept_id: str
     family_id: str | None
     reason: str
+
+
+class Reentry(StrictRecord):
+    """Back after a break: a short uncued recall of the most decayed passed concepts."""
+
+    days_away: int  # whole days without study before today
+    concept_ids: list[str]  # the diagnostic's concepts
+    remaining: list[str]  # those not yet attempted today
+
+
+class RiskProposal(StrictRecord):
+    kind: Literal["add_minutes", "deprioritise"]
+    minutes_per_day: Minutes | None = None  # add_minutes: extra minutes per day
+    concept_ids: list[str] = Field(default_factory=list)  # deprioritise: topics to set aside
+
+
+class DeadlineRisk(StrictRecord):
+    needed_minutes: Minutes
+    capacity_minutes: Minutes
+    proposal: RiskProposal
 
 
 class CourseAllocation(StrictRecord):
@@ -155,12 +188,19 @@ class CoursePlan(StrictRecord):
     needs_another_problem: list[NeedsProblem]
     schedule: list[FamilySchedule]
     messages: list[str]
+    # Keep going: work beyond today's minutes, offered now (displaced and deferred work,
+    # checks that may be pulled forward), in the order it would be planned.
+    more: list[PlanEntry] = Field(default_factory=list)
+    reentry: Reentry | None = None
+    deadline_risk: DeadlineRisk | None = None
 
 
 class Plan(StrictRecord):
     generated_at: datetime
     timezone: str
     daily_minutes: Minutes
+    settings_daily_minutes: Minutes | None = None
+    learned_daily_minutes: Minutes | None = None
     allocations: list[CourseAllocation]
     courses: list[CoursePlan]
 

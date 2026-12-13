@@ -1,12 +1,14 @@
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from lecturepilot.study.events import ItemIssued, PlanOverridden
 from lecturepilot.study.knowledge import McqChoice
+from lecturepilot.study.plan_calendar import round_half_up
 from study_test_helpers import T0, Stream, concept, course, item, knowledge, plan_one, standard_kb
 
 DAY = timedelta(days=1)
+HOUR = timedelta(hours=1)
 EXAM = date(2026, 12, 21)  # T0 is 2026-12-01 09:00 UTC
 
 
@@ -23,14 +25,40 @@ def _schedule(plan, family):
     return next(s for s in plan.schedule if s.family_id == family)
 
 
-def test_success_gap_is_a_fifth_of_days_remaining_with_min_one() -> None:
+def _demonstrated() -> Stream:
     s = Stream()
-    s.attempt("t1", "a1", T0)  # 20 study days left on 2026-12-01 -> gap 4
-    sched = _schedule(plan_one(s, standard_kb(), course(EXAM), T0 + DAY), "fa1")
-    assert (sched.rule, sched.intended_gap_days, sched.due_on) == ("success", 4, date(2026, 12, 5))
-    near = course(date(2026, 12, 3))  # 2 days left -> max(1, round(0.4)) = 1
+    s.attempt("t1", "a1", T0)  # learned on 2026-12-01
+    s.attempt("t2", "a3", T0 + DAY)  # mastery check 1, one sleep later
+    s.attempt("t3", "a2", T0 + 2 * DAY)  # mastery check 2 on a distinct item: demonstrated
+    return s
+
+
+def test_mastery_checks_follow_one_sleep_then_maintenance_spacing() -> None:
+    s = Stream()
+    s.attempt("t1", "a1", T0)
+    sched = _schedule(plan_one(s, standard_kb(), course(EXAM), T0 + timedelta(hours=1)), "fa1")
+    assert (sched.rule, sched.phase, sched.mastery_step) == ("success", "mastery", 1)
+    assert sched.due_on == date(2026, 12, 2) and sched.intended_gap_days == 1
+    assert sched.earliest_at == datetime(2026, 12, 2, tzinfo=UTC)  # next local day, >= 12 h
+    s = _demonstrated()
+    sched = _schedule(plan_one(s, standard_kb(), course(EXAM), T0 + 2 * DAY + HOUR), "fa1")
+    assert (sched.phase, sched.mastery_step, sched.multiplier) == ("maintenance", None, 1.414)
+    # 18 study days left on 2026-12-03; two confident delayed passes stretch the gap
+    assert sched.intended_gap_days == round_half_up(0.2 * 18 * 1.414) == 5
+    near = course(date(2026, 12, 3))  # first check before the exam stays one day out
     later = T0 + timedelta(hours=1)
-    assert _schedule(plan_one(s, standard_kb(), near, later), "fa1").intended_gap_days == 1
+    one = Stream()
+    one.attempt("t1", "a1", T0)
+    assert _schedule(plan_one(one, standard_kb(), near, later), "fa1").intended_gap_days == 1
+
+
+def test_no_exam_date_spaces_maintenance_by_observed_pace() -> None:
+    sched = _schedule(
+        plan_one(_demonstrated(), standard_kb(), course(None), T0 + 2 * DAY + HOUR), "fa1"
+    )
+    # one concept secured over 3 study days: 3 open concepts take 9 days, plus 30 retention
+    assert sched.phase == "maintenance" and "39 day horizon at your pace" in sched.reason
+    assert sched.intended_gap_days == round_half_up(0.2 * 39 * sched.multiplier)
 
 
 def test_failure_and_high_confidence_error_come_back_next_day() -> None:
@@ -142,7 +170,7 @@ def test_reviews_interleave_confusable_concepts() -> None:
         s.attempt(f"t{n}", iid, T0, met=(), unmet=("k1",))
     plan = plan_one(s, standard_kb(), course(EXAM), T0 + DAY, minutes=200)
     reviews = [e.concept_ids[0] for e in plan.entries if e.kind == "review"]
-    assert sorted(reviews) == ["a", "a", "c", "d"]
+    assert sorted(reviews) == ["a", "c", "d"]  # one check per concept per day
     assert all(x != y for x, y in zip(reviews, reviews[1:]))
     assert "ad" in "".join(reviews) or "da" in "".join(reviews)
 

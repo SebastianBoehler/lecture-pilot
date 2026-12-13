@@ -12,14 +12,13 @@ import math
 from lecturepilot.study.plan_context import CourseContext
 from lecturepilot.study.plan_models import CourseAllocation, StudyBudget
 
-NO_EXAM_URGENCY_DAYS = 60  # a course without an exam date ranks like one 60 days out
 MIN_UNCOVERED = 0.05  # courses with only review left still get a share
 
 
 def _urgency(ctx: CourseContext) -> float:
     days = ctx.cal.days_remaining
     if ctx.cal.status == "no_exam":
-        return 1 / NO_EXAM_URGENCY_DAYS
+        return 1 / max(1, ctx.horizon_days())  # finishing at your pace, then retention
     return 1 / max(1, days or 1) if ctx.cal.can_study else 0.0
 
 
@@ -80,7 +79,7 @@ def _row(ctx: CourseContext, minutes: int, pinned: bool) -> CourseAllocation:
         when = (
             f"{cal.days_remaining} study day(s) to the exam"
             if cal.days_remaining is not None
-            else "no exam date (treated as 60 days out)"
+            else f"no exam date ({ctx.horizon_days()}-day horizon at your pace)"
         )
         reason = f"{when} x {round(100 * uncovered)}% of exam weight not yet secure"
     return CourseAllocation(

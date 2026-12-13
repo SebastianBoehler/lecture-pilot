@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from lecturepilot.study.items import Item
-from lecturepilot.study.plan_context import SECURE_STATES, CourseContext, attempt_minutes
+from lecturepilot.study.plan_context import SECURE_STATES, CourseContext
 from lecturepilot.study.plan_models import NeedsProblem, PlanEntry
 
 PROBE_AFTER_FAILURES = 2
@@ -109,7 +109,7 @@ def probe_plan(ctx: CourseContext, exclude: set[str], needs: list[NeedsProblem])
             item_ids=[chosen_item.id],
             concept_ids=[chosen_p],
             family_id=chosen_item.family_id,
-            est_minutes=attempt_minutes(chosen_item),
+            est_minutes=ctx.attempt_minutes(chosen_item),
             reason=f"Repeated failures on {', '.join(repr(t) for t in failed)}: check "
             f"prerequisite '{chosen_title}' before more teaching",
         )
