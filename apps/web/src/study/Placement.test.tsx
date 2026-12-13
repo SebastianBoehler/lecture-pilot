@@ -7,7 +7,7 @@ it("offers one starting check from a batch and preserves the server's selected e
     ...entry,
     kind: "placement",
     mode: "placement",
-    text: { code: "placement", params: { title: "Topic " + i } },
+    text: { code: "placement", params: { title: "Topic " + i, step: i + 1, of: 24 } },
     entry_id: String(i),
     item_id: "i" + i,
     attempt_ids: [],
@@ -29,7 +29,7 @@ it("offers one starting check from a batch and preserves the server's selected e
       expect(body).toMatchObject({ entry_id: "5", item_id: "i5", mode: "placement" });
     return attempt;
   });
-  await screen.findByText(/start with one question/i);
+  await screen.findByText("Quick check 6 of 24");
   expect(screen.getAllByText("Placement check")).toHaveLength(3);
   expect(screen.queryAllByRole("button", { name: /Placement:/ })).toHaveLength(0);
   await click(/Start check/);

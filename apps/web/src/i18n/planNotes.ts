@@ -25,8 +25,8 @@ const notes = {
     "Check · {title} / Zweimal daneben · prüfe zuerst diese Voraussetzung.",
   ],
   placement: [
-    "Start with one question / Try it without help. Your answer helps LecturePilot decide what to teach next.",
-    "Beginne mit einer Aufgabe / Versuche es ohne Hilfe. Deine Antwort hilft LecturePilot, das nächste Thema auszuwählen.",
+    "Quick check {step} of {of} / Try it without help. Each answer shows the plan where to start.",
+    "Kurzer Check {step} von {of} / Ohne Hilfe versuchen. Jede Antwort zeigt dem Plan, wo er ansetzt.",
   ],
   review: [
     "Mixed problem {n} / Spaced review that is due today.",

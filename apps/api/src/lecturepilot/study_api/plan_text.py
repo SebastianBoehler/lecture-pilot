@@ -36,7 +36,10 @@ def entry_note(entry: PlanEntry, *, number: int, title: str, started: str) -> Pl
         return note("review", **params)
     if entry.hide_method_title:
         return note("mixed", n=number)
-    return note(kind, title=title)  # lesson, probe, placement
+    if kind == "placement":
+        step = entry.placement_step or 1
+        return note(kind, title=title, step=step, of=max(entry.placement_total or 1, step))
+    return note(kind, title=title)  # lesson, probe
 
 
 def set_note(kind: str) -> PlanNote:
