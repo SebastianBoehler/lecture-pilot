@@ -144,7 +144,7 @@ class OpenAIRealtime:
                 "The voice provider is unreachable.", type(error).__name__
             ) from None
         if response.status_code >= 300:
-            raise RealtimeError("The voice provider refused the call.", response.status_code)
+            raise RealtimeError(_refusal(response), response.status_code)
         location = response.headers.get("location", "")
         call_id = location.rstrip("/").rsplit("/", 1)[-1]
         if not call_id.startswith("rtc_") or not response.text.startswith("v="):
@@ -179,3 +179,19 @@ class OpenAIRealtime:
 
 def realtime_client() -> OpenAIRealtime:
     return OpenAIRealtime(realtime_settings())
+
+
+def _refusal(response: httpx.Response) -> str:
+    """A fixed message for a refused call: never the provider's raw body."""
+    try:
+        error = response.json().get("error") or {}
+    except (ValueError, AttributeError):
+        error = {}
+    codes = {str(error.get("code") or ""), str(error.get("type") or "")}
+    if codes & {"insufficient_quota", "credit_balance_exhausted", "billing_hard_limit_reached"}:
+        return "OpenAI API credits are exhausted. Add credits, then start voice again."
+    if response.status_code in (401, 403):
+        return "The OpenAI key was refused. Check it on the server."
+    if response.status_code == 429:
+        return "Too many requests. Wait a minute, then start voice again."
+    return "The voice provider refused the call."

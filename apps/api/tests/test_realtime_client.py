@@ -43,9 +43,17 @@ async def test_provider_errors_never_echo_provider_text(caplog):
 
     with pytest.raises(RealtimeError) as refused:
         await client_with(handler).create_call("v=0", {})
-    assert str(refused.value) == "The voice provider refused the call."
+    assert str(refused.value) == "The OpenAI key was refused. Check it on the server."
     assert refused.value.status == 401
     assert SENTINEL not in caplog.text and "401" in caplog.text
+
+    def no_credits(request):
+        error = {"type": "insufficient_quota", "code": "insufficient_quota", "message": SENTINEL}
+        return httpx.Response(429, json={"error": error})
+
+    with pytest.raises(RealtimeError, match="credits are exhausted") as broke:
+        await client_with(no_credits).create_call("v=0", {})
+    assert SENTINEL not in str(broke.value)
 
     def no_location(request):
         return httpx.Response(201, text="v=0")
