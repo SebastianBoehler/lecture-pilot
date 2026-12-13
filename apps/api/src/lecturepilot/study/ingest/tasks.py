@@ -17,12 +17,17 @@ from lecturepilot.study.ingest.windows import (
     window_payload,
 )
 
-TASK_PROMPT = "tasks-v1"
+TASK_PROMPT = "tasks-v2"
 TASK_WINDOW_PAGES = 4
 
 INSTRUCTIONS = """You extract every task from pages of one exam or exercise sheet, verbatim.
 - Copy task text exactly. Write mathematics as LaTeX between $...$ (display: $$...$$).
   Never solve, shorten, paraphrase or translate.
+- Exception: a student's recollection of an exam (exam protocol, "Gedächtnisprotokoll",
+  narrated as "I was asked ...", "after my answer he wanted ..."). Restate each question
+  the examiner asked as a direct exam question in the document's language, keeping every
+  asked detail. Drop narration about the student's own answers, feelings or the grade.
+  Never add content that was not asked.
 - One task per numbered task as printed (label such as "Aufgabe 3" or "Problem 2").
   Shared text goes into stem; subparts (a), (b), ... go into subparts with their own
   verbatim text and points. Multiple-choice options go into choices with the printed ids
