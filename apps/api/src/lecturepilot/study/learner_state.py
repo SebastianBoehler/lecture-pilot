@@ -1,0 +1,145 @@
+"""LearnerState: the deterministic result of replaying a course's event log."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import Field
+
+from lecturepilot.study.events import HelpLevel, IssueMode
+from lecturepilot.study.records import StrictRecord
+
+EvidenceState = Literal[
+    "untested",
+    "needs_work",
+    "supported",
+    "independent_once",
+    "demonstrated_after_delay",
+    "relearning",
+]
+AttemptOutcome = Literal["open", "passed", "partial", "failed", "unverified"]
+
+# Planner input only (`1 - evidence`); never shown as a mastery probability.
+EVIDENCE_VALUE: dict[str, float] = {
+    "untested": 0.0,
+    "needs_work": 0.2,
+    "relearning": 0.35,
+    "supported": 0.4,
+    "independent_once": 0.7,
+    "demonstrated_after_delay": 1.0,
+}
+PASSED_STATES = frozenset({"supported", "independent_once", "demonstrated_after_delay"})
+
+
+class EvidenceObservation(StrictRecord):
+    """One verified outcome that touched a concept or criterion track."""
+
+    attempt_id: str
+    ts: datetime
+    item_id: str
+    item_revision: int
+    passed: bool
+    assisted: bool
+    fresh: bool
+    applied: bool
+
+
+class StateTransition(StrictRecord):
+    ts: datetime
+    attempt_id: str
+    state: EvidenceState
+
+
+class EvidenceTrack(StrictRecord):
+    key: str
+    state: EvidenceState = "untested"
+    history: list[EvidenceObservation] = Field(default_factory=list)
+    transitions: list[StateTransition] = Field(default_factory=list)
+    failures_since_pass: int = 0
+    last_pass_at: datetime | None = None
+    last_failure_at: datetime | None = None
+
+    @property
+    def ever_passed(self) -> bool:
+        return self.last_pass_at is not None
+
+
+class HelpRecord(StrictRecord):
+    ts: datetime
+    level: HelpLevel
+    before_commit: bool
+    attempt_id: str | None
+    item_id: str | None
+
+
+class AttemptRecord(StrictRecord):
+    attempt_id: str
+    item_id: str
+    item_revision: int
+    family_id: str | None
+    concept_ids: list[str]
+    mode: IssueMode | None
+    issued_at: datetime | None
+    committed_at: datetime | None
+    could_not_start: bool = False
+    elapsed_s: int | None = None
+    help_before_commit: list[HelpLevel] = Field(default_factory=list)
+    assisted: bool = False
+    fresh: bool = False
+    applied: bool = False
+    confidence: int | None = None
+    revealed: bool = False
+    self_marked: list[str] | None = None
+    outcome: AttemptOutcome = "open"
+    unverified_reason: str | None = None
+    verdict_source: str | None = None
+    criteria_met: list[str] = Field(default_factory=list)
+    named_error: str | None = None
+    error_severity: str | None = None
+    correction_hint: str | None = None
+    correction_submitted: bool = False
+    correction_success: bool | None = None
+
+    @property
+    def verified(self) -> bool:
+        return self.outcome in {"passed", "partial", "failed"}
+
+    @property
+    def full_credit(self) -> bool:
+        return self.outcome == "passed"
+
+
+class LearnerState(StrictRecord):
+    course_id: str
+    as_of: datetime
+    knowledge_revision: str
+    attempts: list[AttemptRecord]
+    concepts: dict[str, EvidenceTrack]
+    criteria: dict[str, EvidenceTrack]
+    help: list[HelpRecord]
+    exposed_items: dict[str, datetime]
+    flagged_items: list[tuple[str, int]]
+    placement_skipped: bool = False
+    course_minutes_override: int | None = None
+    first_activity: datetime | None = None
+    warnings: list[str] = Field(default_factory=list)
+
+    def attempt(self, attempt_id: str) -> AttemptRecord:
+        for record in self.attempts:
+            if record.attempt_id == attempt_id:
+                return record
+        raise KeyError(attempt_id)
+
+    def open_attempts(self) -> list[AttemptRecord]:
+        return [a for a in self.attempts if a.outcome == "open"]
+
+    def committed(self) -> list[AttemptRecord]:
+        return [a for a in self.attempts if a.committed_at is not None]
+
+    def evidence_value(self, concept_id: str) -> float:
+        track = self.concepts.get(concept_id)
+        return EVIDENCE_VALUE[track.state if track else "untested"]
+
+    def is_flagged(self, item_id: str, revision: int) -> bool:
+        return (item_id, revision) in self.flagged_items
