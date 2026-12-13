@@ -2,7 +2,9 @@
 
 Each call sees only its own task and reference, never another item's private data. Criteria
 come from the authentic reference when one exists (`reference`); otherwise they are written
-from the task alone and marked `generated` for owner review.
+from the task, its own source pages and the course title, and marked `generated` for owner
+review. The source pages resolve the course's abbreviations and notation (a bare stem such as
+"the completeness relation of a VDF" is ambiguous without them).
 """
 
 from __future__ import annotations
@@ -13,14 +15,21 @@ from lecturepilot.study.ingest.artifacts import artifact_key
 from lecturepilot.study.ingest.calls import Output, StepRunner, parser, schema
 from lecturepilot.study.ingest.join import Draft
 from lecturepilot.study.ingest.model_client import ModelRequest
+from lecturepilot.study.ingest.page_store import read_page_text
+from lecturepilot.study.ingest.paths import KnowledgePaths
 
 CRITERIA_PROMPT = "criteria-v2"
+# Unreferenced tasks get their own version so adding source context re-derives only them.
+UNREFERENCED_PROMPT = "criteria-unreferenced-v3"
+SOURCE_LIMIT = 6_000
 
 INSTRUCTIONS = """You write grading criteria (idea units) for one exam-style task.
 - With a reference solution: every criterion is one checkable idea, step or result that the
   reference contains and a correct answer must show. Do not add requirements the reference
   does not contain.
-- Without a reference: write the criteria a careful grader would use for this task.
+- Without a reference: write the criteria a careful grader would use for this task in this
+  course. Read abbreviations and symbols as the source pages and the course use them; never
+  pick a meaning from another field.
 - Phrase each criterion so a grader can verify it in a learner's answer. 1 to 10 criteria,
   in solution order, covering every subpart.
 - If total points are given, criterion points must sum exactly to them, split by importance.
@@ -72,13 +81,26 @@ def _check(points: float | None):
     return check
 
 
-def criteria_key(draft: Draft) -> str:
+def criteria_key(draft: Draft, source: str = "", course: str = "") -> str:
+    if draft.reference:
+        return artifact_key(
+            "criteria", CRITERIA_PROMPT, draft.id, draft.task, draft.reference, task_points(draft)
+        )
     return artifact_key(
-        "criteria", CRITERIA_PROMPT, draft.id, draft.task, draft.reference, task_points(draft)
+        "criteria", UNREFERENCED_PROMPT, draft.id, draft.task, task_points(draft), source, course
     )
 
 
-async def derive_criteria(runner: StepRunner, draft: Draft) -> dict:
+def source_pages(paths: KnowledgePaths, draft: Draft) -> str:
+    """The task's own pages; same file, so nothing beyond what the task's paper shows."""
+    pages = range(draft.task["start_page"], draft.task["end_page"] + 1)
+    text = "\n\n".join(f"=== page {n} ===\n{read_page_text(paths, draft.digest, n)}" for n in pages)
+    return text[:SOURCE_LIMIT]
+
+
+async def derive_criteria(
+    runner: StepRunner, draft: Draft, source: str = "", course: str = ""
+) -> dict:
     points = task_points(draft)
     lines = [f"Task {draft.label}:", draft.task["stem"]]
     for subpart in draft.task["subparts"]:
@@ -90,15 +112,17 @@ async def derive_criteria(runner: StepRunner, draft: Draft) -> dict:
         lines += ["", "Reference solution:", draft.reference]
     else:
         lines += ["", "No reference solution is available."]
+        if source:
+            lines += ["", "Source pages of this task:", source]
     request = ModelRequest(
         step="criteria",
         instructions=INSTRUCTIONS,
-        context="",
+        context=f"Course: {course}" if course and not draft.reference else "",
         prompt="\n".join(lines),
         schema=schema(CriteriaOut),
         validate=parser(CriteriaOut, _check(points)),
         max_tokens=8_000,
         tier="utility",
     )
-    record = await runner.call(request, criteria_key(draft))
+    record = await runner.call(request, criteria_key(draft, source, course))
     return record["output"]

@@ -203,7 +203,7 @@ class IngestionService:
         runner = StepRunner(model, store, status.steps, on_change=save)
         cache_only = StepRunner(OfflineModel(), store, {})
         sealed = SealedRunner(model, store, status.steps, on_change=save)
-        language = read_course(self.layout, paths.course_id).language
+        course = read_course(self.layout, paths.course_id)
         return Job(
             paths,
             runner,
@@ -212,5 +212,6 @@ class IngestionService:
             save,
             offline=offline,
             sealed=sealed,
-            language=language,
+            language=course.language,
+            course_title=course.title,
         )

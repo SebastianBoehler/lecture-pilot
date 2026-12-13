@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from lecturepilot.study.ingest.criteria import derive_criteria
+import asyncio
+
+from lecturepilot.study.ingest.criteria import derive_criteria, source_pages
 from lecturepilot.study.ingest.join import (
     Draft,
     assign_families,
@@ -78,7 +80,14 @@ async def harvest_items(job: Job, materials: list[Material]) -> list[Draft]:
 
     async def criteria(draft: Draft) -> None:
         runner = _sealed(job) if draft.path in sealed else job.runner
-        found = await unit(job, "criteria", draft.path, lambda: derive_criteria(runner, draft))
+
+        async def derive() -> dict:
+            source = (
+                "" if draft.reference else await asyncio.to_thread(source_pages, job.paths, draft)
+            )
+            return await derive_criteria(runner, draft, source, job.course_title)
+
+        found = await unit(job, "criteria", draft.path, derive)
         if found is not None:
             job.harvest.criteria[draft.id] = found
             if not draft.reference:

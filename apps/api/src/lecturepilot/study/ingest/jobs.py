@@ -39,6 +39,7 @@ class Job:
     save: Callable[[], Awaitable[None]]
     offline: bool = False
     language: str = "en"
+    course_title: str = ""
     sealed: StepRunner | None = None  # isolated sealed-paper calls; see sealed_extraction
     manifests: dict[str, PageManifest] = field(default_factory=dict)
     coverage: dict[str, list[FileCoverage]] = field(default_factory=dict)
