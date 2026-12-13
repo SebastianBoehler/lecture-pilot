@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Any
 from uuid import uuid4
 
 from fastapi import Depends, Request
@@ -22,6 +24,20 @@ class StudyServices:
     grades: GradeJobs
     session_id: str = field(default_factory=lambda: "srv-" + uuid4().hex[:12])
     lessons: LessonJobs = field(default_factory=LessonJobs)
+    voice: Any = field(default_factory=lambda: _voice_calls())
+    realtime: Callable[[], Any] = field(default_factory=lambda: _realtime_factory())
+
+
+def _voice_calls():
+    from lecturepilot.study_api.voice_call import VoiceCalls
+
+    return VoiceCalls()
+
+
+def _realtime_factory():
+    from lecturepilot.llm.realtime import realtime_client
+
+    return realtime_client
 
 
 def services(request: Request) -> StudyServices:

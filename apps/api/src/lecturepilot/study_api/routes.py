@@ -12,6 +12,7 @@ from lecturepilot.study_api import (
     routes_plan,
     routes_progress,
     routes_tutor,
+    routes_voice,
     routes_worksheets,
 )
 from lecturepilot.study_api.context import StudyServices
@@ -37,6 +38,7 @@ def register_study_routes(app: FastAPI, models: StudyModels | None = None) -> No
         routes_plan,
         routes_progress,
         routes_tutor,
+        routes_voice,
         routes_worksheets,
     ):
         app.include_router(module.router)

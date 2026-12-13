@@ -2,14 +2,15 @@
 
 `StructuredModel.complete(StudyCall)` makes one tool-free call with a native output schema:
 stable instructions and item/course context before the prompt-cache boundary, learner text
-and images after it. `TutorModel.stream(TutorCall)` streams one tutor turn whose only tools
-are the typed, visibility-checked page tools in `TutorTools`. Tests inject fakes; production
-uses the metered native gateway (every request lands in `model-usage.jsonl`). Provider
+and images after it. `TutorModel.stream(TutorCall)` streams one tutor turn whose tools come
+from the call's toolbox (`specs()`, run server-side by `run()`; see `tutor_tools.py`).
+Tests inject fakes; production uses the metered native gateway (every request lands in `model-usage.jsonl`). Provider
 settings resolve at call time, so a missing key fails that call clearly.
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -44,11 +45,22 @@ class StructuredModel(Protocol):
 
 @dataclass
 class TutorTools:
-    """Typed tools over visible course pages. Each call is reported as an activity event."""
+    """Page tools only (tests and minimal callers). The study tutor passes the full
+    `tutor_tools.TutorToolbox`, which has the same `specs()`/`run()` surface."""
 
     read_page: Callable[[str, int], str]
     search: Callable[[str], list[dict]]
     activity: list[dict] = field(default_factory=list)
+
+    def specs(self) -> list[dict]:
+        from lecturepilot.study_api.tutor_specs import PAGE_TOOLS, SPECS
+
+        return [SPECS[name] for name in PAGE_TOOLS]
+
+    def run(self, name: str, arguments: dict) -> str:
+        if name == "read_page":
+            return self.read_page(str(arguments["material_digest"]), int(arguments["page"]))
+        return json.dumps(self.search(str(arguments["query"])), ensure_ascii=False)
 
 
 @dataclass(frozen=True)
@@ -61,7 +73,7 @@ class TutorCall:
     context: str
     history: list[tuple[str, str]]  # (role: user|assistant, text)
     message: str
-    tools: TutorTools
+    tools: Any  # TutorTools or tutor_tools.TutorToolbox: specs() and run(name, arguments)
     private_context: str = ""
 
 
@@ -195,20 +207,11 @@ class NativeTutorModel:
             agent = Agent(
                 model,
                 instructions=call.instructions,
+                tools=[_tool(tools, spec) for spec in tools.specs()],
                 model_settings=native_model_settings(
                     settings, temperature=0.3, reasoning_effort="low", max_tokens=4_000
                 ),
             )
-
-            @agent.tool_plain
-            def read_page(material_digest: str, page: int) -> str:
-                """Read one page of an open course file (by digest and 1-based page)."""
-                return tools.read_page(material_digest, page)
-
-            @agent.tool_plain
-            def search_pages(query: str) -> list[dict]:
-                """Search open course pages; returns digests, pages and short excerpts."""
-                return tools.search(query)
 
             private = [call.private_context] if call.private_context else []
             prompt = [*([] if history else stable), *private, call.message]
@@ -228,6 +231,15 @@ class NativeTutorModel:
                     elif isinstance(event, AgentRunResultEvent):
                         text = str(event.result.output)
             yield {"type": "final", "text": text}
+
+
+def _tool(tools, spec: dict):
+    from pydantic_ai import Tool
+
+    def run(**arguments) -> str:  # sync: pydantic-ai runs it in a worker thread
+        return tools.run(spec["name"], arguments)
+
+    return Tool.from_schema(run, spec["name"], spec["description"], spec["parameters"])
 
 
 def native_models(recorder) -> StudyModels:
