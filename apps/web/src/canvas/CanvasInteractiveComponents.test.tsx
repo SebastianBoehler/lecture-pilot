@@ -1,6 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { ComponentBlock } from "./CanvasInteractiveComponents";
 import { renderWithI18n } from "../test/renderWithI18n";
@@ -20,7 +20,6 @@ describe("CanvasInteractiveComponents", () => {
         }}
         className="canvas-block"
         sourceMarker={null}
-        onSubmitAnswer={vi.fn()}
       />,
     );
 
@@ -66,7 +65,6 @@ describe("CanvasInteractiveComponents", () => {
         block={block}
         className="canvas-block"
         sourceMarker={<span>lecture source</span>}
-        onSubmitAnswer={vi.fn()}
       />,
     );
 
@@ -119,7 +117,6 @@ describe("CanvasInteractiveComponents", () => {
         }}
         className="canvas-block"
         sourceMarker={null}
-        onSubmitAnswer={vi.fn()}
       />,
     );
 
@@ -161,7 +158,6 @@ describe("CanvasInteractiveComponents", () => {
         }}
         className="canvas-block"
         sourceMarker={null}
-        onSubmitAnswer={vi.fn()}
       />,
     );
 
@@ -197,14 +193,7 @@ describe("CanvasInteractiveComponents", () => {
       },
     };
 
-    renderWithI18n(
-      <ComponentBlock
-        block={block}
-        className="canvas-block"
-        sourceMarker={null}
-        onSubmitAnswer={vi.fn()}
-      />,
-    );
+    renderWithI18n(<ComponentBlock block={block} className="canvas-block" sourceMarker={null} />);
 
     expect(screen.queryByText("Interactive process")).not.toBeInTheDocument();
     expect(screen.getByText("Represent belief before observing evidence.")).toBeVisible();
@@ -239,7 +228,6 @@ describe("CanvasInteractiveComponents", () => {
         }}
         className="canvas-block"
         sourceMarker={null}
-        onSubmitAnswer={vi.fn()}
       />,
       { locale: "de" },
     );

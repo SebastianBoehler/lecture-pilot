@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { readApiError } from "./api";
+import { readApiError } from "./apiError";
 
 describe("readApiError", () => {
   it("reads a structured API error detail", () => {

@@ -6,7 +6,7 @@ export type AppRoute =
   | { view: "course"; courseId: string; tab: CourseTab }
   | { view: "course-settings"; courseId: string }
   | { view: "materials"; courseId: string }
-  | { view: "lesson"; courseId: string; lectureId: string }
+  | { view: "lesson"; courseId: string; conceptId: string }
   | { view: "profile" }
   | { view: "privacy" };
 
@@ -16,13 +16,13 @@ const COURSE_TABS: CourseTab[] = ["today", "map", "lessons", "exam"];
 
 export function readAppRoute(location: Pick<Location, "pathname">): AppRoute {
   const segments = location.pathname.split("/").filter(Boolean).map(decodeSegment);
-  const [root, courseId, section, lectureId] = segments;
+  const [root, courseId, section, conceptId] = segments;
   if (root === "profile" && segments.length === 1) return { view: "profile" };
   if (root === "privacy" && segments.length === 1) return { view: "privacy" };
   if (root !== "courses" || !courseId) return { view: "courses" };
   if (courseId === "new" && segments.length === 2) return { view: "course-new" };
-  if (section === "lectures" && lectureId && segments.length === 4) {
-    return { view: "lesson", courseId, lectureId };
+  if (section === "lessons" && conceptId && segments.length === 4) {
+    return { view: "lesson", courseId, conceptId };
   }
   if (segments.length === 3 && section === "materials") return { view: "materials", courseId };
   if (segments.length === 3 && section === "settings") return { view: "course-settings", courseId };
@@ -52,7 +52,7 @@ export function routePath(route: AppRoute): string {
     case "materials":
       return `${coursePath(route.courseId)}/materials`;
     case "lesson":
-      return `${coursePath(route.courseId)}/lectures/${encodeURIComponent(route.lectureId)}`;
+      return `${coursePath(route.courseId)}/lessons/${encodeURIComponent(route.conceptId)}`;
   }
 }
 

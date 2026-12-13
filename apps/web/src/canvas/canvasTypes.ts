@@ -1,5 +1,3 @@
-export type DocumentAnchorId = string;
-
 export type CanvasComponentPoint = {
   label: string;
   x: number;
@@ -87,29 +85,4 @@ export type CanvasBlock = {
   component_version?: number | null;
   option_ids?: string[];
   component_data?: CanvasComponentData | null;
-};
-
-export type CanvasSection = {
-  id: string;
-  title: string;
-  source_ref?: string | null;
-  blocks: CanvasBlock[];
-};
-
-export type CanvasSectionPlacement = {
-  mode: "after_section" | "before_section";
-  section_id: string;
-};
-
-export type CanvasDocument = {
-  id: string;
-  import_version?: number;
-  course_id: string;
-  lecture_id: string;
-  title: string;
-  source_kind: "latex" | "markdown" | "generated";
-  source_ref: string;
-  workspace_path?: string;
-  sections: CanvasSection[];
-  warnings?: string[];
 };

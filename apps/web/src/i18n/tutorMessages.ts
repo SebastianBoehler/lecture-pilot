@@ -1,9 +1,5 @@
 export const tutorMessages = {
   en: {
-    "sidebar.resize": "Resize sidebar",
-    "sidebar.width": "{width} pixels wide",
-    "sidebar.resizeHelp":
-      "Drag to resize. Left/Right arrows adjust width; Home/End set limits. Double-click to reset.",
     "chat.title": "Tutor",
     "chat.details": "Session details",
     "chat.model": "Model",
@@ -15,7 +11,7 @@ export const tutorMessages = {
     "chat.actions": "{count} actions",
     "chat.message": "Tutor message",
     "chat.send": "Send message",
-    "chat.placeholder": "Ask about this lecture…",
+    "chat.placeholder": "Ask about this task…",
     "chat.keyboard": "Enter to send · Shift + Enter for a new line",
     "chat.failed": "Tutor turn failed.",
     "camera.start": "Share desk camera",
@@ -24,7 +20,7 @@ export const tutorMessages = {
     "camera.device": "Camera",
     "camera.deviceNumber": "Camera {number}",
     "camera.opening": "Opening camera…",
-    "camera.attachOnSend": "Send shares one frame with the tutor’s AI provider.",
+    "camera.attachOnSend": "Take a photo to attach it to your answer.",
     "camera.attached": "Camera frame attached",
     "camera.unsupported": "Camera access requires a supported browser on HTTPS or localhost.",
     "camera.denied": "Allow camera access in your browser to share your work.",
@@ -33,37 +29,15 @@ export const tutorMessages = {
     "camera.frameUnavailable":
       "No camera frame is available. Wait for the preview or turn off the camera.",
     "camera.frameTooLarge": "The camera frame is too large. Reposition the camera and try again.",
-    "recall.title": "Recall from this section",
-    "recall.ipad": "Pair with an iPad",
+
     "recall.writeHere": "Write on this device",
-    "recall.sectionLabel": "Recall practice for {title}",
-    "recall.viewSubmitted": "View submitted page",
-    "recall.submittedPage": "Your submitted recall page",
-    "recall.paperPrompt":
-      "Write the main idea and reasoning from memory. Then show the page to the camera.",
-    "recall.inkPrompt": "Write the main idea and reasoning from memory.",
+
     "recall.pad": "Handwriting pad",
-    "recall.qr": "iPad pairing QR code",
-    "recall.scan": "Sign in on your iPad with the same account, then scan this code.",
-    "recall.openPad": "Open handwriting link",
-    "recall.creating": "Creating iPad link…",
-    "recall.pairFailed": "Could not pair the iPad or transfer the page.",
-    "recall.received": "Handwritten page received from iPad",
-    "recall.sent": "Page sent to your desktop. Get feedback there.",
-    "recall.back": "Back to lesson",
-    "recall.feedback": "Get tutor feedback",
-    "recall.sending": "Sending…",
-    "recall.sendDesktop": "Send page to desktop",
-    "recall.attemptAttached": "Handwritten attempt attached",
-    "recall.correction": "Write one correction to remember",
-    "recall.save": "Save correction",
-    "recall.saved": "Correction saved beside the section.",
-    "recall.saveFailed": "Could not save your correction.",
+
     "recall.clear": "Clear page",
-    "recall.imagePrivacy": "Get tutor feedback sends this image to the tutor’s AI provider.",
-    "recall.imageRequired": "A camera frame or handwritten page is required.",
+
     "recall.inkExportFailed": "Could not prepare the handwritten page.",
-    "recall.message": "Please check my handwritten recall of this section.",
+
     "speech.start": "Start dictation",
     "speech.stop": "Stop dictation",
     "speech.cancel": "Cancel dictation",
@@ -94,10 +68,6 @@ export const tutorMessages = {
     "chat.list": "Inspect workspace",
   },
   de: {
-    "sidebar.resize": "Seitenleiste vergrößern oder verkleinern",
-    "sidebar.width": "{width} Pixel breit",
-    "sidebar.resizeHelp":
-      "Zum Ändern ziehen. Links/Rechts ändern die Breite; Pos1/Ende setzen die Grenzen. Doppelklick setzt zurück.",
     "chat.title": "Tutor",
     "camera.start": "Schreibtischkamera teilen",
     "camera.stop": "Schreibtischkamera nicht mehr teilen",
@@ -105,7 +75,7 @@ export const tutorMessages = {
     "camera.device": "Kamera",
     "camera.deviceNumber": "Kamera {number}",
     "camera.opening": "Kamera wird geöffnet…",
-    "camera.attachOnSend": "Beim Senden erhält der KI-Anbieter des Tutors ein Kamerabild.",
+    "camera.attachOnSend": "Nimm ein Foto für deine Antwort auf.",
     "camera.attached": "Kamerabild angehängt",
     "camera.unsupported":
       "Die Kamera benötigt einen unterstützten Browser mit HTTPS oder localhost.",
@@ -117,37 +87,15 @@ export const tutorMessages = {
       "Kein Kamerabild verfügbar. Warte auf die Vorschau oder schalte die Kamera aus.",
     "camera.frameTooLarge":
       "Das Kamerabild ist zu groß. Richte die Kamera neu aus und versuche es erneut.",
-    "recall.title": "Diesen Abschnitt aus dem Gedächtnis erklären",
-    "recall.ipad": "Mit einem iPad koppeln",
+
     "recall.writeHere": "Auf diesem Gerät schreiben",
-    "recall.sectionLabel": "Wiederholung für {title}",
-    "recall.viewSubmitted": "Gesendete Seite ansehen",
-    "recall.submittedPage": "Deine gesendete Seite zur Wiederholung",
-    "recall.paperPrompt":
-      "Schreibe den Kerngedanken und die Begründung aus dem Gedächtnis auf. Zeige das Blatt dann der Kamera.",
-    "recall.inkPrompt": "Schreibe den Kerngedanken und die Begründung aus dem Gedächtnis auf.",
+
     "recall.pad": "Schreibfläche",
-    "recall.qr": "QR-Code zum Verbinden des iPads",
-    "recall.scan": "Melde dich auf dem iPad mit demselben Konto an und scanne dann diesen Code.",
-    "recall.openPad": "Link zur Schreibfläche öffnen",
-    "recall.creating": "iPad-Link wird erstellt…",
-    "recall.pairFailed": "Das iPad ließ sich nicht verbinden oder die Seite nicht übertragen.",
-    "recall.received": "Handschriftliche Seite vom iPad empfangen",
-    "recall.sent": "Seite an deinen Desktop gesendet. Hole dir dort Feedback.",
-    "recall.back": "Zurück zur Vorlesung",
-    "recall.feedback": "Tutor-Feedback erhalten",
-    "recall.sending": "Wird gesendet…",
-    "recall.sendDesktop": "Seite an Desktop senden",
-    "recall.attemptAttached": "Handschriftlicher Versuch angehängt",
-    "recall.correction": "Notiere eine Korrektur, die du dir merken willst",
-    "recall.save": "Korrektur speichern",
-    "recall.saved": "Korrektur neben dem Abschnitt gespeichert.",
-    "recall.saveFailed": "Deine Korrektur ließ sich nicht speichern.",
+
     "recall.clear": "Seite leeren",
-    "recall.imagePrivacy": "Für das Tutor-Feedback wird dieses Bild an den KI-Anbieter gesendet.",
-    "recall.imageRequired": "Ein Kamerabild oder eine handschriftliche Seite ist erforderlich.",
+
     "recall.inkExportFailed": "Die handschriftliche Seite ließ sich nicht vorbereiten.",
-    "recall.message": "Bitte prüfe, woran ich mich in diesem Abschnitt schriftlich erinnere.",
+
     "chat.details": "Sitzungsdetails",
     "chat.model": "Modell",
     "chat.modelPending": "Nach der ersten Antwort verfügbar",
@@ -158,7 +106,7 @@ export const tutorMessages = {
     "chat.actions": "{count} Aktionen",
     "chat.message": "Nachricht an den Tutor",
     "chat.send": "Nachricht senden",
-    "chat.placeholder": "Frage zu dieser Vorlesung…",
+    "chat.placeholder": "Frage zu dieser Aufgabe…",
     "chat.keyboard": "Enter zum Senden · Umschalt + Enter für eine neue Zeile",
     "chat.failed": "Die Tutor-Anfrage ist fehlgeschlagen.",
     "speech.start": "Diktat starten",

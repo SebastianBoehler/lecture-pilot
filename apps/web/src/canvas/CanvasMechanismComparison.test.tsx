@@ -1,5 +1,5 @@
 import { screen } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
 import { ComponentBlock } from "./CanvasInteractiveComponents";
 import { renderWithI18n } from "../test/renderWithI18n";
@@ -49,7 +49,6 @@ it("shows generic mechanism alternatives and consequences on one shared scale", 
       }}
       className="canvas-block"
       sourceMarker={<span>lecture source</span>}
-      onSubmitAnswer={vi.fn()}
     />,
   );
 

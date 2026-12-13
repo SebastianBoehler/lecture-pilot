@@ -8,9 +8,7 @@ import { I18nProvider, type Locale } from "./i18n/i18n";
 import { readLocalePreference, writeLocalePreference } from "./i18n/localePreference";
 import { useLearnerProfile } from "./profile/useLearnerProfile";
 import { useAppRoute } from "./shell/useAppRoute";
-import { useLessonSession } from "./lesson/useLessonSession";
 import { useViewTransitionReset } from "./shell/useViewTransitionReset";
-import { useVersionUpdateActivity } from "./shell/VersionUpdateBoundary";
 import type { Theme } from "./shared/types";
 
 function App() {
@@ -18,15 +16,7 @@ function App() {
   const [locale, setLocale] = useState<Locale>(() => readLocalePreference());
   const { navigate, route } = useAppRoute();
   const courses = useCourses();
-  const learnerProfile = useLearnerProfile(route.view !== "lesson");
-  const lesson = useLessonSession({
-    route,
-    enabled: route.view === "lesson",
-    locale,
-    navigate,
-  });
-  const { setPanelMode } = lesson;
-  useVersionUpdateActivity(lesson.messages.some((message) => Boolean(message.isPending)));
+  const learnerProfile = useLearnerProfile(true);
   useViewTransitionReset(route.view);
 
   useEffect(() => {
@@ -41,9 +31,8 @@ function App() {
   const go = useCallback(
     (next: AppRoute, replace = false) => {
       navigate(routePath(next), { replace });
-      setPanelMode(null);
     },
-    [navigate, setPanelMode],
+    [navigate],
   );
 
   return (
@@ -57,13 +46,7 @@ function App() {
           onOpenProfile={() => go({ view: "profile" })}
           onToggleTheme={() => setTheme(theme === "light" ? "dark" : "light")}
         />
-        <AppRoutes
-          courses={courses}
-          learnerProfile={learnerProfile}
-          lesson={lesson}
-          route={route}
-          go={go}
-        />
+        <AppRoutes courses={courses} learnerProfile={learnerProfile} route={route} go={go} />
       </div>
     </I18nProvider>
   );
