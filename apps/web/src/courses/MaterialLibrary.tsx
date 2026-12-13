@@ -68,12 +68,14 @@ export function MaterialLibrary({ files, stored, disabled, edit, remove }: Props
     failed: c("Failed", "Fehlgeschlagen"),
   };
   return (
-    <section className="study file-library" aria-labelledby="file-list">
-      <h2 id="file-list">
-        {t("materials.files")} ({paths.length})
-      </h2>
+    <section className="study file-library" aria-label={t("materials.files")}>
+      {paths.length > 0 && (
+        <h2>
+          {t("materials.files")} ({paths.length})
+        </h2>
+      )}
       {!paths.length ? (
-        <p>{t("materials.noFiles")}</p>
+        <small role="status">{t("materials.noFiles")}</small>
       ) : (
         <>
           <div className="row">

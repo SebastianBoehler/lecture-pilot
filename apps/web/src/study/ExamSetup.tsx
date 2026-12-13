@@ -1,8 +1,9 @@
+import { ApiRequestError } from "../shared/apiRequest";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Clock3, FileText } from "lucide-react";
-import { zone } from "./query";
-import { study, write } from "./api";
+import { useRead, zone } from "./query";
+import { knowledge, study, write } from "./api";
 import { Scope } from "./ExamScope";
 import { Loading, Problem, useCopy } from "./ui";
 import { useExams } from "./MockGate";
@@ -43,7 +44,12 @@ export function ExamSetup({ cid, go }: { cid: string; go: Go }) {
           </div>
         ))
       ) : (
-        <Launcher cid={cid} reserved={query.data.reserved_paper === "available"} enter={enter} />
+        <Launcher
+          go={go}
+          cid={cid}
+          reserved={query.data.reserved_paper === "available"}
+          enter={enter}
+        />
       )}
       {!!finished.length && (
         <details className="line">
@@ -67,11 +73,13 @@ export function ExamSetup({ cid, go }: { cid: string; go: Go }) {
 }
 
 function Launcher({
+  go,
   cid,
   reserved,
   enter,
 }: {
   cid: string;
+  go: Go;
   reserved: boolean;
   enter: (id: string) => void;
 }) {
@@ -130,6 +138,24 @@ function Launcher({
       return;
     start.mutate();
   }
+  const graph = useRead(
+    knowledge(cid) + "/concepts",
+    preview.error instanceof ApiRequestError && preview.error.status === 409,
+  );
+  if (graph.error instanceof ApiRequestError && graph.error.status === 409)
+    return (
+      <div className="study">
+        <p>
+          {c(
+            "Prepare your materials before starting a practice exam.",
+            "Bereite deine Materialien vor der ersten Probeklausur vor.",
+          )}
+        </p>
+        <button className="primary-button" onClick={() => go({ view: "materials", courseId: cid })}>
+          {c("Open materials", "Materialien öffnen")}
+        </button>
+      </div>
+    );
   const paper = delivery === "paper";
   return (
     <div className="study-spread">

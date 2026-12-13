@@ -63,7 +63,7 @@ export function CourseForm({
   }
 
   return (
-    <main className="course-screen">
+    <main className="course-screen course-editor">
       <form className="course-form" onSubmit={(event) => void submit(event)}>
         <header>
           <h1>{t(course ? "courseForm.editTitle" : "courseForm.createTitle")}</h1>
@@ -84,22 +84,28 @@ export function CourseForm({
           value={title}
           onChange={(event) => setTitle(event.target.value)}
         />
-        <label htmlFor={`${id}-language`}>{t("courseForm.language")}</label>
-        <select
-          id={`${id}-language`}
-          value={language}
-          onChange={(event) => setLanguage(event.target.value as CourseLanguage)}
-        >
-          <option value="en">{t("courseForm.language.en")}</option>
-          <option value="de">{t("courseForm.language.de")}</option>
-        </select>
-        <label htmlFor={`${id}-exam-date`}>{t("courseForm.examDate")}</label>
-        <input
-          id={`${id}-exam-date`}
-          type="date"
-          value={examDate}
-          onChange={(event) => setExamDate(event.target.value)}
-        />
+        <div className="course-fields">
+          <div>
+            <label htmlFor={`${id}-language`}>{t("courseForm.language")}</label>
+            <select
+              id={`${id}-language`}
+              value={language}
+              onChange={(event) => setLanguage(event.target.value as CourseLanguage)}
+            >
+              <option value="en">{t("courseForm.language.en")}</option>
+              <option value="de">{t("courseForm.language.de")}</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor={`${id}-exam-date`}>{t("courseForm.examDate")}</label>
+            <input
+              id={`${id}-exam-date`}
+              type="date"
+              value={examDate}
+              onChange={(event) => setExamDate(event.target.value)}
+            />
+          </div>
+        </div>
         <details open={!!course}>
           <summary>{c("Exam details (optional)", "Prüfungsdetails (optional)")}</summary>
           <div className="exam-options">
@@ -144,18 +150,26 @@ export function CourseForm({
           <button className="secondary-button" disabled={pending} type="button" onClick={onCancel}>
             {t("courseForm.cancel")}
           </button>
-          {course ? (
-            <button
-              className="danger-button"
-              disabled={pending}
-              type="button"
-              onClick={() => void remove()}
-            >
-              {t("courseForm.delete")}
-            </button>
-          ) : null}
         </div>
       </form>
+      {course ? (
+        <section className="course-removal">
+          <p>
+            {c(
+              "Deleting this course permanently removes its materials and your progress.",
+              "Wenn du diesen Kurs löschst, gehen alle Materialien und dein Fortschritt dauerhaft verloren.",
+            )}
+          </p>
+          <button
+            className="danger-button"
+            disabled={pending}
+            type="button"
+            onClick={() => void remove()}
+          >
+            {t("courseForm.delete")}
+          </button>
+        </section>
+      ) : null}
     </main>
   );
 }

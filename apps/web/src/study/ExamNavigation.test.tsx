@@ -74,3 +74,17 @@ it("self-marks a browser exam in place and advances to the next open question", 
   expect(screen.queryByText(/Total ·/)).toBeNull();
   expect(location.pathname).toBe(root + "/mocks/m");
 });
+it("takes an unprepared course to materials without opening an exam", async () => {
+  const { fetch } = open(
+    root + "/exam",
+    () => Response.json({ detail: "Prepare course" }, { status: 409 }),
+    [],
+    [],
+    Response.json({ detail: "Prepare course" }, { status: 409 }),
+  );
+  expect(await screen.findByRole("button", { name: "Open materials" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Start practice exam" })).toBeNull();
+  expect(
+    fetch.mock.calls.some(([u, init]) => u.endsWith("/mocks") && init?.method === "POST"),
+  ).toBe(false);
+});

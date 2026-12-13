@@ -5,13 +5,22 @@ The standalone client lives in `apps/web/src/study/`. All HTTP paths below use t
 knowledge and reports, and `attemptTypes.ts` for attempts, grades and exams. These are client
 projections. The server owns scheduling, permissions, time limits and evidence.
 
+## Navigation and personal data
+
+- Home shows Today alongside the course directory. Unknown paths and missing courses
+  offer an explicit return to the directory. Read failures offer retry.
+- Profile edits the tutor's examples and manages saved notes. Saving preserves prior
+  preferences without asking learners to choose a study strategy. Privacy links to
+  the profile and course directory. Keep destructive settings separate from Save.
+
 ## Courses and materials
 
 - `shared/courseApi.ts` reads `GET /courses` as an array of course records or
   `{id, error}`. A damaged record shows an error alongside the usable courses.
 - `POST /courses/{cid}/materials` repeats multipart `files` with relative paths. The response
   has `files`, `supported_uploads` and `results[{path, status, unchanged, error?}]`. Match each
-  file by path. Status is `uploaded`, `ignored` or `rejected`. An uploaded file with
+  file by path. Group allowed suffixes by the server’s per-file byte limit.
+  Status is `uploaded`, `ignored` or `rejected`. An uploaded file with
   `unchanged: true` has its own label. A missing result is an error.
 - Under `/courses/{cid}/knowledge`, `status` and `ingest` supply
   `state, stale, error, seal_decision_pending, steps[{name,state,done,total,error?}], files, counts, cost_usd_estimate, warnings`.

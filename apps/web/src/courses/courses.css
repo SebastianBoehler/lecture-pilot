@@ -226,3 +226,54 @@
   color: var(--color-text-secondary);
   font-size: 14px;
 }
+
+.course-editor {
+  max-width: 640px;
+}
+.course-editor .course-form {
+  width: 100%;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.course-editor .course-form header p,
+.course-editor .course-form-help {
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.course-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr));
+  gap: 8px 18px;
+}
+.course-fields > div {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.course-fields :is(input, select) {
+  width: 100%;
+  min-height: 44px;
+}
+.course-removal {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--color-border-primary);
+  padding-top: 24px;
+}
+.course-removal p {
+  margin: 0;
+  flex: 1 1 270px;
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+}
+.privacy-note.study {
+  gap: 26px;
+}
+.privacy-note.study section {
+  gap: 6px;
+}
+.privacy-note.study .row {
+  margin-top: 12px;
+}
