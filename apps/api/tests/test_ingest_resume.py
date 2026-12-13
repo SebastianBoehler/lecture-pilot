@@ -157,8 +157,7 @@ async def test_a_cancelled_call_still_saves_its_paid_result(tmp_path):
         step="role", instructions="", context="", prompt="File path: x.pdf", schema={}
     )
     task = asyncio.create_task(runner.call(request, "k1"))
-    while not store.started.is_set():
-        await asyncio.sleep(0.01)
+    await asyncio.to_thread(store.started.wait, 5)
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task

@@ -9,7 +9,7 @@ from pydantic import ConfigDict, Field
 
 from lecturepilot.study_api.item_wire import ItemView, Wire
 
-IngestState = Literal["idle", "running", "done", "partial", "failed"]
+IngestState = Literal["idle", "running", "interrupted", "done", "partial", "failed"]
 
 
 class StepView(Wire):

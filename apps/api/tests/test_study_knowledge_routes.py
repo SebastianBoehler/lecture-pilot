@@ -4,49 +4,17 @@ from datetime import UTC, datetime
 
 import pytest
 
-from lecturepilot.study.ingest.service import IngestionService
 from lecturepilot.study_api.mock_store import MockRecord, write_mock
 from lecturepilot.study_api.paths import StudyPaths
 
-from ingest_course import (
-    FILES,
-    REFERENCE_MARK,
-    SEALED_EXAM_MARK,
-    SEALED_SOLUTION_MARK,
-    fake_model,
-    write_course,
-)
-from study_api_support import use_models
-
-MARKS = (SEALED_EXAM_MARK, SEALED_SOLUTION_MARK, REFERENCE_MARK)
-
-
-def build(client, files=FILES):
-    course_id = client.post("/courses", json={"title": "Signals", "language": "en"}).json()["id"]
-    layout = client.app.state.layout
-    write_course(layout, course_id, files)
-    model = fake_model()
-    service = IngestionService(layout, lambda: model, app=client.app)
-    client.app.state.ingestion = service
-    use_models(client)
-    started = client.post(f"/courses/{course_id}/knowledge/ingest")
-    assert started.status_code == 202 and started.json()["state"] == "running"
-    client.portal.call(service.wait, course_id)
-    return course_id
+from ingest_course import FILES, SEALED_EXAM_MARK
+from knowledge_support import build, digest_of, k, no_private
 
 
 @pytest.fixture
 def built(client, monkeypatch):
     monkeypatch.setenv("LECTUREPILOT_BOUNDED_PROCESSING", "0")
     return client, build(client)
-
-
-def k(course_id: str, tail: str) -> str:
-    return f"/courses/{course_id}/knowledge/{tail}"
-
-
-def no_private(text: str) -> None:
-    assert not any(mark in text for mark in MARKS), text[:400]
 
 
 def test_status_reports_files_counts_and_seal(built):
@@ -163,15 +131,7 @@ def test_pages_and_search_cover_open_material_only(built):
     hit = search.json()["hits"][0]
     page = client.get(k(course_id, f"pages/{hit['material_digest']}/{hit['page']}"))
     assert page.status_code == 200 and "Fourier" in page.json()["text"]
-    sealed_digest = _digest(client, course_id, "exams/exam-2023.pdf")
+    sealed_digest = digest_of(client, course_id, "exams/exam-2023.pdf")
     assert client.get(k(course_id, f"pages/{sealed_digest}/1")).status_code == 404
-    solution = _digest(client, course_id, "sheets/sheet1-solution.pdf")
+    solution = digest_of(client, course_id, "sheets/sheet1-solution.pdf")
     assert client.get(k(course_id, f"pages/{solution}/1")).status_code == 404
-
-
-def _digest(client, course_id: str, path: str) -> str:
-    from lecturepilot.study.ingest.paths import KnowledgePaths
-    from lecturepilot.study.ingest.snapshot_store import read_materials
-
-    materials = read_materials(KnowledgePaths(client.app.state.layout, course_id))
-    return next(m.digest for m in materials.materials if m.path == path)

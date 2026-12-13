@@ -1,8 +1,9 @@
 """Step 3: reserve a sealed past exam before any further model call.
 
 With two or more past exams the most recent one (detected date, else a year in the filename,
-else path order) is sealed by default. With exactly one, nothing is sealed and the decision
-stays pending so the owner can choose. A previous automatic or owner decision stays stable
+else path order) is sealed by default. With exactly one, the decision stays pending so the
+owner can choose; until then the paper is quarantined like a sealed one (isolated extraction,
+hidden from every learner-facing read), because a seen question cannot be unseen. A previous automatic or owner decision stays stable
 while its exam still exists. Paired solutions are sealed with their exam.
 """
 
@@ -53,7 +54,7 @@ def decide_seal(
         sealed = {latest[1].path}
         decision, reason = "auto", f"Sealed the most recent of {len(exams)} past exams."
     elif len(exams) == 1:
-        sealed, decision = set(), "pending"
+        sealed, decision = {exams[0].path}, "pending"
         reason = "Only one past exam: choose whether to keep it sealed for a final mock."
     else:
         sealed, decision, reason = set(), "none", "No past exam was found."

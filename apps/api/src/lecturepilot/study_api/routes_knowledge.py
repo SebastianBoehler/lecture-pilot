@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import partial
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -29,7 +30,7 @@ from lecturepilot.study_api.knowledge_views import ingest_cost, ingestion_view
 from lecturepilot.study_api.page_access import PageView, page_image, page_view, search_pages
 from lecturepilot.study_api.page_access import SearchView
 from lecturepilot.study_api.plan_entries import course_plan
-from lecturepilot.study_api.unseal_policy import require_unseal_allowed
+from lecturepilot.study_api.unseal_policy import unseal_guard
 from lecturepilot.study_api.store import StudyStore
 
 router = APIRouter(prefix="/courses/{course_id}/knowledge")
@@ -46,8 +47,9 @@ Ingestion = Annotated[IngestionService, Depends(ingestion)]
 def _view(request: Request, store: StudyStore, course_id: str) -> IngestionView:
     paths = KnowledgePaths(store.layout, store.course(course_id).id)
     cost = ingest_cost(request.app.state.model_usage.path, course_id)
+    live = request.app.state.ingestion.has_live_job(course_id)
     return ingestion_view(
-        read_status(paths), store.materials(course_id), read_snapshot(paths), cost
+        read_status(paths), store.materials(course_id), read_snapshot(paths), cost, live=live
     )
 
 
@@ -81,21 +83,26 @@ async def patch_material(
         raise HTTPException(422, "Send exactly one of role, pairs_with or sealed.")
     view = await run_in_threadpool(_view, request, store, course_id)
     current = next((f for f in view.files if f.path == path), None)
-    if current is None or current.role is None:
-        raise HTTPException(404, "This file is not part of the knowledge base yet.")
+    if current is None:
+        raise HTTPException(404, "This file is not part of this course.")
+    if current.role is None or current.status == "failed":
+        raise HTTPException(409, "This file has not been built yet. Fix it and build again first.")
+    if "sealed" in fields and body.sealed is None:
+        raise HTTPException(422, "sealed must be true or false.")
+    # Any edit of a sealed file (its role, its pairing, or unsealing it) can remove it from the
+    # sealed set, so it is checked and written under the course lock.
+    guard = None
+    if current.sealed and fields != {"sealed": True}:
+        guard = partial(unseal_guard, store, course_id)
     if "role" in fields:
-        await service.set_material_role(course_id, path, body.role, current.pairs_with)
+        await service.set_material_role(course_id, path, body.role, current.pairs_with, guard=guard)
     elif "pairs_with" in fields:
         partner = body.pairs_with
         if partner is not None and partner not in {f.path for f in view.files} - {path}:
             raise HTTPException(422, "pairs_with must name another file of this course.")
-        await service.set_material_role(course_id, path, current.role, partner)
+        await service.set_material_role(course_id, path, current.role, partner, guard=guard)
     else:
-        if body.sealed is None:
-            raise HTTPException(422, "sealed must be true or false.")
-        if not body.sealed and current.sealed:
-            await run_in_threadpool(require_unseal_allowed, store, course_id)
-        await service.set_seal(course_id, path, body.sealed)
+        await service.set_seal(course_id, path, body.sealed, guard=guard)
     view = await run_in_threadpool(_view, request, store, course_id)
     return next(f for f in view.files if f.path == path)
 

@@ -3,6 +3,9 @@ be undone. It is refused while a sealed mock is started but unfinished or planne
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+
 from fastapi import HTTPException
 
 from lecturepilot.study_api.errors import Conflict
@@ -23,3 +26,11 @@ def require_unseal_allowed(store: StudyStore, course_id: str) -> None:
         raise HTTPException(
             409, "The sealed mock exam is planned now. Take it before unsealing the paper."
         )
+
+
+@contextmanager
+def unseal_guard(store: StudyStore, course_id: str) -> Iterator[None]:
+    """Hold the course lock while checking and writing an edit that may unseal a paper."""
+    with store.lock(course_id):
+        require_unseal_allowed(store, course_id)
+        yield

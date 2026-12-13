@@ -15,7 +15,7 @@ a crash or after adding files only performs missing calls.
 | ------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1 extract     | file                                                                     | none: PyMuPDF text (reading order) + PNG ≤110 dpi per page; images as one page; text, code and notebooks as lossless text pages; TeX via the isolated compiler; Office via the converter |
 | 2 role        | file                                                                     | `role`: role, pairing and detected date from path, first pages (page 1 image when text is thin)                                                                                          |
-| 3 seal        | course                                                                   | none: ≥2 past exams seal the most recent (detected date, else filename year, else path order); 1 leaves the decision pending; paired solutions follow their exam                         |
+| 3 seal        | course                                                                   | none: ≥2 past exams seal the most recent (detected date, else filename year, else path order); 1 leaves the decision pending and quarantines that exam as sealed until the owner decides; paired solutions follow their exam                         |
 | 4a tasks      | page window (≤4 pages, ≤40k chars, 1 page before and 2 after as context) | `tasks`: verbatim stems, subparts, choices, points, form, page span, per-page coverage                                                                                                   |
 | 4b solutions  | window of the paired solution                                            | `solutions`: verbatim references per task label, MCQ key, numeric answer                                                                                                                 |
 | 4c criteria   | item                                                                     | `criteria`: idea units summing to the item's points, from the reference or (flagged as `generated`) from the task                                                                        |
@@ -44,7 +44,8 @@ in isolated calls (`sealed_extraction.py`): steps `sealed-tasks`, `sealed-soluti
 their own artifacts and usage stages, behind a guard that refuses any open page line or image.
 Artifacts saved while the paper was still open are reused. Sealed files are never
 concept-extracted; their items keep status `sealed` and stay out of lessons, gap items, the
-tutor and search until the sealed mock.
+tutor, search, exam weights and planner priorities until the sealed mock. A single past exam
+awaiting the owner's seal decision is handled exactly like a sealed one meanwhile.
 
 **Exam weights.** Past-exam points normalised per paper and averaged over papers; else the
 share of exercise items; else source emphasis; else uniform. Lower bases are scaled by 0.5,
@@ -96,7 +97,13 @@ async set_not_examined(course_id, concept_id, not_examined) -> IngestStatus  # w
 
 Owner edits write `overrides.json` and immediately rebuild the snapshot from saved artifacts
 without model calls; `stale` tells the UI that another `start_ingestion` is needed for work
-that requires the model. `visibility.visible_page_text` serves page text for lessons, search
+that requires the model. An edit that could unseal a file (unsealing it, or changing a sealed
+file's role or pairing) takes a `guard` that the route uses to check and write under the
+course lock; it is refused while a sealed mock is open or planned today. A paid call's result
+is saved even when a failing sibling unit cancels the call, so a resumed run never pays twice.
+Each step left `pending` or `running` at the end of a run (including `sealed-*`) is closed.
+`has_live_job(course_id)` lets the API report a status file that still says `running` after a
+restart as `interrupted`; concurrent starts share one job. `visibility.visible_page_text` serves page text for lessons, search
 and tutor tools and refuses sealed and solution files.
 
 Production uses `NativeIngestModel(settings, recorder)`, which sends instructions, course

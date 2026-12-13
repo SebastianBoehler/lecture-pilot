@@ -75,6 +75,13 @@ def finish_steps(job: Job, *steps: str) -> None:
         meter.state = "failed" if meter.errors else "done"
 
 
+def finish_all(job: Job) -> None:
+    """At the end of a run, close every registered step, including `sealed-*` ones."""
+    for meter in job.status.steps.values():
+        if meter.state in ("pending", "running"):
+            meter.state = "failed" if meter.errors else "done"
+
+
 async def bounded(coroutines: list[Coroutine[Any, Any, T]]) -> list[T]:
     """Run coroutines with bounded concurrency; a fatal error cancels the rest."""
     gate = asyncio.Semaphore(UNIT_CONCURRENCY)

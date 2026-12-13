@@ -1,7 +1,8 @@
 """The learner-facing payload of an issued attempt, built for its mode and variant.
 
 This is the one place that decides whether an item may be shown: sealed items only inside a
-sealed mock, active items everywhere else. Review, mixed, worksheet and mock attempts never carry concept
+sealed mock. New attempts are issued on active items only (`issuable`, checked at issue); an
+attempt that already holds an item keeps rendering it after the owner withdraws (flags) it. Review, mixed, worksheet and mock attempts never carry concept
 or family ids or source anchors (they can name the method), and an MCQ issued without its
 choices carries none. Resumed attempts must rebuild the view from the recorded mode and
 variant (`AttemptRecord.mode`, `AttemptRecord.variant`), never from a UI flag.
@@ -50,8 +51,6 @@ def issue_view(
 ) -> IssuedItemView:
     if item.status == "sealed" and mode != "sealed_mock":
         raise SealedItemError(f"item {item.id} is sealed until the sealed mock")
-    if not issuable(item, mode):
-        raise ValueError(f"item {item.id} ({item.status}) cannot be issued in mode {mode}")
     if variant == "without_choices" and item.form != "mcq":
         raise ValueError("only MCQ items can be issued without choices")
     view = item.public_view(sealed_mock=mode == "sealed_mock")

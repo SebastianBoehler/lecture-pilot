@@ -28,9 +28,12 @@ def test_two_exams_seal_the_most_recent_by_date_then_filename_then_order():
     ]
 
 
-def test_one_exam_stays_open_and_pending():
-    state = decide_seal([exam("only.pdf")], NONE, {})
-    assert state.sealed_paths == [] and state.seal_decision_pending
+def test_one_exam_is_quarantined_while_the_decision_is_pending():
+    found = [exam("only.pdf"), exam("only-sol.pdf", role="past_exam_solution", pairs="only.pdf")]
+    state = decide_seal(found, NONE, {})
+    assert state.sealed_paths == ["only-sol.pdf", "only.pdf"] and state.seal_decision_pending
+    opened = decide_seal(found, state, {"only.pdf": False})
+    assert opened.sealed_paths == [] and opened.decision == "owner"
 
 
 def test_solutions_are_sealed_with_their_exam_and_decisions_are_stable():
@@ -96,7 +99,7 @@ def single_exam(tmp_path, monkeypatch):
     return IngestionService(layout, lambda: model), course_id, model
 
 
-async def test_single_exam_is_pending_then_owner_seal_hides_its_items_without_model_calls(
+async def test_single_exam_is_quarantined_then_owner_seal_keeps_it_hidden_without_calls(
     single_exam,
 ):
     service, course_id, model = single_exam
@@ -104,8 +107,8 @@ async def test_single_exam_is_pending_then_owner_seal_hides_its_items_without_mo
     status = await service.wait(course_id)
     assert status.seal_decision_pending
     public = await service.public_knowledge(course_id)
-    exam_items = [i for i in public.items if i.origin == "past_exam"]
-    assert exam_items and public.seal_decision_pending
+    assert not [i for i in public.items if i.origin == "past_exam"]  # quarantined meanwhile
+    assert public.seal_decision_pending
     calls = len(model.requests)
 
     status = await service.set_seal(course_id, "exams/exam-2022.pdf", True)
@@ -119,3 +122,38 @@ async def test_single_exam_is_pending_then_owner_seal_hides_its_items_without_mo
     await service.wait(course_id)
     for step, text in model.all_text()[calls:]:
         assert "Gaussian pulse" not in text, step
+
+
+async def test_sealed_items_never_shape_exam_weights(tmp_path, monkeypatch):
+    """Weights (and so planner priority) come from open material only: retagging or re-pointing
+    the sealed paper leaves every concept weight unchanged."""
+    import re
+
+    from ingest_course import tag, tasks
+
+    monkeypatch.setenv("LECTUREPILOT_BOUNDED_PROCESSING", "0")
+
+    async def weights(name: str, model) -> dict:
+        layout, course_id = make_course(tmp_path / name)
+        write_course(layout, course_id)
+        service = IngestionService(layout, lambda: model)
+        await service.start_ingestion(course_id)
+        await service.wait(course_id)
+        snapshot = await service.knowledge_snapshot(course_id)
+        assert any(i.status == "sealed" for i in snapshot.items)
+        return {c.title: (c.exam_weight, c.weight_basis) for c in snapshot.concepts}
+
+    def every_concept(request):
+        result = tag(request)
+        ids = sorted({c for row in result["tags"] for c in row["concept_ids"]})
+        ids += re.findall(r"- (c-[\w-]+):", request.context)
+        return {"tags": [{**row, "concept_ids": sorted(set(ids))[:3]} for row in result["tags"]]}
+
+    def heavy(request):
+        result = tasks(request)
+        return {**result, "tasks": [{**t, "points": 90.0} for t in result["tasks"]]}
+
+    skewed = fake_model()
+    skewed.handlers["sealed-tag"] = every_concept
+    skewed.handlers["sealed-tasks"] = heavy
+    assert await weights("plain", fake_model()) == await weights("skewed", skewed)
