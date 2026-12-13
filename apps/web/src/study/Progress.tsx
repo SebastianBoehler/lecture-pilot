@@ -71,7 +71,7 @@ export default function Progress({ cid, go }: { cid: string; go: Go }) {
   };
   const high = calibration.filter((x) => x.confidence === 4);
   const full = high.reduce((n, x) => n + x.full_credit, 0);
-  const total = high.reduce((n, x) => n + x.attempts, 0);
+  const total = high.reduce((n, x) => n + x.verified, 0);
   return (
     <section className="study">
       <h2>{c("Observed coverage by exam weight", "Beobachtete Abdeckung nach Prüfungsgewicht")}</h2>
@@ -83,6 +83,11 @@ export default function Progress({ cid, go }: { cid: string; go: Go }) {
         {c("Demonstrated after delay", "Mit Abstand nachgewiesen")} ·{" "}
         {percent(coverage.demonstrated_weight)}{" "}
         <meter min={0} max={1} value={coverage.demonstrated_weight} />
+      </p>
+      <h3>{c("Self-graded passes", "Selbst bewertete Erfolge")}</h3>
+      <p>
+        {c("Unverified", "Unbestätigt")} · {query.data.self_graded.unverified_passes} ·{" "}
+        {c("Verified", "Bestätigt")} · {query.data.self_graded.verified_passes}
       </p>
       <h3>{c("Confidence and results", "Sicherheit und Ergebnisse")}</h3>
       {total > 0 && (
@@ -97,7 +102,8 @@ export default function Progress({ cid, go }: { cid: string; go: Go }) {
         <thead>
           <tr>
             <th>{c("Confidence", "Sicherheit")}</th>
-            <th>{c("Attempts", "Versuche")}</th>
+            <th>{c("Verified", "Bestätigt")}</th>
+            <th>{c("Unverified", "Unbestätigt")}</th>
             <th>{c("Full credit", "Volle Punkte")}</th>
           </tr>
         </thead>
@@ -105,7 +111,8 @@ export default function Progress({ cid, go }: { cid: string; go: Go }) {
           {calibration.map((row) => (
             <tr key={row.confidence}>
               <td>{row.confidence}/4</td>
-              <td>{row.attempts}</td>
+              <td>{row.verified}</td>
+              <td>{row.unverified}</td>
               <td>{row.full_credit}</td>
             </tr>
           ))}
@@ -113,21 +120,25 @@ export default function Progress({ cid, go }: { cid: string; go: Go }) {
       </table>
       <h3>{c("Help used", "Genutzte Hilfen")}</h3>
       <p>
-        {c("Before committing", "Vor Abgabe")} · {o.help_before_commit}/{o.attempts}
+        {c("Before committing", "Vor Abgabe")} · {o.assisted_attempts}/{o.attempts_committed}
       </p>
       <p>
-        {c("Solution opened before attempting", "Lösung vor Versuch geöffnet")} ·{" "}
-        {o.solution_opened_before_attempt}/{o.attempts}
+        {c("Solution or worked step before attempting", "Lösung vor Versuch geöffnet")} ·{" "}
+        {o.solution_or_worked_step_before_attempt}/{o.attempts_committed}
       </p>
       <h3>{c("Error log", "Fehlerprotokoll")}</h3>
       {!error_log.length && <p>{c("No recorded errors.", "Keine Fehler aufgezeichnet.")}</p>}
       {error_log.map((x) => (
         <button
-          key={x.attempt_id + x.concept_id}
+          key={x.attempt_id}
           onClick={() => go({ view: "attempt", courseId: cid, attemptId: x.attempt_id })}
         >
-          {x.at.slice(0, 10)} · {concepts.find((y) => y.id === x.concept_id)?.title} ·{" "}
-          {x.named_error} {x.severity && severity[x.severity]}
+          {x.ts.slice(0, 10)} ·{" "}
+          {concepts
+            .filter((y) => x.concept_ids.includes(y.id))
+            .map((y) => y.title)
+            .join(", ")}{" "}
+          · {x.named_error} {x.error_severity && severity[x.error_severity]}
         </button>
       ))}
       <button onClick={() => show(true)}>

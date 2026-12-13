@@ -19,7 +19,17 @@ export const item = {
   concept_ids: ["c"],
   est_minutes: 3,
 };
-export const attempt = { attempt_id: "a", stage: "issued", mode: "new", item, help_used: [] };
+export const attempt = {
+  attempt_id: "a",
+  stage: "issued",
+  mode: "new",
+  self_mark: "pending",
+  correction_allowed: true,
+  item,
+  help_used: [],
+  help: [],
+  variant: "standard",
+};
 export const grade = {
   status: "done",
   grader: "model",
@@ -51,11 +61,14 @@ export const concept = {
 export function open(
   path: string,
   handle: (path: string, method: string, body: unknown) => unknown,
+  mocks: unknown[] = [],
 ) {
   const base = mockLocalApi();
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     const route = new URL(url, window.location.href).pathname.replace(/^\/api(?=\/)/, "");
     if (["/courses", "/me/learning-profile"].includes(route)) return base(url, init);
+    if (route === root + "/study/mocks" && (!init?.method || init.method === "GET"))
+      return Response.json({ mocks });
     const data = await handle(
       route.startsWith(root) ? route.slice(root.length) : route,
       init?.method ?? "GET",

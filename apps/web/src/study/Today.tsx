@@ -1,14 +1,16 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { DailyBudget } from "./DailyBudget";
+import { lazy, Suspense, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { study, write } from "./api";
-import { useIssue, useRead } from "./query";
-import type { Allocation, Entry, Plan } from "./types";
+import { useIssue, usePlan } from "./query";
+import type { Allocation, Entry } from "./types";
 import type { Go } from "../shell/appRoute";
 import { useCopy, percent, Problem, Loading } from "./ui";
 
-const path = "/study/today";
+const WorkedExample = lazy(() => import("./WorkedExample"));
 export function Today({ cid, go }: { cid?: string; go: Go }) {
   const c = useCopy();
-  const plan = useRead<Plan>(path);
+  const plan = usePlan();
   if (!plan.data) return <Loading query={plan} />;
   const courses = plan.data.courses.filter((x) => !cid || x.course_id === cid);
   const first =
@@ -16,8 +18,9 @@ export function Today({ cid, go }: { cid?: string; go: Go }) {
   return (
     <section className="study">
       <h2>
-        {c("Today", "Heute")} · {cid ? (courses[0]?.minutes ?? 0) : plan.data.total_minutes} min
+        {c("Today", "Heute")} · {cid ? (courses[0]?.minutes ?? 0) : plan.data.daily_minutes} min
       </h2>
+      {!cid && <DailyBudget minutes={plan.data.daily_minutes} refresh={plan.refetch} />}
       {!cid && (
         <div className="row">
           {courses.map((x) => (
@@ -36,7 +39,14 @@ export function Today({ cid, go }: { cid?: string; go: Go }) {
         </button>
       )}
       {courses.map((x) => (
-        <Day key={x.course_id} day={x} go={go} primary={first === x} global={!cid} />
+        <Day
+          key={x.course_id}
+          day={x}
+          go={go}
+          refresh={plan.refetch}
+          primary={first === x}
+          global={!cid}
+        />
       ))}
     </section>
   );
@@ -47,45 +57,40 @@ function Day({
   go,
   primary,
   global,
+  refresh,
 }: {
   day: Allocation;
   go: Go;
   primary: boolean;
   global: boolean;
+  refresh: () => unknown;
 }) {
   const c = useCopy();
   const cid = day.course_id;
-  const client = useQueryClient();
+  const [example, showExample] = useState("");
   const issue = useIssue(cid, go);
   const change = useMutation({
     mutationFn: (body: { kind: "skip_placement" | "set_course_minutes"; value?: number }) =>
       write(study(cid) + "/overrides", body),
-    onSuccess: () => client.invalidateQueries({ queryKey: [path] }),
+    onSuccess: () => {
+      void refresh();
+    },
   });
-  const names = {
-    resume: c("Resume", "Fortsetzen"),
-    placement: c("Start placement", "Einstufung starten"),
-    lesson: c("Open lesson", "Lektion öffnen"),
-    mock: c("Timed mock", "Probeklausur"),
-    sealed_mock: c("Sealed paper", "Versiegelte Klausur"),
-    review: c("Review", "Wiederholen"),
-    mixed: c("Mixed practice", "Gemischt üben"),
-    probe: c("Check prerequisites", "Vorwissen prüfen"),
-    new: c("Start practice", "Übung starten"),
-  };
   function start(e: Entry) {
     switch (e.kind) {
       case "resume":
-        return e.attempt_id && go({ view: "attempt", courseId: cid, attemptId: e.attempt_id });
+        return go({ view: "attempt", courseId: cid, attemptId: e.attempt_ids[0] });
       case "lesson":
-        return e.concept_id && go({ view: "lesson", courseId: cid, conceptId: e.concept_id });
+        return go({ view: "lesson", courseId: cid, conceptId: e.concept_ids[0] });
       case "sealed_mock":
       case "mock":
         return go({ view: "course", courseId: cid, tab: "exam" });
       default:
-        if (e.item_id) issue.mutate({ item_id: e.item_id, mode: e.kind, entry_id: e.entry_id });
+        if (e.mode && e.item_id)
+          issue.mutate({ item_id: e.item_id, mode: e.mode, entry_id: e.entry_id });
     }
   }
+  const entries = [...day.entries, ...day.pending];
   return (
     <section className="line">
       {global && (
@@ -96,7 +101,7 @@ function Day({
       {day.messages.map((m, i) => (
         <p key={i}>{m}</p>
       ))}
-      {!day.entries.length && (
+      {!entries.length && (
         <p>
           {c("No tasks planned.", "Keine Aufgaben geplant.")}{" "}
           <button onClick={() => go({ view: "materials", courseId: cid })}>
@@ -104,28 +109,55 @@ function Day({
           </button>
         </p>
       )}
-      {day.entries.map((e, i) => {
+      {entries.map((e, i) => {
+        if (e.kind === "error_review" && !e.mode)
+          return (
+            <div key={e.entry_id} className="row">
+              {e.attempt_ids.map((attemptId, index) => (
+                <button
+                  key={attemptId}
+                  onClick={() => go({ view: "attempt", courseId: cid, attemptId })}
+                >
+                  {e.label} · {index + 1}
+                </button>
+              ))}
+              <span>{e.public_reason}</span>
+            </div>
+          );
         const available =
           e.kind === "resume"
-            ? e.attempt_id
+            ? e.attempt_ids.length
             : e.kind === "lesson"
-              ? e.concept_id
-              : e.kind === "mock" || e.kind === "sealed_mock" || e.item_id;
+              ? e.concept_ids.length
+              : e.kind === "mock" || e.kind === "sealed_mock" || (e.mode && e.item_id);
         return (
           <div key={e.entry_id} className="row">
             <button
               className={primary && i === 0 ? "primary-button" : "secondary-button"}
               disabled={issue.isPending || !available}
-              onClick={() => start(e)}
+              onClick={() => (e.worked_example_item_id ? showExample(e.entry_id) : start(e))}
             >
-              {names[e.kind]} · {e.est_minutes} min
+              {e.label} · {e.est_minutes} min
             </button>
-            <span>{e.reason}</span>
+            <span>{e.public_reason}</span>
+            {e.worked_example_item_id && example === e.entry_id && (
+              <Suspense>
+                <WorkedExample
+                  cid={cid}
+                  itemId={e.worked_example_item_id}
+                  start={() => start(e)}
+                  disabled={issue.isPending}
+                />
+              </Suspense>
+            )}
             {e.kind === "placement" &&
               i === day.entries.findIndex((x) => x.kind === "placement") && (
                 <button
                   disabled={change.isPending}
-                  onClick={() => change.mutate({ kind: "skip_placement" })}
+                  onClick={() => {
+                    if (window.confirm(c("Skip the placement checks?", "Einstufung überspringen?")))
+                      change.mutate({ kind: "skip_placement" });
+                  }}
                 >
                   {c("Skip placement", "Einstufung überspringen")}
                 </button>
@@ -137,12 +169,10 @@ function Day({
       {day.displaced.length > 0 && (
         <>
           <h3>{c("Outside today’s budget", "Heute ohne Zeitbudget")}</h3>
-          {day.displaced.map((e, i) => (
+          {day.displaced.map(({ entry: e, reason }, i) => (
             <p key={i}>
-              <strong>
-                {names[e.kind]} · {e.concept_id ?? e.item_id}
-              </strong>{" "}
-              <span>{e.reason}</span>
+              <strong>{e.label}</strong>{" "}
+              <span>{e.hide_method_title ? e.public_reason : reason}</span>
             </p>
           ))}
         </>

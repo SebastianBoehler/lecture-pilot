@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "../shared/apiRequest";
 import { follow, study, write } from "./api";
-import type { Mode } from "./types";
+import { useI18n } from "../i18n/i18n";
+import type { Mode, Plan } from "./types";
 import type { Attempt } from "./attemptTypes";
 import type { Go } from "../shell/appRoute";
 
@@ -41,4 +42,11 @@ export function useIssue(cid: string, go: Go) {
       write<Attempt>(study(cid) + "/attempts", input),
     onSuccess: (a) => go({ view: "attempt", courseId: cid, attemptId: a.attempt_id }),
   });
+}
+
+export function usePlan() {
+  const { locale } = useI18n();
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const path = "/study/today?" + new URLSearchParams({ timezone, locale });
+  return useRead<Plan>(path);
 }
