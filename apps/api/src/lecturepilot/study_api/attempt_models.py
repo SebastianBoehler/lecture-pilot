@@ -1,0 +1,106 @@
+"""Wire models of the attempt lifecycle (docs/study-api.md, "Attempt lifecycle")."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from lecturepilot.study_api.item_wire import ItemView, Wire
+
+Stage = Literal["issued", "committed", "rated", "revealed", "graded", "correcting", "done"]
+Severity = Literal["minor", "major", "conceptual"]
+
+
+class AnswerView(Wire):
+    markdown: str = ""
+    images: list[str] = []  # API-relative URLs
+    choice: str | None = None
+    numeric: str | None = None
+    ordering: list[str] | None = None
+    could_not_start: bool = False
+
+
+class HelpView(Wire):
+    level: str
+    content_markdown: str
+    source_item_id: str | None = None
+    before_commit: bool
+    at: str | None = None
+
+
+class CriterionView(Wire):
+    id: str
+    text: str
+    points: float
+
+
+class RevealView(Wire):
+    """Post-commit only: the reference, its criteria and the keys."""
+
+    reference_markdown: str | None = None
+    worked_solution_markdown: str | None = None
+    criteria: list[CriterionView]
+    criteria_source: str
+    option_explanations: dict[str, str] | None = None
+    correct_choice: str | None = None
+    numeric_answer: float | None = None
+    ordering_solution: list[str] | None = None
+
+
+class VerdictView(Wire):
+    criterion_id: str
+    met: bool
+    quote: str | None = None
+
+
+class GradeView(Wire):
+    status: Literal["pending", "done", "failed", "none"]
+    grader: Literal["deterministic", "model", "owner"] | None = None
+    verdicts: list[VerdictView] = []
+    score: float | None = None
+    max_score: float
+    named_error: str | None = None
+    error_severity: Severity | None = None
+    correction_hint: str | None = None
+    uncertain: bool = False
+    disputed: bool = False
+    outcome: str
+    verified: bool
+    withheld: bool = False
+    error: str | None = None
+
+
+class CorrectionView(Wire):
+    markdown: str
+    choice: str | None = None
+    success: bool
+    feedback_markdown: str
+
+
+class CorrectionResult(Wire):
+    success: bool
+    feedback_markdown: str
+
+
+class AttemptView(Wire):
+    attempt_id: str
+    course_id: str
+    stage: Stage
+    mode: str
+    variant: str
+    item: ItemView
+    help_used: list[str]
+    help: list[HelpView]
+    answer: AnswerView | None = None
+    confidence: int | None = None
+    reveal: RevealView | None = None
+    criteria_met: list[str] | None = None
+    self_mark: Literal["pending", "saved", "skipped"]
+    grade: GradeView | None = None
+    correction: CorrectionView | None = None
+    correction_allowed: bool = False
+    assisted: bool
+    paper: bool = False
+    mock_id: str | None = None
+    worksheet_id: str | None = None
+    issued_at: str | None = None
+    committed_at: str | None = None

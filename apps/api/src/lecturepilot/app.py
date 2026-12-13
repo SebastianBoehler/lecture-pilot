@@ -15,6 +15,7 @@ from lecturepilot.learner.user_memory import UserMemoryStore
 from lecturepilot.llm.model_usage import ModelUsageRecorder
 from lecturepilot.llm.usage_report import UsageReport, bind_usage_course, usage_report
 from lecturepilot.runtime_env import load_project_env
+from lecturepilot.study_api.routes import register_study_routes
 
 
 def create_app() -> FastAPI:
@@ -57,6 +58,7 @@ def create_app() -> FastAPI:
     register_speech_routes(app)
     register_course_routes(app)
     register_learner_profile_routes(app)
+    register_study_routes(app)
     return app
 
 

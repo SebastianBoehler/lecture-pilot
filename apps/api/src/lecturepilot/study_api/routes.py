@@ -1,0 +1,21 @@
+"""Register the study HTTP layer on the app (docs/study-api.md)."""
+
+from __future__ import annotations
+
+from fastapi import FastAPI
+
+from lecturepilot.study_api import routes_attempts, routes_plan
+from lecturepilot.study_api.context import StudyServices
+from lecturepilot.study_api.errors import register_error_handlers
+from lecturepilot.study_api.grade_jobs import GradeJobs
+from lecturepilot.study_api.model_seam import StudyModels, native_models
+
+
+def register_study_routes(app: FastAPI, models: StudyModels | None = None) -> None:
+    models = models or native_models(app.state.model_usage)
+    app.state.study = StudyServices(
+        layout=app.state.layout, models=models, grades=GradeJobs(models)
+    )
+    register_error_handlers(app)
+    for module in (routes_attempts, routes_plan):
+        app.include_router(module.router)
