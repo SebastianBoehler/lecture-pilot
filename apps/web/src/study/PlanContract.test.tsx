@@ -291,3 +291,25 @@ it("numbers opaque filenames within their role before searching and filtering", 
   await user.type(screen.getByRole("searchbox"), "555");
   expect(screen.getByText("Past exam 4")).toBeVisible();
 });
+
+it("offers the planned practice when its lesson cannot be written", async () => {
+  const learn = {
+    ...entry,
+    kind: "learn",
+    text: { code: "learn_lesson", params: { title: "Slopes" } },
+    item_id: "i",
+  } satisfies Entry;
+  const { click } = open(root, (url, method) => {
+    if (url === "/study/today") return { courses: [{ ...allocation, entries: [learn] }] };
+    if (url.includes("/lessons/") && method === "GET")
+      return Response.json(
+        { detail: { code: "lesson_failed", error: "OpenAI API credits are exhausted." } },
+        { status: 502 },
+      );
+    return attempt;
+  });
+  await click(/Start|Read/);
+  expect(await screen.findByText("OpenAI API credits are exhausted.")).toBeVisible();
+  await click("Practise without the lesson");
+  expect(await screen.findByText("Commit answer")).toBeVisible();
+});

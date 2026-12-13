@@ -40,9 +40,28 @@ export default function Lesson({ cid, conceptId, go, activity, practice }: Props
     return (
       <section className="study item">
         <Problem error={query.error} />
-        <button disabled={regenerate.isPending} onClick={() => regenerate.mutate()}>
-          {c("Try again", "Erneut versuchen")}
-        </button>
+        <div className="row">
+          {practice && (
+            // A planned lesson that cannot be written must not block the day's practice.
+            <button
+              className="primary-button"
+              disabled={practiceIssue.isPending}
+              onClick={() =>
+                practiceIssue.mutate({
+                  entry_id: practice.entryId,
+                  item_id: practice.itemId,
+                  mode: "new",
+                })
+              }
+            >
+              {c("Practise without the lesson", "Ohne Lektion üben")}
+            </button>
+          )}
+          <button disabled={regenerate.isPending} onClick={() => regenerate.mutate()}>
+            {c("Try again", "Erneut versuchen")}
+          </button>
+        </div>
+        <IssueProblem cid={cid} go={go} error={practiceIssue.error} />
         <Problem error={regenerate.error} />
       </section>
     );
