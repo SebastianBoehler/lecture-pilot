@@ -35,3 +35,21 @@ def test_missing_key_exits_before_browser(monkeypatch, capsys):
     with pytest.raises(SystemExit):
         main()
     assert "OPENAI_API_KEY" in capsys.readouterr().err
+
+
+async def test_browser_opens_only_after_successful_bind(monkeypatch):
+    from lecturepilot.serve import BrowserServer
+    import uvicorn
+
+    calls = []
+
+    async def startup(server, sockets):
+        server.started = bool(sockets)
+
+    monkeypatch.setattr(uvicorn.Server, "startup", startup)
+    monkeypatch.setattr("webbrowser.open", calls.append)
+    server = BrowserServer(uvicorn.Config("unused", port=15173))
+    await server.startup()
+    assert not calls
+    await server.startup([object()])
+    assert calls == ["http://127.0.0.1:15173/"]

@@ -85,6 +85,9 @@ def main() -> None:
         server_header=False,
     )
     server = (uvicorn.Server if args.no_browser else BrowserServer)(config)
-    server.run()
+    try:
+        server.run()
+    except KeyboardInterrupt:
+        return
     if not server.started:
         raise SystemExit(1)
