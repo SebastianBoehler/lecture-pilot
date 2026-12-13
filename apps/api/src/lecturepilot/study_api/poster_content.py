@@ -30,6 +30,7 @@ from lecturepilot.study_api.plot_expression import (
 
 POSTER_PROMPT = "poster-v3"
 _NODE_ID = re.compile(r"[A-Za-z0-9_-]{1,24}")
+_NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
 VisualType = Literal["function_plot", "steps", "bars", "flow", "timeline", "formula", "typographic"]
 
 INSTRUCTIONS = """You design one bold, poster-like visual that shows the core idea of a course topic at
@@ -193,32 +194,46 @@ def _flow(out: PosterOut) -> dict:
     return {"nodes": nodes, "edges": edges, "layout": layout}
 
 
-def _visible(visual: dict, caption: str) -> str:
-    """Every text and number the poster renders."""
-    parts = [caption, visual.get("x_label"), visual.get("y_label"), visual.get("tex")]
-    parts += [visual.get("expression")]
+def _rendered(visual: dict, caption: str) -> tuple[list[str], list[float]]:
+    """Every text field and number the poster renders, kept apart so each is checked alone."""
+    texts = [caption, visual.get("x_label"), visual.get("y_label"), visual.get("tex")]
+    texts += [visual.get("expression")]
     numbers = [visual.get("x_min"), visual.get("x_max")]
     numbers += [v for p in visual.get("points", []) for v in (p["x"], p["y"])]
     for bar in visual.get("bars", []):
-        parts.append(bar["label"])
+        texts.append(bar["label"])
         numbers.append(bar["value"])
-    parts += [n["label"] for n in visual.get("nodes", [])]
-    parts += [e["label"] for e in visual.get("edges", [])]
-    parts += [f"{e['when']} {e['label']}" for e in visual.get("events", [])]
-    parts += [f"{n:g}" for n in numbers if n is not None]
-    return " ".join(p for p in parts if p)
+    texts += [n["label"] for n in visual.get("nodes", [])]
+    texts += [e["label"] for e in visual.get("edges", [])]
+    texts += [f"{e['when']} {e['label']}" for e in visual.get("events", [])]
+    return [t for t in texts if t], [n for n in numbers if n is not None]
 
 
-def poster_leaks(text: str, item: Item) -> bool:
-    """Whether visible poster text names a private answer of an item."""
-    if leaks(text, item):
-        return True
-    if item.form == "mcq":
-        key = next((c.text for c in item.choices if c.id == item.private.mcq_key), "")
-        if len(key) >= 4 and re.search(rf"(?<!\w){re.escape(key)}(?!\w)", text, re.I):
+def _numbers_in(text: str) -> list[float]:
+    found = []
+    for match in _NUMBER.finditer(text):
+        raw = match.group(0)
+        found += [float(part) for part in re.split(r"[.,]", raw) if part]  # "2,5" as a list
+        found.append(float(raw.replace(",", ".")))
+    return found
+
+
+def poster_leaks(texts: list[str], numbers: list[float], item: Item) -> bool:
+    """Whether a rendered field names a private answer of an item."""
+    answer = item.private.numeric_answer
+    if answer is not None and abs(answer) not in (0, 1):  # 0 and 1 reveal nothing
+        seen = numbers + [n for t in texts for n in _numbers_in(t)]
+        if any(math.isclose(n, answer, rel_tol=1e-9, abs_tol=1e-12) for n in seen):
             return True
+    key = next((c.text for c in item.choices if c.id == item.private.mcq_key), "")
+    whole = re.compile(rf"(?<!\w){re.escape(key.strip())}(?!\w)", re.I) if key.strip() else None
     expression = item.private.answer_expression
-    return bool(expression) and names_expression(text, expression)
+    for text in texts:
+        if leaks(text, item) or (item.form == "mcq" and whole and whole.search(text)):
+            return True
+        if expression and names_expression(text, expression):
+            return True
+    return False
 
 
 def poster_call(title: str, summary: str, kind: str, language: str,
@@ -233,8 +248,8 @@ def poster_call(title: str, summary: str, kind: str, language: str,
         out = PosterOut.model_validate(output)
         caption = _short(out.caption, 160, "caption")
         visual = visual_of(out)
-        text = _visible(visual, caption)
-        if any(poster_leaks(text, item) for item in guarded):
+        texts, numbers = _rendered(visual, caption)
+        if any(poster_leaks(texts, numbers, item) for item in guarded):
             raise ValueError(
                 "the poster names an exercise answer or solution; use your own example"
             )

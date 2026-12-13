@@ -150,21 +150,23 @@ def _start(study: StudyServices, store: StudyStore, course_id: str, generation: 
 
 @router.get("", response_model=None)
 async def areas(course_id: str, store: Store, study: Services):
-    running = study.areas.running(course_id, KEY)
-    found = await run_in_threadpool(_claim, store, course_id, running)
+    async with study.areas.lock(course_id, KEY):
+        running = study.areas.running(course_id, KEY)
+        found = await run_in_threadpool(_claim, store, course_id, running)
+        if isinstance(found, str):
+            _start(study, store, course_id, found)
     if isinstance(found, AreasView):
         return found
-    if isinstance(found, str):
-        _start(study, store, course_id, found)
     return JSONResponse(GENERATING, status_code=202)
 
 
 @router.post("/regenerate", status_code=202)
 async def regenerate(course_id: str, store: Store, study: Services) -> dict:
-    running = study.areas.running(course_id, KEY)
-    found = await run_in_threadpool(_claim, store, course_id, running, True)
-    if isinstance(found, str):
-        _start(study, store, course_id, found)
+    async with study.areas.lock(course_id, KEY):
+        running = study.areas.running(course_id, KEY)
+        found = await run_in_threadpool(_claim, store, course_id, running, True)
+        if isinstance(found, str):
+            _start(study, store, course_id, found)
     return GENERATING
 
 

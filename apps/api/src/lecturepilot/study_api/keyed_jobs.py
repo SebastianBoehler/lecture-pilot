@@ -14,7 +14,13 @@ log = logging.getLogger(__name__)
 class KeyedJobs:
     concurrency: int = 2
     tasks: dict[tuple[str, str], asyncio.Task] = field(default_factory=dict)
+    locks: dict[tuple[str, str], asyncio.Lock] = field(default_factory=dict)
     _slots: asyncio.Semaphore | None = None
+
+    def lock(self, course_id: str, key: str) -> asyncio.Lock:
+        """Held around the running check, the claim and `start`, so two requests cannot
+        both claim and leave the later generation without a task."""
+        return self.locks.setdefault((course_id, key), asyncio.Lock())
 
     def running(self, course_id: str, key: str) -> bool:
         task = self.tasks.get((course_id, key))

@@ -180,7 +180,8 @@ visual}` or 202 `{status: "generating"}`: one utility-tier call over the concept
   items never take part). A poster regenerates when the knowledge revision, the concept's title
   or summary or the course language changes, or a page it used is no longer an open teaching
   page. 502 `{detail: {code: "poster_failed"}}` until then or `POST .../regenerate`; 409
-  under exam conditions (also for `regenerate`, area renames and moves). The UI shows posters beside teaching only, never before a check.
+  under exam conditions (also for `regenerate`, area renames and moves); 409 `{detail: {code:
+"no_teaching_page"}}` when the concept has no anchor on an open teaching page. The UI shows posters beside teaching only, never before a check.
 - Markdown: `# title`, `## sections`, and after them version-1 fences
   `:::component\n{"version":1,"id","type","title"?,"prompt"?,"data"}\n:::`.
   `mcq_check`, `numeric_answer`, `ordering` and `formula_answer` (free response,

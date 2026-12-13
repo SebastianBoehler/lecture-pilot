@@ -57,7 +57,7 @@ def leaks(text: str, item: Item) -> bool:
     if answer is not None:
         for form in {f"{answer:g}", f"{answer:g}".replace(".", ",")}:
             # A sentence-final period or comma is punctuation, not more digits.
-            if re.search(rf"(?<![\d.,]){re.escape(form)}(?![.,]?\d)", flat):
+            if re.search(rf"(?<![\d.]){re.escape(form)}(?![.,]?\d)", flat):
                 return True
     if item.form == "mcq":
         key = next((c.text for c in item.choices if c.id == item.private.mcq_key), "")

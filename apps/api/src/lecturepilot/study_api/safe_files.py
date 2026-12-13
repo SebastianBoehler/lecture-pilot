@@ -67,6 +67,7 @@ def write_blob(path: Path, data: bytes, root: Path) -> None:
 
 def replace_bytes(path: Path, data: bytes, root: Path) -> None:
     """Atomically write or replace a confined regular file."""
+    check_confined(path, root)  # before creating directories, so none appear outside
     ensure_durable_directory(path.parent)
     check_confined(path, root)
     if path.is_symlink():

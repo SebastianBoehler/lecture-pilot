@@ -19,14 +19,20 @@ def lock_for(path: Path) -> threading.Lock:
         return _locks.setdefault(path, threading.Lock())
 
 
+class RecordUnreadable(OSError):
+    """The record exists but cannot be read safely; never treat it as missing."""
+
+
 def read_record(path: Path, root: Path) -> dict:
-    """The record, or {} when it is missing, unreadable or reached through a link."""
+    """The record, {} only when it does not exist (RecordUnreadable otherwise)."""
     try:
         data = read_bytes(path, root)
         record = json.loads(data) if data is not None else {}
-    except (LinkedPath, OSError, ValueError):
-        return {}
-    return record if isinstance(record, dict) else {}
+    except (LinkedPath, OSError, ValueError) as error:
+        raise RecordUnreadable(f"{path.name} cannot be read") from error
+    if not isinstance(record, dict):
+        raise RecordUnreadable(f"{path.name} is not a record")
+    return record
 
 
 def write_record(path: Path, record: dict, root: Path) -> None:

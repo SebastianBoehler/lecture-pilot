@@ -22,7 +22,13 @@ from fastapi.responses import JSONResponse
 
 from lecturepilot.study_api.context import StudyServices, services, study_store
 from lecturepilot.study_api.item_wire import Wire
-from lecturepilot.study_api.job_records import lock_for, new_generation, read_record, write_record
+from lecturepilot.study_api.job_records import (
+    RecordUnreadable,
+    lock_for,
+    new_generation,
+    read_record,
+    write_record,
+)
 from lecturepilot.study_api.lessons import concept_excerpts
 from lecturepilot.study_api.mock_store import require_no_exam_conditions
 from lecturepilot.study_api.model_seam import StudyModels
@@ -56,25 +62,43 @@ def _inputs(store: StudyStore, course_id: str, concept_id: str):
     return snapshot, concept, language, hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
-def _teaching(store: StudyStore, course_id: str) -> set[str]:
-    return {m.digest for m in open_materials(store, course_id) if m.role in TEACHING}
+def _visibility(store: StudyStore, course_id: str) -> tuple[set[str], set[str]]:
+    """Digests of open materials and of open teaching materials, from the current record
+    (written before a rebuild commits, so a newly sealed file drops out at once)."""
+    open_ = open_materials(store, course_id)
+    return {m.digest for m in open_}, {m.digest for m in open_ if m.role in TEACHING}
 
 
-def _current(store: StudyStore, course_id: str, record: dict, key: str) -> bool:
+def _eligible(concept, teaching: set[str]) -> bool:
+    """A poster needs a concept anchored on an open teaching page."""
+    return any(a.material_digest in teaching for a in concept.anchors)
+
+
+def _current(store: StudyStore, course_id: str, record: dict, key: str, concept) -> bool:
     if record.get("status") != "ready" or record.get("key") != key:
         return False
-    return set(record.get("sources", [])) <= _teaching(store, course_id)
+    _, teaching = _visibility(store, course_id)
+    return _eligible(concept, teaching) and set(record.get("sources", [])) <= teaching
+
+
+def _read(path, root) -> dict:
+    try:  # a cache: an unreadable record is rebuilt (writes stay confined)
+        return read_record(path, root)
+    except RecordUnreadable:
+        return {}
 
 
 def _claim(store: StudyStore, course_id: str, concept_id: str, running: bool, restart=False):
     """The current poster, GENERATING, or the id of a newly claimed generation (atomic)."""
     require_no_exam_conditions(store, course_id, "Posters")
-    _, _, _, key = _inputs(store, course_id, concept_id)
+    _, concept, _, key = _inputs(store, course_id, concept_id)
+    if not _eligible(concept, _visibility(store, course_id)[1]):
+        raise HTTPException(409, {"code": "no_teaching_page"})
     paths = store.paths(course_id)
     path = paths.poster(concept_id)
     with lock_for(path):
-        record = read_record(path, paths.course_root)
-        if not restart and _current(store, course_id, record, key):
+        record = _read(path, paths.course_root)
+        if not restart and _current(store, course_id, record, key, concept):
             return PosterView(
                 concept_id=concept_id,
                 generated_at=datetime.fromisoformat(record["generated_at"]),
@@ -95,12 +119,12 @@ def _publish(store: StudyStore, course_id: str, concept_id: str, generation: str
     paths = store.paths(course_id)
     path = paths.poster(concept_id)
     with lock_for(path):
-        previous = read_record(path, paths.course_root)
+        previous = _read(path, paths.course_root)
         if previous.get("generation") != generation:
             return  # superseded by a later claim
         if record["status"] == "ready":
-            _, _, _, key = _inputs(store, course_id, concept_id)
-            if not _current(store, course_id, record, key):
+            _, concept, _, key = _inputs(store, course_id, concept_id)
+            if not _current(store, course_id, record, key, concept):
                 return  # inputs changed while the model ran: the next read starts again
         # A failure before the key was known keeps the claimed key, so it is not retried
         # on every read.
@@ -116,8 +140,13 @@ async def _generate(
 
         def prepare():
             snapshot, concept, language, key = _inputs(store, course_id, concept_id)
+            visible, _ = _visibility(store, course_id)
             guarded = [  # only items a learner can practise; sealed papers stay isolated
-                i for i in snapshot.items if concept_id in i.concept_ids and i.status == "active"
+                i
+                for i in snapshot.items
+                if concept_id in i.concept_ids
+                and i.status == "active"
+                and all(a.material_digest in visible for a in i.anchors)
             ]
             excerpts = concept_excerpts(store, course_id, concept, roles=TEACHING)
             call = poster_call(
@@ -148,19 +177,21 @@ def _start(study: StudyServices, store: StudyStore, course_id: str, concept_id: 
 
 @router.get("", response_model=None)
 async def poster(course_id: str, concept_id: str, store: Store, study: Services):
-    running = study.posters.running(course_id, concept_id)
-    found = await run_in_threadpool(_claim, store, course_id, concept_id, running)
+    async with study.posters.lock(course_id, concept_id):
+        running = study.posters.running(course_id, concept_id)
+        found = await run_in_threadpool(_claim, store, course_id, concept_id, running)
+        if isinstance(found, str):
+            _start(study, store, course_id, concept_id, found)
     if isinstance(found, PosterView):
         return found
-    if isinstance(found, str):
-        _start(study, store, course_id, concept_id, found)
     return JSONResponse(GENERATING, status_code=202)
 
 
 @router.post("/regenerate", status_code=202)
 async def regenerate(course_id: str, concept_id: str, store: Store, study: Services) -> dict:
-    running = study.posters.running(course_id, concept_id)
-    found = await run_in_threadpool(_claim, store, course_id, concept_id, running, True)
-    if isinstance(found, str):
-        _start(study, store, course_id, concept_id, found)
+    async with study.posters.lock(course_id, concept_id):
+        running = study.posters.running(course_id, concept_id)
+        found = await run_in_threadpool(_claim, store, course_id, concept_id, running, True)
+        if isinstance(found, str):
+            _start(study, store, course_id, concept_id, found)
     return GENERATING

@@ -83,7 +83,7 @@ def concept_excerpts(
         for m in open_materials(store, course_id)
         if m.role != "past_exam" and (roles is None or m.role in roles)
     }
-    pages = [(a.material_digest, a.page) for a in concept.anchors]
+    pages = [(a.material_digest, a.page) for a in concept.anchors if a.material_digest in materials]
     if len(pages) < 2:
         try:
             hits = search_pages(store, course_id, f"{concept.title} {concept.summary}").hits

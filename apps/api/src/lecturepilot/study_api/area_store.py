@@ -12,18 +12,32 @@ may publish into it.
 from __future__ import annotations
 
 import hashlib
+import logging
 from collections.abc import Iterable
 
+from fastapi import HTTPException
+
 from lecturepilot.study.knowledge import Concept
-from lecturepilot.study_api.job_records import lock_for, read_record, write_record
+from lecturepilot.study_api.job_records import (
+    RecordUnreadable,
+    lock_for,
+    read_record,
+    write_record,
+)
 from lecturepilot.study_api.store import StudyStore
 
 AREAS_FORMAT = 1
+log = logging.getLogger(__name__)
 
 
 def read_areas(store: StudyStore, course_id: str) -> dict:
+    """For views only: an unreadable file shows no areas (it is never rewritten from {})."""
     paths = store.paths(course_id)
-    return read_record(paths.areas, paths.course_root)
+    try:
+        return read_record(paths.areas, paths.course_root)
+    except RecordUnreadable as error:
+        log.warning("areas of %s unreadable: %s", course_id, error)
+        return {}
 
 
 def inputs_key(concepts: Iterable[Concept], language: str) -> str:
@@ -68,7 +82,11 @@ def update(store: StudyStore, course_id: str, change) -> dict:
     """Apply `change(record) -> record | None` under the file's lock; None writes nothing."""
     paths = store.paths(course_id)
     with lock_for(paths.areas):
-        record = change(read_record(paths.areas, paths.course_root))
+        try:  # owner edits live here: an unreadable file is an error, never a fresh start
+            current = read_record(paths.areas, paths.course_root)
+        except RecordUnreadable as error:
+            raise HTTPException(503, "The subject areas file cannot be read.") from error
+        record = change(current)
         if record is not None:
             write_record(paths.areas, record, paths.course_root)
         return record if record is not None else read_record(paths.areas, paths.course_root)

@@ -105,3 +105,73 @@ def test_regenerate_is_refused_under_exam_conditions(study):
     client, course_id, _ = study
     client.post(f"/courses/{course_id}/study/mocks", json={"timed": True, "minutes": 30})
     assert client.post(url(course_id, tail="regenerate")).status_code == 409
+
+
+def _seal_without_rebuild(client, course_id, path_name):
+    """Ingestion writes materials before it commits the next knowledge revision."""
+    from lecturepilot.study.ingest.paths import KnowledgePaths
+    from lecturepilot.study.ingest.snapshot_store import write_materials
+    from lecturepilot.study.knowledge import Material
+
+    from study_api_support import snapshot
+
+    _, materials = snapshot(course_id, sealed=True)
+    changed = [
+        Material(**{**m.model_dump(), "sealed": True}) if m.path == path_name else m
+        for m in materials.materials
+    ]
+    paths = KnowledgePaths(client.app.state.layout, course_id)
+    write_materials(paths, materials.model_copy(update={"materials": changed}))
+
+
+def test_a_cached_poster_is_withheld_once_its_page_is_sealed(study):
+    client, course_id, _ = study
+    assert generate(client, course_id).status_code == 200
+    _seal_without_rebuild(client, course_id, "lecture.pdf")
+    refused = client.get(url(course_id))
+    assert refused.status_code == 409 and refused.json()["detail"]["code"] == "no_teaching_page"
+
+
+def test_numbers_expressions_and_short_keys_are_checked_field_by_field():
+    from lecturepilot.study.items import McqChoice
+    from lecturepilot.study_api.help_content import leaks
+    from lecturepilot.study_api.poster_content import poster_leaks
+
+    from study_api_support import _item, private
+
+    number = _item("n", "numeric", private=private("n", ("k1",), numeric_answer=2.5))
+    assert poster_leaks(["2.50 units"], [], number)
+    assert poster_leaks(["max(x,2.5)"], [], number) and leaks("max(x,2.5)", number)
+    assert poster_leaks([], [2.5], number) and not poster_leaks(["1 and 0"], [1.0], number)
+    choice = _item(
+        "m", "mcq",
+        choices=[McqChoice(id="A", text="Yes"), McqChoice(id="B", text="No")],
+        private=private("m", ("k1",), mcq_key="A"),
+    )  # fmt: skip
+    assert poster_leaks(["The correct answer is A: Yes."], [], choice)
+    algebra = _item("e", private=private("e", ("k1",), answer_expression="x^2"))
+    assert poster_leaks(["A caption", "x*x"], [], algebra)
+    assert not poster_leaks(["A caption", "exp(-x)"], [], algebra)
+
+
+def test_an_unreadable_area_file_is_never_overwritten(client):
+    from study_api_support import FakeStructured, seed, use_models
+
+    course_id = seed(client, sealed=True)
+    use_models(client, FakeStructured({}))
+    path = client.app.state.study.layout.course_root(course_id) / "areas.json"
+    path.write_text("{not json")
+    assert client.get(f"/courses/{course_id}/knowledge/areas").status_code == 503
+    assert path.read_text() == "{not json"
+    assert client.get(f"/courses/{course_id}/knowledge/concepts").status_code == 200
+
+
+def test_no_directory_is_created_outside_the_course(study, tmp_path):
+    client, course_id, _ = study
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    root = client.app.state.study.layout.course_root(course_id)
+    (root / "study-cache").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(OSError):
+        client.get(url(course_id))
+    assert not (outside / "posters").exists()
