@@ -21,7 +21,8 @@ from lecturepilot.sources.source_index_models import IndexedSourceFile
 
 class UploadResult(BaseModel):
     path: str
-    status: Literal["accepted", "unchanged", "ignored", "rejected"]
+    status: Literal["uploaded", "ignored", "rejected"]
+    unchanged: bool = False
     error: str | None = None
 
     def reject(self, reason: str) -> None:
@@ -47,7 +48,7 @@ def _stage(files: list[UploadFile], directory: Path):
     staged: dict[str, tuple[UploadResult, StagedCourseUpload]] = {}
     for file in files:
         path = unicodedata.normalize("NFC", file.filename or "")
-        result = UploadResult(path=path, status="accepted")
+        result = UploadResult(path=path, status="uploaded")
         results.append(result)
         if _desktop_metadata(path):
             result.status = "ignored"
@@ -104,7 +105,7 @@ def upload_materials(
                     try:
                         path = result.path
                         if _unchanged(workspace, path, item, records.get(path)):
-                            result.status = "unchanged"
+                            result.unchanged = True
                             continue
                         target = changes.promote(item, workspace)
                     except (WorkspaceFSError, WorkspacePolicyError) as exc:
@@ -126,7 +127,11 @@ def upload_materials(
                     changes.backup(index_path)
                     path = (
                         "source-index.json ("
-                        + ", ".join(row.path for row in results if row.status == "accepted")
+                        + ", ".join(
+                            row.path
+                            for row in results
+                            if row.status == "uploaded" and not row.unchanged
+                        )
                         + ")"
                     )
                     write_course_source_index(index_path, index)

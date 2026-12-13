@@ -41,15 +41,15 @@ exhaust that space. Retry smaller batches one at a time.
 
 Both GET and POST return the stored `files` with `path`, `kind`, `size_bytes`,
 `status` and `error`, and `supported_uploads` with `suffix`, `kind` and
-`max_bytes`. A file is `indexed` when its size and modification time match
-the saved index. A missing, unsafe or changed file reports `error` with the
+`max_bytes`. A file is `ready` when its size and modification time match
+the saved index. A missing, unsafe or changed file reports `failed` with the
 path and reason. GET does not rehash files or repair the index.
 
 POST also returns one `results` entry per part in request order. Inspect
-each entry even on HTTP 200. Each contains `path`, `status` and `error`.
+each entry even on HTTP 200. Each contains `path`, `status`, `unchanged` and `error`.
 
-- `accepted` adds a file or replaces the file at the same path.
-- `unchanged` preserves an existing file with the same SHA-256 digest.
+- `uploaded` adds a file or replaces it at the same path. If the SHA-256
+  digest matches, the API preserves the file and reports `unchanged: true`.
 - `ignored` skips desktop metadata such as `.DS_Store`, `Thumbs.db` and `__MACOSX/`.
 - `rejected` names the offending file and explains the issue. Valid siblings still upload.
 

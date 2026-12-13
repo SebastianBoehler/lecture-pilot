@@ -35,11 +35,11 @@ def test_reads_never_hash_or_rewrite_a_stale_index(client, course, tmp_path, mon
     monkeypatch.setattr("lecturepilot.sources.source_index._sha256", lambda p: pytest.fail(str(p)))
     assert client.get("/courses").json()[0]["material_count"] == 1
     [file] = client.get(url).json()["files"]
-    assert file["status"] == "error" and "notes.md" in file["error"]
+    assert file["status"] == "failed" and "notes.md" in file["error"]
     assert snapshot(tmp_path) == before
     target.unlink()
     [file] = client.get(url).json()["files"]
-    assert file["status"] == "error" and "notes.md" in file["error"]
+    assert file["status"] == "failed" and "notes.md" in file["error"]
 
 
 def test_ready_never_opens_writable_files(client, monkeypatch):

@@ -21,7 +21,7 @@ class Material(BaseModel):
     path: str
     kind: str
     size_bytes: int
-    status: Literal["indexed", "error"] = "indexed"
+    status: Literal["ready", "failed"] = "ready"
     error: str | None = None
 
 
@@ -40,7 +40,7 @@ def _material(item: IndexedSourceFile, workspace: WorkspaceFS) -> Material:
         if info.st_mtime_ns != item.modified_ns or info.st_size != item.size_bytes:
             raise WorkspaceFSError("File changed outside LecturePilot. Upload it again.")
     except (OSError, WorkspaceFSError, WorkspacePolicyError) as exc:
-        file.status = "error"
+        file.status = "failed"
         reason = "File unavailable." if isinstance(exc, OSError) else str(exc)
         file.error = f"{item.path}: {reason}"
     return file

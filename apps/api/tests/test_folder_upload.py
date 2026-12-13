@@ -21,13 +21,13 @@ def test_folder_reupload_ignores_desktop_junk_and_keeps_other_files(client, cour
     ]
     first = upload(client, url, *parts).json()
     assert [row["status"] for row in first["results"]] == [
-        "accepted",
+        "uploaded",
         "ignored",
         "ignored",
         "ignored",
         "ignored",
         "rejected",
-        "accepted",
+        "uploaded",
     ]
     assert [row["path"] for row in first["results"]] == [name for name, _ in parts]
     assert all(row["error"] is None for row in first["results"] if row["status"] != "rejected")
@@ -36,10 +36,12 @@ def test_folder_reupload_ignores_desktop_junk_and_keeps_other_files(client, cour
     index = source / "source-index.json"
     before = target.stat(), index.stat()
     repeated = upload(client, url, *parts).json()
-    assert repeated["results"][0]["status"] == "unchanged"
+    assert repeated["results"][0]["status"] == "uploaded"
+    assert repeated["results"][0]["unchanged"] is True
+    assert first["results"][0]["unchanged"] is False
     assert (target.stat(), index.stat()) == before
     changed = upload(client, url, ("dir/a.md", b"other"), ("dir/c.md", b"new")).json()
-    assert [item["status"] for item in changed["results"]] == ["accepted", "accepted"]
+    assert [item["status"] for item in changed["results"]] == ["uploaded", "uploaded"]
     assert [item["path"] for item in changed["files"]] == ["dir/a.md", "dir/b.md", "dir/c.md"]
     assert target.read_bytes() == b"other"
     assert json.loads(index.read_text())["files"][0]["sha256"] == sha256(b"other").hexdigest()
@@ -50,7 +52,7 @@ def test_normalized_duplicates_and_deletion(client, course):
     url = course + "/materials"
     path = "cafe\u0301.md"
     rows = upload(client, url, (path, b"text"), ("café.md", b"different")).json()["results"]
-    assert [row["status"] for row in rows] == ["accepted", "rejected"]
+    assert [row["status"] for row in rows] == ["uploaded", "rejected"]
     assert "café.md" in rows[1]["error"]
     assert client.delete(url + "/" + path).status_code == 204
     assert client.get(url).json()["files"] == []
@@ -88,15 +90,15 @@ def test_failed_disk_flush_restores_replaced_and_new_uploads(
     assert target.read_bytes() == b"original"
     assert index.read_bytes() == before
     assert not (source / "uploads/new").exists()
-    assert client.get(url).json()["files"][0]["status"] == "indexed"
+    assert client.get(url).json()["files"][0]["status"] == "ready"
 
 
 def test_bad_replacement_keeps_original_and_accepts_neighbor(client, course, tmp_path):
     url = course + "/materials"
     upload(client, url, ("deck.pdf", b"%PDF-1.6")).raise_for_status()
     response = upload(client, url, ("deck.pdf", b"wrong"), ("new.md", b"valid")).json()
-    assert [row["status"] for row in response["results"]] == ["rejected", "accepted"]
-    assert [row["status"] for row in response["files"]] == ["indexed", "indexed"]
+    assert [row["status"] for row in response["results"]] == ["rejected", "uploaded"]
+    assert [row["status"] for row in response["files"]] == ["ready", "ready"]
     assert (tmp_path / course.strip("/") / "source/uploads/deck.pdf").read_bytes() == b"%PDF-1.6"
 
 

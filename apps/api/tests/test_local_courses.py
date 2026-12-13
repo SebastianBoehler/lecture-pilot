@@ -62,9 +62,9 @@ def test_folder_upload_index_and_explicit_deletion(client, course, tmp_path):
     assert uploaded.is_success, uploaded.text
     listing = client.get(url).json()
     assert uploaded.json()["files"] == listing["files"]
-    assert [r["status"] for r in uploaded.json()["results"]] == ["accepted", "accepted"]
+    assert [r["status"] for r in uploaded.json()["results"]] == ["uploaded", "uploaded"]
     assert listing["files"] == [
-        dict(path=name, kind="markdown", size_bytes=3, status="indexed", error=None)
+        dict(path=name, kind="markdown", size_bytes=3, status="ready", error=None)
         for _, (name, *_) in files
     ]
     assert any(t["suffix"] == ".md" and t["max_bytes"] > 0 for t in listing["supported_uploads"])
@@ -97,7 +97,7 @@ def test_bad_files_do_not_block_valid_siblings(client, course, name, data):
     url = course + "/materials"
     files = [("files", ("valid.md", b"OK")), ("files", (name, data))]
     accepted, rejected = client.post(url, files=files).json()["results"]
-    assert accepted["status"] == "accepted"
+    assert accepted["status"] == "uploaded"
     assert rejected["status"] == "rejected" and rejected["path"] in rejected["error"]
     assert [f["path"] for f in client.get(url).json()["files"]] == ["valid.md"]
 
@@ -109,10 +109,10 @@ def test_limit_and_conflicts(client, course, monkeypatch):
     assert result["status"] == "rejected" and "x.md" in result["error"]
 
     def upload(_):
-        return client.post(url, files={"files": ("x.md", b"123")}).json()["results"][0]["status"]
+        return client.post(url, files={"files": ("x.md", b"123")}).json()["results"][0]["unchanged"]
 
     with ThreadPoolExecutor(2) as pool:
-        assert sorted(pool.map(upload, range(2))) == ["accepted", "unchanged"]
+        assert sorted(pool.map(upload, range(2))) == [False, True]
     assert client.get("/courses").json()[0]["material_count"] == 1
 
 
@@ -125,7 +125,7 @@ def test_symlink_parent_cannot_escape(client, course, tmp_path):
     files = [("files", ("link/a.md", b"x")), ("files", ("safe.md", b"y"))]
     rejected, accepted = client.post(course + "/materials", files=files).json()["results"]
     assert rejected["status"] == "rejected" and "link/a.md" in rejected["error"]
-    assert accepted["status"] == "accepted"
+    assert accepted["status"] == "uploaded"
     assert not (outside / "a.md").exists()
 
 
@@ -133,7 +133,7 @@ def test_conflicting_folder_names_reject_only_conflict(client, course):
     url = course + "/materials"
     files = [("files", ("a.md", b"OK")), ("files", ("a.md/b.md", b"conflict"))]
     first, second = client.post(url, files=files).json()["results"]
-    assert first["status"] == "accepted" and second["status"] == "rejected"
+    assert first["status"] == "uploaded" and second["status"] == "rejected"
     assert "a.md/b.md" in second["error"]
     assert len(client.get(url).json()["files"]) == 1
 
