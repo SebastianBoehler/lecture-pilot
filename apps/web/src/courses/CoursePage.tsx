@@ -60,7 +60,13 @@ export function CoursePage({
           ) : tab === "progress" ? (
             <Progress cid={course.id} go={go} />
           ) : (
-            <Concepts key={tab} cid={course.id} go={go} lessons={tab === "lessons"} />
+            <Concepts
+              key={tab}
+              cid={course.id}
+              go={go}
+              lessons={tab === "lessons"}
+              lang={course.language}
+            />
           )}
         </Suspense>
       </section>

@@ -188,7 +188,8 @@
   }
 }
 
-.practice-card [data-stage-focus]:focus {
+/* Stage focus moves to a heading or legend after each step; buttons keep their focus ring. */
+.practice-card [data-stage-focus]:focus:not(button) {
   outline: none;
   text-decoration: underline;
   text-decoration-color: var(--color-border-strong);

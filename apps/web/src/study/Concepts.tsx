@@ -22,7 +22,12 @@ const states: Evidence[] = [
   "relearning",
 ];
 type Props = { cid: string; go: Go };
-export default function Concepts({ cid, go, lessons }: Props & { lessons: boolean }) {
+export default function Concepts({
+  cid,
+  go,
+  lessons,
+  lang,
+}: Props & { lessons: boolean; lang?: string }) {
   const c = useCopy();
   const { t } = useI18n();
   const [area, setArea] = useState("");
@@ -127,7 +132,7 @@ export default function Concepts({ cid, go, lessons }: Props & { lessons: boolea
             {lessons ? c("All topics", "Alle Themen") : c("Lessons", "Lektionen")}
           </button>
         </div>
-        <AreaMap areas={areas} selected={active} choose={changeArea} />
+        <AreaMap areas={areas} selected={active} choose={changeArea} lang={lang} />
         <div className="topic-filters">
           <input
             ref={searchBox}
