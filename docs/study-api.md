@@ -231,8 +231,12 @@ sources:[Anchor], item_ids[]}` or 202 `{status: "generating"}`. GET starts gener
   `mcq_check`, `numeric_answer`, `ordering` and `formula_answer` (free response,
   derivation, explain, recall) take `{item_id}`; `faded_worked_example` `{item_id,
 steps?:[{title, text}]}` (a `prompt` when there are no steps); `predict_reveal`
-  `{reveal}`; `function_plot` `{function: linear|quadratic|sine|exponential, a, b, c}`
-  (y = a·f(b·x) + c); `step_trace` `{steps}`. Ids hash the type and item (or title), so
+  `{reveal}`; `function_plot` `{expression, tree, parameters}`: the model writes y = f(x)
+  in the allowlisted grammar of `plot_expression.py` (`+ - * / ^`, `sin cos tan tanh exp
+log sqrt abs max min`, `x pi e` and optional parameters `a b c`). The server parses it
+  into `tree` (a number, a name or `[op, ...children]`) and `parameters` holds starting
+  values for the parameters it uses; the browser only evaluates the tree. `step_trace`
+  `{steps}`. Lesson metadata stores `format`; a lesson in an older format regenerates. Ids hash the type and item (or title), so
   they stay stable across regeneration. Issue inline checks with `mode: "lesson"`: their
   evidence caps at `supported`.
 

@@ -206,7 +206,7 @@ function DocumentBody({ cid, conceptId, go, markdown, activity }: Props & { mark
               <Prediction prompt={prompt ?? title ?? ""} reveal={data.reveal} />
             </div>
           );
-        if ("function" in data)
+        if ("tree" in data)
           return (
             <div ref={registerTarget("block", block.id)} key={i}>
               <Suspense>

@@ -141,7 +141,8 @@ outcome, error, dispute_allowed`. Only `dispute_allowed: true` offers **Dispute 
   is open, render only that block with its own scaffolding and the attempt. Omit the
   surrounding lesson, its sources and its tutor. Offer an explicit return to the lesson.
   `predict_reveal` uses `reveal`, `step_trace` uses `steps`, and `function_plot` uses
-  `function,a,b,c` for linear, quadratic, sine or exponential plots.
+  `expression,tree,parameters`: `plotTree.ts` evaluates the server-parsed tree (never
+  text), draws non-finite values as gaps and offers inputs only for parameters it uses.
 - `tutor/stream` takes `message`, exactly one of `attempt_id` or `concept_id`, and optional
   `history_id` and `assisted`. A concept consent conflict (409 with `detail,attempt_id`)
   asks for permission. Show the server's 409 detail and retain the draft on rejection. The

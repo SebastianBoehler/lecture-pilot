@@ -1,5 +1,6 @@
 import type { CanvasComponentData } from "../canvas/canvasTypes";
 import type { PlotSpec } from "./FunctionPlot";
+import { isPlotNode } from "./plotTree";
 type Block = {
   type: string;
   id: string;
@@ -11,6 +12,15 @@ type Block = {
     | PlotSpec
     | CanvasComponentData;
 };
+function validParameters(parameters: unknown) {
+  return (
+    !!parameters &&
+    typeof parameters === "object" &&
+    Object.entries(parameters).every(
+      ([key, value]) => ["a", "b", "c"].includes(key) && Number.isFinite(value),
+    )
+  );
+}
 function validSteps(steps: unknown) {
   return (
     Array.isArray(steps) &&
@@ -48,13 +58,13 @@ export function parseBlock(text: string): Block | null {
         return !("item_id" in data) && typeof data.reveal === "string" ? b : null;
       case "function_plot":
         return !("item_id" in data || "reveal" in data) &&
-          ["linear", "quadratic", "sine", "exponential"].includes(data.function) &&
-          [data.a, data.b, data.c].every(Number.isFinite)
+          typeof data.expression === "string" &&
+          isPlotNode(data.tree) &&
+          validParameters(data.parameters)
           ? b
           : null;
       case "step_trace":
-        return !("item_id" in data || "reveal" in data || "function" in data) &&
-          validSteps(data.steps)
+        return !("item_id" in data || "reveal" in data || "tree" in data) && validSteps(data.steps)
           ? b
           : null;
       default:

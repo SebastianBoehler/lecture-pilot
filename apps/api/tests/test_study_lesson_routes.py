@@ -19,7 +19,7 @@ def lesson_output(call, *, prose="The transform maps a signal to its spectrum.",
         "prompt": None,
         "item_id": item_ids[0] if item_ids else None,
         "reveal": None,
-        "function": None,
+        "expression": None,
         "a": None,
         "b": None,
         "c": None,
@@ -145,3 +145,35 @@ def test_lessons_are_closed_under_exam_conditions(study):
     assert refused.status_code == 409 and refused.json()["mock_id"] == mock.json()["mock_id"]
     assert client.post(url(course_id, tail="regenerate")).status_code == 409
     assert client.get(url(course_id, "missing")).status_code == 409
+
+
+def test_function_plot_sends_a_parsed_tree_and_only_used_parameters(study):
+    client, course_id, fake = study
+    plot = {"type": "function_plot", "item_id": None, "title": "ReLU", "a": 2.0, "b": 9.0}
+    fake.handlers["study.lesson"] = lambda call: lesson_output(
+        call, **plot, expression="a*max(0, x)"
+    )
+    ready = generate(client, course_id)
+    assert ready.status_code == 200, ready.text
+    block = fences(ready.json()["markdown"])[0]
+    assert block["data"] == {
+        "expression": "a*max(0, x)",
+        "tree": ["*", "a", ["max", 0.0, "x"]],
+        "parameters": {"a": 2.0},
+    }
+
+    fake.handlers["study.lesson"] = lambda call: lesson_output(
+        call, **plot, expression="__import__('os')"
+    )
+    client.post(url(course_id, tail="regenerate"))
+    client.portal.call(client.app.state.study.lessons.wait)
+    assert client.get(url(course_id)).status_code == 502
+
+
+def test_a_lesson_in_an_older_format_regenerates(study):
+    client, course_id, _ = study
+    assert generate(client, course_id).status_code == 200
+    meta_path = StudyPaths(client.app.state.layout, "local-owner", course_id).lesson_meta("c-ft")
+    meta = json.loads(meta_path.read_text())
+    meta_path.write_text(json.dumps({k: v for k, v in meta.items() if k != "format"}))
+    assert client.get(url(course_id)).status_code == 202
