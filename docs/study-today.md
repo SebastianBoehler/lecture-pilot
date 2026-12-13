@@ -72,12 +72,15 @@ worksheet_id?, setup?, beyond_today}`.
   study days. A short uncued recall of the most decayed passed concepts comes
   first (`kind: "reentry"` entries, mode `review`). `remaining` lists those not
   yet attempted today.
-- `deadline_risk {needed_minutes, capacity_minutes, proposal}`: the open work
+- `deadline_risk {needed_minutes, capacity_minutes, proposal, unavoidable}`: the open work
   does not fit before the exam at the current time per day.
   `proposal {kind: add_minutes|deprioritise, minutes_per_day?, concept_ids,
 accept: {method: "POST", path, body}}`. Sending `accept` as is applies the
   proposal in one tap: either a `set_course_minutes` pin or a `deprioritise`
   of the lowest-priority topics. The top topic is never dropped.
+  `unavoidable: true` means the gap remains even after accepting (for example a
+  single topic that needs more than 60 extra minutes a day): show that plainly;
+  the proposal is still the largest valid step.
 - `messages` are plan-wide notes, for example a shortfall based on the
   learner's observed pace, or a check that is held until after sleep.
 

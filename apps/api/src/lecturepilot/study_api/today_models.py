@@ -94,6 +94,7 @@ class DeadlineRiskView(Wire):
     needed_minutes: int
     capacity_minutes: int
     proposal: ProposalView
+    unavoidable: bool = False  # even accepting leaves a gap: say so, still offer the step
 
 
 class CourseToday(Wire):

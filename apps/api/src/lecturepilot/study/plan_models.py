@@ -167,6 +167,7 @@ class DeadlineRisk(StrictRecord):
     needed_minutes: Minutes
     capacity_minutes: Minutes
     proposal: RiskProposal
+    unavoidable: bool = False  # the gap remains even after accepting the proposal
 
 
 class CourseAllocation(StrictRecord):

@@ -78,6 +78,7 @@ def risk_view(risk: DeadlineRisk | None, course_id: str, time_available: int):
     return DeadlineRiskView(
         needed_minutes=risk.needed_minutes,
         capacity_minutes=risk.capacity_minutes,
+        unavoidable=risk.unavoidable,
         proposal=ProposalView(
             kind=proposal.kind,
             minutes_per_day=proposal.minutes_per_day,

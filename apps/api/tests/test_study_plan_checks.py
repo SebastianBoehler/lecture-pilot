@@ -101,3 +101,14 @@ def test_placement_is_issued_only_from_the_plan(client) -> None:
     url = f"/courses/{course_id}/study/attempts"
     direct = client.post(url, json={"item_id": "fr-one", "mode": "placement"})
     assert direct.status_code == 409
+
+
+def test_an_unavoidable_shortfall_is_explicit_and_its_proposal_valid() -> None:
+    kb = knowledge([concept("p")], [item(f"p{n}", ["p"], family=f"f{n}", est=90) for n in (1, 2)])
+    s = skip(Stream())
+    result = today(s, kb, T0, exam=T0.date() + 2 * DAY, minutes=10)
+    risk = result.deadline_risk
+    assert risk is not None and risk.unavoidable
+    proposal = risk.proposal
+    assert proposal.kind == "add_minutes" and proposal.minutes_per_day == 60
+    assert not proposal.concept_ids
