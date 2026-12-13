@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { PracticeExamPanel } from "./PracticeExamPanel";
 import { readPracticeExamDraft } from "./practiceExamDraft";
 import { renderWithI18n } from "../test/renderWithI18n";
-import type { LoginSession, UniversityCourse } from "../shared/types";
+import type { Course } from "../shared/types";
 
 describe("PracticeExamPanel", () => {
   it("opens the setup in the browser modal layer", async () => {
@@ -47,9 +47,7 @@ describe("PracticeExamPanel", () => {
     renderPanel();
 
     expect(await screen.findByRole("heading", { name: "Practice exams" })).toBeInTheDocument();
-    expect(
-      screen.getByText(/full-length exams from unlocked course material/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/full-length exams from your course material/i)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Generate exam" }));
 
     const dialog = screen.getByRole("dialog", { name: "Generate practice exam" });
@@ -78,7 +76,7 @@ describe("PracticeExamPanel", () => {
     const exam = await screen.findByRole("dialog", { name: "Practice exam" });
     await user.type(within(exam).getByLabelText("Your answer for question 2"), "My answer");
 
-    expect(readPracticeExamDraft("student-a", "course-1", "a".repeat(32))).toEqual({
+    expect(readPracticeExamDraft("course-1", "a".repeat(32))).toEqual({
       "q-02": { text: "My answer" },
     });
   });
@@ -124,9 +122,7 @@ describe("PracticeExamPanel", () => {
     await user.type(screen.getByLabelText("Your answer for question 2"), "Temporary");
     await user.click(screen.getByRole("button", { name: "Close exam" }));
     await user.click(deleteButton);
-    await waitFor(() =>
-      expect(readPracticeExamDraft("student-a", "course-1", "a".repeat(32))).toEqual({}),
-    );
+    await waitFor(() => expect(readPracticeExamDraft("course-1", "a".repeat(32))).toEqual({}));
   });
 
   it("ships the practice exam flow in German", async () => {
@@ -138,21 +134,17 @@ describe("PracticeExamPanel", () => {
 });
 
 function renderPanel(locale: "en" | "de" = "en") {
-  return renderWithI18n(<PracticeExamPanel course={course} session={session} />, { locale });
+  return renderWithI18n(<PracticeExamPanel course={course} />, { locale });
 }
 
-const session: LoginSession = {
-  username: "student-a",
-  term: "Summer 2026",
-  roles: ["student"],
-  courses: [],
-  access_token: "test-token",
-};
-const course: UniversityCourse = {
+const course: Course = {
   id: "course-1",
   title: "Machine Learning",
-  professor: "Professor Example",
-  term: "Summer 2026",
+  language: "en",
+  exam_date: null,
+  daily_minutes: null,
+  exam_notes: null,
+  material_count: 0,
 };
 
 function listFetch(exams: unknown[]) {

@@ -6,7 +6,6 @@ import {
   generatePracticeExam,
   loadPracticeExamSolutions,
 } from "./practiceExamApi";
-import type { LoginSession } from "../shared/types";
 
 describe("practice exam API", () => {
   it("polls an accepted background job with the original key and reads its completed exam", async () => {
@@ -23,7 +22,6 @@ describe("practice exam API", () => {
         "course-1",
         { question_count: 25, duration_minutes: 90 },
         "original-key",
-        session,
       );
       await vi.advanceTimersByTimeAsync(5000);
       expect(await pending).toEqual(examPayload());
@@ -53,7 +51,6 @@ describe("practice exam API", () => {
         "course-1",
         { question_count: 25, duration_minutes: 90 },
         "original-key",
-        session,
         controller.signal,
       );
       const rejected = expect(pending).rejects.toMatchObject({ name: "AbortError" });
@@ -81,20 +78,18 @@ describe("practice exam API", () => {
       "course-1",
       { question_count: 25, duration_minutes: 90 },
       "practice-exam-request-0001",
-      session,
     );
 
     const [, init] = fetchMock.mock.calls[0];
     const headers = new Headers(init?.headers);
     expect(headers.get("Idempotency-Key")).toBe("practice-exam-request-0001");
-    expect(headers.get("Authorization")).toBe("Bearer test-token");
     expect(JSON.parse(String(init?.body))).toEqual({
       question_count: 25,
       duration_minutes: 90,
     });
   });
 
-  it("downloads an authenticated PDF blob", async () => {
+  it("downloads a PDF blob", async () => {
     const fetchMock = vi.fn(
       async (_input: RequestInfo | URL, _init?: RequestInit) =>
         new Response(new Blob(["%PDF-test"], { type: "application/pdf" }), {
@@ -104,30 +99,24 @@ describe("practice exam API", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await downloadPracticeExamPdf("course-1", "a".repeat(32), session);
+    const result = await downloadPracticeExamPdf("course-1", "a".repeat(32));
 
     expect(result.type).toBe("application/pdf");
-    expect(new Headers(fetchMock.mock.calls[0][1]?.headers).get("Authorization")).toBe(
-      "Bearer test-token",
-    );
   });
 
-  it("loads a separate authenticated solution sheet", async () => {
+  it("loads a separate solution sheet", async () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
       json(solutionPayload()),
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await loadPracticeExamSolutions("course-1", "a".repeat(32), session);
+    const result = await loadPracticeExamSolutions("course-1", "a".repeat(32));
 
     expect(result.questions[0].answer_index).toBe(0);
     expect(String(fetchMock.mock.calls[0][0])).toContain("/solutions");
-    expect(new Headers(fetchMock.mock.calls[0][1]?.headers).get("Authorization")).toBe(
-      "Bearer test-token",
-    );
   });
 
-  it("downloads the separate authenticated solution PDF", async () => {
+  it("downloads the separate solution PDF", async () => {
     const fetchMock = vi.fn(
       async (_input: RequestInfo | URL, _init?: RequestInit) =>
         new Response(new Blob(["%PDF-solutions"], { type: "application/pdf" }), {
@@ -137,20 +126,12 @@ describe("practice exam API", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await downloadPracticeExamSolutionPdf("course-1", "a".repeat(32), session);
+    const result = await downloadPracticeExamSolutionPdf("course-1", "a".repeat(32));
 
     expect(result.type).toBe("application/pdf");
     expect(String(fetchMock.mock.calls[0][0])).toContain("/solutions/pdf");
   });
 });
-
-const session: LoginSession = {
-  username: "student-a",
-  term: "Summer 2026",
-  roles: ["student"],
-  courses: [],
-  access_token: "test-token",
-};
 
 function examPayload() {
   return {

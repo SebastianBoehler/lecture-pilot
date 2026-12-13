@@ -108,7 +108,6 @@ it("keeps the draft when the active camera has no frame", async () => {
         publicationVersion: 1,
         courseId: "course",
         lectureId: "lecture",
-        session: { username: "learner", term: "Term", courses: [] },
       }}
     />,
   );

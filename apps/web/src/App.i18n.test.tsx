@@ -1,26 +1,30 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import App from "./App";
+import { mockLocalApi } from "./shared/testFixtures";
 
 describe("LecturePilot app shell i18n", () => {
   it("switches the app shell between English and German", async () => {
+    vi.stubGlobal("fetch", mockLocalApi());
     const user = userEvent.setup();
     window.localStorage.setItem("lecturepilot.locale", "en");
     render(<App />);
 
+    expect(await screen.findByRole("heading", { name: "Your courses" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /switch interface to german/i }));
 
-    expect(screen.getByRole("heading", { name: /bei lecturepilot anmelden/i })).toBeInTheDocument();
-    expect(screen.getByLabelText(/uni-e-mail/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Deine Kurse" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Neuer Kurs" })).toBeInTheDocument();
     expect(window.localStorage.getItem("lecturepilot.locale")).toBe("de");
     await waitFor(() => expect(document.documentElement.lang).toBe("de"));
 
     await user.click(screen.getByRole("button", { name: /oberfläche auf englisch umstellen/i }));
 
-    expect(screen.getByRole("heading", { name: /sign in to lecturepilot/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Your courses" })).toBeInTheDocument();
     expect(window.localStorage.getItem("lecturepilot.locale")).toBe("en");
     await waitFor(() => expect(document.documentElement.lang).toBe("en"));
+    vi.unstubAllGlobals();
   });
 });

@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  StaleQuizPublicationError,
-  quizAnswerPayload,
-  quizSubmissionError,
-} from "../shared/analyticsApi";
+import { StaleQuizPublicationError, quizAnswerPayload, quizSubmissionError } from "./quizAnswerApi";
 import { isLearnerLessonState } from "../lesson/learnerLessonStateApi";
 
 describe("quiz publication contract", () => {
@@ -32,14 +28,12 @@ describe("quiz publication contract", () => {
   it("sends the captured publication version and recognizes only the typed stale response", () => {
     expect(
       quizAnswerPayload({
-        attendance: "present",
         attemptId: "attempt-123",
         blockId: "risk-quiz",
         optionIndex: 1,
         publicationVersion: 3,
       }),
     ).toEqual({
-      attendance: "present",
       attempt_id: "attempt-123",
       block_id: "risk-quiz",
       option_index: 1,

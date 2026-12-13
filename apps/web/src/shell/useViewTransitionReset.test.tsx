@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
-import type { View } from "../shared/types";
+import type { View } from "./appRoute";
 import { useViewTransitionReset } from "./useViewTransitionReset";
 
 function ViewHarness({ view }: { view: View }) {
@@ -20,7 +20,7 @@ it("resets scroll and moves focus to the new page heading", () => {
   Object.defineProperty(window, "scrollY", { configurable: true, value: 640 });
 
   try {
-    const { rerender } = render(<ViewHarness view="dashboard" />);
+    const { rerender } = render(<ViewHarness view="courses" />);
     rerender(<ViewHarness view="lesson" />);
 
     expect(scrollTo).toHaveBeenLastCalledWith({ behavior: "auto", left: 0, top: 0 });

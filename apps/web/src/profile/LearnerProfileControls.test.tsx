@@ -4,16 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { LearnerProfileControls } from "./LearnerProfileControls";
 import { renderWithI18n } from "../test/renderWithI18n";
-import type { LearnerProfile, LoginSession } from "../shared/types";
-
-const session: LoginSession = {
-  username: "student01",
-  term: "Sommer 2026",
-  roles: ["student"],
-  courses: [
-    { id: "martius-ml", title: "Machine Learning", professor: "Prof. M", term: "Sommer 2026" },
-  ],
-};
+import type { LearnerProfile } from "../shared/types";
 
 const profile: LearnerProfile = {
   onboarding_completed: true,
@@ -27,7 +18,7 @@ const profile: LearnerProfile = {
   global_files: [],
   courses: [
     {
-      course_id: "martius-ml",
+      course_id: "ml-basics",
       memory: "Needs more Bayes examples.",
       passed_lecture_ids: ["lecture-01"],
       files: [
@@ -45,7 +36,7 @@ describe("LearnerProfileControls", () => {
   it("explains how each learning goal changes the tutor", () => {
     renderWithI18n(
       <LearnerProfileControls
-        session={session}
+        courses={[]}
         state={{
           profile,
           loading: false,
@@ -72,7 +63,7 @@ describe("LearnerProfileControls", () => {
   it("collapses an empty learner profile into one quiet state", () => {
     renderWithI18n(
       <LearnerProfileControls
-        session={{ ...session, courses: [] }}
+        courses={[]}
         state={{
           profile: {
             ...profile,
@@ -104,7 +95,7 @@ describe("LearnerProfileControls", () => {
     const clearMemory = vi.fn().mockResolvedValue(undefined);
     renderWithI18n(
       <LearnerProfileControls
-        session={session}
+        courses={[]}
         state={{
           profile,
           loading: false,
@@ -123,7 +114,7 @@ describe("LearnerProfileControls", () => {
     await user.click(screen.getByRole("button", { name: /remove analogy/i }));
     expect(removePreference).toHaveBeenCalledWith("analogy");
     await user.click(screen.getByRole("button", { name: /clear course memory/i }));
-    expect(clearMemory).toHaveBeenCalledWith("martius-ml");
+    expect(clearMemory).toHaveBeenCalledWith("ml-basics");
   });
 });
 
@@ -132,7 +123,7 @@ it("edits example preferences without overwriting background or the learning goa
   const saveCalibration = vi.fn().mockResolvedValue(undefined);
   renderWithI18n(
     <LearnerProfileControls
-      session={session}
+      courses={[]}
       state={{
         profile: {
           ...profile,

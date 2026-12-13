@@ -2,17 +2,20 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { Dashboard } from "./Dashboard";
+import { CourseSearch } from "./CourseSearch";
 import { renderWithI18n } from "../test/renderWithI18n";
-import type { Lecture, LoginSession, UniversityCourse } from "../shared/types";
+import type { Lecture, Course } from "../shared/types";
 
 afterEach(() => vi.unstubAllGlobals());
 
-const course: UniversityCourse = {
+const course: Course = {
   id: "search-course",
   title: "Search course",
-  professor: "Professor",
-  term: "2026",
+  language: "en",
+  exam_date: null,
+  daily_minutes: null,
+  exam_notes: null,
+  material_count: 0,
 };
 
 const lectures: Lecture[] = [
@@ -21,35 +24,17 @@ const lectures: Lecture[] = [
     number: "01",
     title: "Bayes",
     date: "2026-04-01",
-    attendance: "unknown",
-    releaseStatus: "released",
+    contentReady: true,
   },
 ];
 
-const session: LoginSession = {
-  username: "student-a",
-  tenant_id: "tenant-tuebingen",
-  term: "2026",
-  roles: ["student"],
-  courses: [course],
-};
-
 function renderSearch(onOpen = vi.fn()) {
-  renderWithI18n(
-    <Dashboard
-      lectures={lectures}
-      publishedLectureIds={["lecture-01"]}
-      session={session}
-      workspaceCourse={course}
-      onOpen={onOpen}
-      onSetAttendance={vi.fn()}
-    />,
-  );
+  renderWithI18n(<CourseSearch course={course} lectures={lectures} onOpenSection={onOpen} />);
   return onOpen;
 }
 
 describe("Course search", () => {
-  it("searches unlocked lectures and opens the matching section in the app", async () => {
+  it("searches published lessons and opens the matching section in the app", async () => {
     const user = userEvent.setup();
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -84,7 +69,7 @@ describe("Course search", () => {
     expect(String(searchCalls[0][0])).toContain("/courses/search-course/search?q=posterior");
 
     await user.click(result);
-    expect(onOpen).toHaveBeenCalledWith(course.id, lectures[0], undefined, "posterior");
+    expect(onOpen).toHaveBeenCalledWith(lectures[0], "posterior");
   });
 
   it("explains empty and failed searches", async () => {
@@ -105,7 +90,7 @@ describe("Course search", () => {
 
     const input = screen.getByRole("searchbox");
     await user.type(input, "zebra");
-    expect(await screen.findByText("No matches in unlocked lectures.")).toBeVisible();
+    expect(await screen.findByText("No matches in your lessons.")).toBeVisible();
     fail = true;
     await user.type(input, "s");
     expect(await screen.findByText("Search failed. Try again.")).toHaveAttribute("role", "alert");

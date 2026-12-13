@@ -18,12 +18,12 @@ describe("workspace tree", () => {
     expect(nodePaths(tree[2])).toContain("canvas/student/90-student-note.md");
     expect(nodePaths(tree[3])).toContain("memories/preferences.json");
     expect(pathsFor(tree[1])).toContain(
-      ".lecturepilot/courses/tenant-tuebingen/martius-ml/canvas/lectures/lecture-03/sections/01-official-topic.md",
+      ".lecturepilot/courses/ml-basics/canvas/lectures/lecture-03/sections/01-official-topic.md",
     );
     expect(pathsFor(tree[2])).toEqual(
       expect.arrayContaining([
-        ".lecturepilot/users/<account>/courses/martius-ml/lectures/lecture-03/canvas/student/90-student-note.md",
-        ".lecturepilot/users/<account>/courses/martius-ml/lectures/lecture-03/canvas/student-assets/student-diagram.png",
+        ".lecturepilot/users/<account>/courses/ml-basics/lectures/lecture-03/canvas/student/90-student-note.md",
+        ".lecturepilot/users/<account>/courses/ml-basics/lectures/lecture-03/canvas/student-assets/student-diagram.png",
       ]),
     );
     // The backend no longer writes compiled canvas.json caches into either workspace.
@@ -33,8 +33,8 @@ describe("workspace tree", () => {
         ".lecturepilot/users/<account>/memories/global.md",
         ".lecturepilot/users/<account>/memories/memory-trace.jsonl",
         ".lecturepilot/users/<account>/memories/preferences.json",
-        ".lecturepilot/users/<account>/courses/martius-ml/memories/course.md",
-        ".lecturepilot/users/<account>/courses/martius-ml/memories/memory-trace.jsonl",
+        ".lecturepilot/users/<account>/courses/ml-basics/memories/course.md",
+        ".lecturepilot/users/<account>/courses/ml-basics/memories/memory-trace.jsonl",
       ]),
     );
     expect(resourceFor(tree, "sections/01-official-topic.md")).toMatchObject({
@@ -99,14 +99,14 @@ function collectResources(
 
 function documentWithStudentSection(): CanvasDocument {
   return {
-    id: "martius-ml-lecture-03",
-    course_id: "martius-ml",
+    id: "ml-basics-lecture-03",
+    course_id: "ml-basics",
     lecture_id: "lecture-03",
     title: "Bayesian Decision Theory",
     source_kind: "generated",
     source_ref: "Lecture03-eng.tex",
     workspace_path:
-      ".lecturepilot/users/hash/courses/martius-ml/lectures/lecture-03/canvas/index.md",
+      ".lecturepilot/users/hash/courses/ml-basics/lectures/lecture-03/canvas/index.md",
     sections: [
       {
         id: "official-topic",
@@ -124,7 +124,7 @@ function documentWithStudentSection(): CanvasDocument {
             type: "asset",
             asset_path: "student-assets/student-diagram.png",
             asset_url:
-              "/workspace-assets/martius-ml/lecture-03/hash/student-assets/student-diagram.png",
+              "/workspace-assets/ml-basics/lecture-03/hash/student-assets/student-diagram.png",
             caption: "Student diagram",
             items: [],
           },

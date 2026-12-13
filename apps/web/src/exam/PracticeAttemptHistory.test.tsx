@@ -24,7 +24,6 @@ it("loads saved answers on demand and deletes only the selected attempt", async 
       courseId="course"
       examId="exam"
       disabled={false}
-      session={{ username: "student", term: "", roles: ["student"], courses: [] }}
       onReview={onReview}
       onDelete={onDelete}
     />,

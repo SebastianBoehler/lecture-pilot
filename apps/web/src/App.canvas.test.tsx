@@ -3,8 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
-import { openLecture03FromDashboard, soccerCanvasSection } from "./lesson/testLessonActions";
-import { mockLoginAndTutorFetch, mockLoginFetch } from "./shared/testFixtures";
+import { openLecture03, soccerCanvasSection } from "./lesson/testLessonActions";
+import { mockLocalApi } from "./shared/testFixtures";
 
 describe("LecturePilot canvas interactions", () => {
   afterEach(() => {
@@ -16,7 +16,7 @@ describe("LecturePilot canvas interactions", () => {
     const user = userEvent.setup();
     vi.stubGlobal(
       "fetch",
-      mockLoginAndTutorFetch({
+      mockLocalApi({
         tutorResponse: {
           message: "Focus moved to posterior evidence.",
           canvas_commands: [
@@ -41,9 +41,7 @@ describe("LecturePilot canvas interactions", () => {
       }),
     );
     render(<App />);
-
-    await logIn(user);
-    await openLecture03FromDashboard(user);
+    await openLecture03(user);
     await user.type(screen.getByPlaceholderText(/ask about this lecture/i), "Show me posterior.");
     await user.click(screen.getByRole("button", { name: /send message/i }));
 
@@ -56,7 +54,7 @@ describe("LecturePilot canvas interactions", () => {
     const user = userEvent.setup();
     vi.stubGlobal(
       "fetch",
-      mockLoginAndTutorFetch({
+      mockLocalApi({
         tutorResponse: {
           message: "I added a transfer example.",
           canvas_commands: [
@@ -75,9 +73,7 @@ describe("LecturePilot canvas interactions", () => {
       }),
     );
     render(<App />);
-
-    await logIn(user);
-    await openLecture03FromDashboard(user);
+    await openLecture03(user);
     await user.type(
       screen.getByPlaceholderText(/ask about this lecture/i),
       "Add a soccer example.",
@@ -96,16 +92,14 @@ describe("LecturePilot canvas interactions", () => {
 
   it("resets selected learner workspace scopes from the lecture toolbar", async () => {
     const user = userEvent.setup();
-    const fetchMock = mockLoginFetch({ published: true });
+    const fetchMock = mockLocalApi({ published: true });
     vi.stubGlobal(
       "confirm",
       vi.fn(() => true),
     );
     vi.stubGlobal("fetch", fetchMock);
     render(<App />);
-
-    await logIn(user);
-    await openLecture03FromDashboard(user);
+    await openLecture03(user);
     await user.click(screen.getByText(/^Reset$/));
     await user.click(screen.getByRole("button", { name: /reset workspace/i }));
 
@@ -126,11 +120,9 @@ describe("LecturePilot canvas interactions", () => {
 
   it("pulses an outline jump target and clears it after five seconds", async () => {
     const user = userEvent.setup();
-    vi.stubGlobal("fetch", mockLoginFetch({ published: true }));
+    vi.stubGlobal("fetch", mockLocalApi({ published: true }));
     render(<App />);
-
-    await logIn(user);
-    await openLecture03FromDashboard(user);
+    await openLecture03(user);
     await user.click(screen.getByLabelText(/open document outline/i));
 
     const outline = screen.getByRole("navigation", { name: /lesson document outline/i });
@@ -154,11 +146,9 @@ describe("LecturePilot canvas interactions", () => {
 
   it("shows a collapsible workspace file explorer", async () => {
     const user = userEvent.setup();
-    vi.stubGlobal("fetch", mockLoginFetch({ published: true }));
+    vi.stubGlobal("fetch", mockLocalApi({ published: true }));
     render(<App />);
-
-    await logIn(user);
-    await openLecture03FromDashboard(user);
+    await openLecture03(user);
 
     const bayesSection = screen.getByRole("region", {
       name: /bayes formula and conditional probability/i,
@@ -234,11 +224,9 @@ describe("LecturePilot canvas interactions", () => {
 
   it("opens inline source markers as traced source previews", async () => {
     const user = userEvent.setup();
-    vi.stubGlobal("fetch", mockLoginFetch({ published: true }));
+    vi.stubGlobal("fetch", mockLocalApi({ published: true }));
     render(<App />);
-
-    await logIn(user);
-    await openLecture03FromDashboard(user);
+    await openLecture03(user);
 
     const bayesSection = screen.getByRole("region", {
       name: /bayes formula and conditional probability/i,
@@ -262,11 +250,9 @@ describe("LecturePilot canvas interactions", () => {
 
   it("groups consecutive formulas into a compact derivation block", async () => {
     const user = userEvent.setup();
-    vi.stubGlobal("fetch", mockLoginFetch({ published: true }));
+    vi.stubGlobal("fetch", mockLocalApi({ published: true }));
     render(<App />);
-
-    await logIn(user);
-    await openLecture03FromDashboard(user);
+    await openLecture03(user);
 
     const lossesSection = screen.getByRole("region", {
       name: /losses, risks, and reject decisions/i,
@@ -281,11 +267,9 @@ describe("LecturePilot canvas interactions", () => {
 
   it("renders approved YouTube videos as inline canvas artifacts", async () => {
     const user = userEvent.setup();
-    vi.stubGlobal("fetch", mockLoginFetch({ published: true }));
+    vi.stubGlobal("fetch", mockLocalApi({ published: true }));
     render(<App />);
-
-    await logIn(user);
-    await openLecture03FromDashboard(user);
+    await openLecture03(user);
 
     const videoSection = screen.getByRole("region", { name: /professor selected videos/i });
     const frame = within(videoSection).getByTitle(/bayesian decision theory walkthrough/i);
@@ -302,11 +286,9 @@ describe("LecturePilot canvas interactions", () => {
 
   it("opens source assets inside the workspace drawer instead of navigating away", async () => {
     const user = userEvent.setup();
-    vi.stubGlobal("fetch", mockLoginFetch({ published: true }));
+    vi.stubGlobal("fetch", mockLocalApi({ published: true }));
     render(<App />);
-
-    await logIn(user);
-    await openLecture03FromDashboard(user);
+    await openLecture03(user);
 
     const decisionSection = screen.getByRole("region", {
       name: /decision making under uncertainty/i,
@@ -323,9 +305,3 @@ describe("LecturePilot canvas interactions", () => {
     ).toHaveAttribute("aria-current", "true");
   });
 });
-
-async function logIn(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByLabelText(/university email/i), "student01@uni-tuebingen.de");
-  await user.type(screen.getByLabelText(/^lecturepilot password$/i), "very-secret-password");
-  await user.click(screen.getByRole("button", { name: /^sign in$/i }));
-}

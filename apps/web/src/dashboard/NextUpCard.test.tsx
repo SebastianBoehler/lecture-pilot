@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { NextUpCard } from "./NextUpCard";
 import type { GateReviewQueueItem, ReadinessReviewQueueItem } from "./reviewQueueTypes";
 import { renderWithI18n } from "../test/renderWithI18n";
-import type { Lecture, UniversityCourse } from "../shared/types";
+import type { Lecture, Course } from "../shared/types";
 
 const candidateLectures: Lecture[] = [
   {
@@ -13,28 +13,30 @@ const candidateLectures: Lecture[] = [
     number: "01",
     title: "Foundations",
     date: "2026-04-01",
-    attendance: "present",
+    contentReady: true,
   },
   {
     id: "lecture-02",
     number: "02",
     title: "Generalization",
     date: "2026-04-08",
-    attendance: "absent",
+    contentReady: true,
   },
-  { id: "lecture-03", number: "03", title: "Bayes", date: "2026-04-15", attendance: "unknown" },
+  { id: "lecture-03", number: "03", title: "Bayes", date: "2026-04-15", contentReady: true },
 ];
 
-const course: UniversityCourse = {
-  access_policy: "tuebingen_enrolled",
+const course: Course = {
   id: "software-quality",
   title: "Softwarequalität in Theorie und Industrieller Praxis",
-  professor: "University of Tübingen",
-  term: "Sommer 2026",
+  language: "en",
+  exam_date: null,
+  daily_minutes: null,
+  exam_notes: null,
+  material_count: 0,
 };
 
 describe("NextUpCard", () => {
-  it("prioritizes an unpassed missed lecture and opens it", async () => {
+  it("prioritizes the first unpassed lesson and opens it", async () => {
     const user = userEvent.setup();
     const onOpen = vi.fn();
     renderWithI18n(
@@ -49,7 +51,7 @@ describe("NextUpCard", () => {
     expect(screen.getByRole("heading", { name: "Next up" })).toBeInTheDocument();
     expect(screen.getByText(course.title)).toBeInTheDocument();
     expect(screen.getByText("02 · Generalization")).toBeInTheDocument();
-    expect(screen.getByText(/missed this lecture/i)).toBeInTheDocument();
+    expect(screen.getByText(/next lesson without a passed learning check/i)).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Reviews" })).not.toBeInTheDocument();
     await user.click(
       screen.getByRole("button", { name: `Start recommended lecture 02 in ${course.title}` }),

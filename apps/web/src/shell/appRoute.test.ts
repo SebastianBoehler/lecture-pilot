@@ -1,39 +1,38 @@
 import { describe, expect, it } from "vitest";
 
-import { coursePagePath, lessonPath, pathForView, readAppRoute } from "./appRoute";
+import { readAppRoute, routePath, type AppRoute } from "./appRoute";
 
 describe("app routes", () => {
-  it("maps major views to stable paths", () => {
-    expect(pathForView("dashboard")).toBe("/workspaces");
-    expect(pathForView("profile")).toBe("/profile");
-    expect(pathForView("professor")).toBe("/professor/courses/new");
-    expect(pathForView("course-management")).toBe("/professor/courses");
-    expect(pathForView("performance")).toBe("/professor/performance");
-    expect(pathForView("usage")).toBe("/professor/usage");
-    expect(pathForView("how-it-works")).toBe("/how-it-works");
+  it("opens the course list at the root and for unknown paths", () => {
+    expect(read("/")).toEqual({ view: "courses" });
+    expect(read("/professor/courses")).toEqual({ view: "courses" });
+    expect(read("/workspaces")).toEqual({ view: "courses" });
   });
 
-  it("round-trips learner, preview, draft, and course page routes", () => {
-    const learner = lessonPath("machine learning", "lecture-03");
-    const preview = lessonPath("machine learning", "lecture-03", "professor-preview");
-    const draft = lessonPath("machine learning", "lecture-03", "draft");
-    const course = coursePagePath("machine learning");
+  it("round-trips every route through its path", () => {
+    const routes: AppRoute[] = [
+      { view: "courses" },
+      { view: "course-new" },
+      { view: "course", courseId: "machine learning", tab: "today" },
+      { view: "course", courseId: "machine learning", tab: "map" },
+      { view: "course", courseId: "machine learning", tab: "lessons" },
+      { view: "course", courseId: "machine learning", tab: "exam" },
+      { view: "course-settings", courseId: "machine learning" },
+      { view: "materials", courseId: "machine learning" },
+      { view: "lesson", courseId: "machine learning", lectureId: "lecture-03" },
+      { view: "profile" },
+      { view: "privacy" },
+    ];
+    for (const route of routes) expect(read(routePath(route))).toEqual(route);
+  });
 
-    expect(read(learner)).toEqual({
-      view: "lesson",
-      courseId: "machine learning",
-      lectureId: "lecture-03",
-      lessonMode: "learner",
-    });
-    expect(read(preview)).toMatchObject({ view: "lesson", lessonMode: "professor-preview" });
-    expect(read(draft)).toMatchObject({ view: "lesson", lessonMode: "draft" });
-    expect(read(course)).toEqual({ view: "course-management", courseId: "machine learning" });
-    expect(read("/professor/courses")).toEqual({ view: "course-management" });
-    expect(read("/professor/courses/new")).toEqual({ view: "professor" });
+  it("opens a course on its Today tab", () => {
+    expect(routePath({ view: "course", courseId: "ml", tab: "today" })).toBe("/courses/ml");
+    expect(read("/courses/ml/unknown")).toEqual({ view: "courses" });
   });
 });
 
 function read(path: string) {
-  const url = new URL(path, "https://lecturepilot.example");
+  const url = new URL(path, "http://127.0.0.1:5173");
   return readAppRoute({ pathname: url.pathname });
 }

@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from "vitest";
 import { PracticeExamView } from "./PracticeExamView";
 import { renderWithI18n } from "../test/renderWithI18n";
 import type { PracticeExam } from "./practiceExamTypes";
-import type { LoginSession } from "../shared/types";
 
 describe("PracticeExamView", () => {
   it("submits all selected checkboxes and applies deductions in solution review", async () => {
@@ -47,14 +46,7 @@ describe("PracticeExamView", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     const user = userEvent.setup();
-    renderWithI18n(
-      <PracticeExamView
-        courseId="course-1"
-        exam={multipleExam}
-        session={session}
-        onClose={vi.fn()}
-      />,
-    );
+    renderWithI18n(<PracticeExamView courseId="course-1" exam={multipleExam} onClose={vi.fn()} />);
     expect(screen.getAllByRole("checkbox")).toHaveLength(4);
     await user.click(screen.getByRole("checkbox", { name: "First correct" }));
     await user.click(screen.getByRole("checkbox", { name: "First wrong" }));
@@ -69,9 +61,7 @@ describe("PracticeExamView", () => {
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   });
   it("renders supported Markdown and LaTeX in learner-facing exam content", () => {
-    renderWithI18n(
-      <PracticeExamView courseId="course-1" exam={exam} session={session} onClose={vi.fn()} />,
-    );
+    renderWithI18n(<PracticeExamView courseId="course-1" exam={exam} onClose={vi.fn()} />);
 
     expect(screen.getByText("show your reasoning").closest("strong")).not.toBeNull();
     expect(screen.getByText("new").tagName).toBe("CODE");
@@ -80,9 +70,7 @@ describe("PracticeExamView", () => {
   });
 
   it("uses a compact numeric prefix instead of repeating the question label", () => {
-    renderWithI18n(
-      <PracticeExamView courseId="course-1" exam={exam} session={session} onClose={vi.fn()} />,
-    );
+    renderWithI18n(<PracticeExamView courseId="course-1" exam={exam} onClose={vi.fn()} />);
 
     const number = screen.getByText("1.");
     const legend = number.closest("legend");
@@ -97,9 +85,7 @@ describe("PracticeExamView", () => {
   });
 
   it("makes the professor-visibility boundary clear without interrupting the exam", () => {
-    renderWithI18n(
-      <PracticeExamView courseId="course-1" exam={exam} session={session} onClose={vi.fn()} />,
-    );
+    renderWithI18n(<PracticeExamView courseId="course-1" exam={exam} onClose={vi.fn()} />);
 
     const notice = screen.getByRole("note", { name: "Not shared with course staff" });
     expect(notice).toHaveTextContent("Course staff cannot access these answers");
@@ -109,9 +95,7 @@ describe("PracticeExamView", () => {
   });
 
   it("gives open-answer fields the full question width without a visible label", () => {
-    renderWithI18n(
-      <PracticeExamView courseId="course-1" exam={exam} session={session} onClose={vi.fn()} />,
-    );
+    renderWithI18n(<PracticeExamView courseId="course-1" exam={exam} onClose={vi.fn()} />);
 
     const answer = screen.getByRole("textbox", { name: "Your answer for question 2" });
     expect(screen.queryByText("Your answer for question 2")).not.toBeInTheDocument();
@@ -134,14 +118,7 @@ describe("PracticeExamView", () => {
       ],
     };
 
-    renderWithI18n(
-      <PracticeExamView
-        courseId="course-1"
-        exam={invalidExam}
-        session={session}
-        onClose={vi.fn()}
-      />,
-    );
+    renderWithI18n(<PracticeExamView courseId="course-1" exam={invalidExam} onClose={vi.fn()} />);
 
     expect(screen.getByText("3.")).toBeInTheDocument();
     expect(screen.getByText("INVALID QUESTION — DO NOT SCORE.")).toBeInTheDocument();
@@ -161,9 +138,7 @@ describe("PracticeExamView", () => {
         return json({ ...JSON.parse(init.body), created_at: "2026-09-06T10:00:00Z" });
       }),
     );
-    renderWithI18n(
-      <PracticeExamView courseId="course-1" exam={exam} session={session} onClose={vi.fn()} />,
-    );
+    renderWithI18n(<PracticeExamView courseId="course-1" exam={exam} onClose={vi.fn()} />);
     await user.type(screen.getByLabelText("Your answer for question 2"), "My answer");
     await user.click(screen.getByRole("button", { name: "Finish and review" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Please retry saving.");
@@ -184,9 +159,7 @@ describe("PracticeExamView", () => {
           : json(solutionSheet),
       ),
     );
-    renderWithI18n(
-      <PracticeExamView courseId="course-1" exam={exam} session={session} onClose={vi.fn()} />,
-    );
+    renderWithI18n(<PracticeExamView courseId="course-1" exam={exam} onClose={vi.fn()} />);
 
     await user.click(screen.getByRole("radio", { name: "Uniform probability" }));
     await user.type(screen.getByLabelText("Your answer for question 2"), "My short attempt");
@@ -201,14 +174,6 @@ describe("PracticeExamView", () => {
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
   });
 });
-
-const session: LoginSession = {
-  username: "student-a",
-  term: "Summer 2026",
-  roles: ["student"],
-  courses: [],
-  access_token: "test-token",
-};
 
 const exam: PracticeExam = {
   id: "a".repeat(32),

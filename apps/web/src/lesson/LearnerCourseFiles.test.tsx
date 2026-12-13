@@ -5,36 +5,37 @@ import { LearnerCourseFiles } from "./LearnerCourseFiles";
 import { renderWithI18n } from "../test/renderWithI18n";
 
 describe("LearnerCourseFiles", () => {
-  it("groups legacy title-slug files under the human course name", () => {
+  it("lists personal files under the course title", () => {
     renderWithI18n(
       <LearnerCourseFiles
         courses={[
           {
-            id: "martius-ml",
-            title: "Grundlagen des Maschinellen Lernens",
-            professor: "Prof. Georg Martius",
-            term: "Sommer 2026",
+            id: "ml-basics",
+            title: "Machine Learning Basics",
+            language: "en",
+            exam_date: null,
+            daily_minutes: null,
+            exam_notes: null,
+            material_count: 0,
           },
         ]}
         profiles={[
           {
-            course_id: "martius-ml",
+            course_id: "ml-basics",
             memory: "",
             passed_lecture_ids: [],
-            files: [{ path: "summary.md", size_bytes: 12, content: "Summary" }],
+            files: [
+              { path: "summary.md", size_bytes: 12, content: "Summary" },
+              { path: "notes.md", size_bytes: 10, content: "Notes" },
+            ],
           },
-          {
-            course_id: "grundlagen-des-machinellen-lernens",
-            memory: "",
-            passed_lecture_ids: [],
-            files: [{ path: "notes.md", size_bytes: 10, content: "Notes" }],
-          },
+          { course_id: "empty", memory: "", passed_lecture_ids: [], files: [] },
         ]}
       />,
     );
 
-    expect(screen.getByText("Grundlagen des Maschinellen Lernens")).toBeInTheDocument();
+    expect(screen.getByText("Machine Learning Basics")).toBeInTheDocument();
     expect(screen.getByText("2 files")).toBeInTheDocument();
-    expect(screen.queryByText("grundlagen-des-machinellen-lernens")).not.toBeInTheDocument();
+    expect(screen.queryByText("empty")).not.toBeInTheDocument();
   });
 });

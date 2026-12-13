@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 
 import { PracticeExamPanel } from "./PracticeExamPanel";
 import { renderWithI18n } from "../test/renderWithI18n";
-import type { LoginSession, UniversityCourse } from "../shared/types";
+import type { Course } from "../shared/types";
 
 it("uses a fresh idempotency key when the learner retries a failed generation", async () => {
   const keys: string[] = [];
@@ -21,7 +21,7 @@ it("uses a fresh idempotency key when the learner retries a failed generation", 
     }),
   );
   const user = userEvent.setup();
-  renderWithI18n(<PracticeExamPanel course={course} session={session} />);
+  renderWithI18n(<PracticeExamPanel course={course} />);
 
   await user.click(await screen.findByRole("button", { name: "Generate exam" }));
   await user.click(screen.getByRole("button", { name: "Generate 25-question exam" }));
@@ -32,18 +32,14 @@ it("uses a fresh idempotency key when the learner retries a failed generation", 
   expect(keys[1]).not.toBe(keys[0]);
 });
 
-const session: LoginSession = {
-  username: "student-a",
-  term: "Summer 2026",
-  roles: ["student"],
-  courses: [],
-  access_token: "test-token",
-};
-const course: UniversityCourse = {
+const course: Course = {
   id: "course-1",
   title: "Machine Learning",
-  professor: "Professor Example",
-  term: "Summer 2026",
+  language: "en",
+  exam_date: null,
+  daily_minutes: null,
+  exam_notes: null,
+  material_count: 0,
 };
 const exam = {
   id: "a".repeat(32),
