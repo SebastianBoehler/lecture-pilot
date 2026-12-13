@@ -33,7 +33,7 @@ export default function Progress({ cid, go }: { cid: string; go: Go }) {
               )}
             </p>
             <p>
-              FSRS · {diagnostic.data.log_loss.fsrs?.toFixed(3) ?? "—"}　Elo ·{" "}
+              FSRS · {diagnostic.data.log_loss.fsrs?.toFixed(3) ?? "—"} · Elo ·{" "}
               {diagnostic.data.log_loss.elo?.toFixed(3) ?? "—"}
             </p>
             <table>
