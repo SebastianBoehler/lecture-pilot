@@ -43,6 +43,7 @@ pages_extracted, status, error`. PATCH one of `role`, `pairs_with` or `sealed` a
   `id, title, summary, kind, exam_weight, weight_basis, evidence_state, counts, last_attempt_at,
 next_due_at, item_count, has_lesson, owner_flags.not_examined, delayed_passes, facets`. Weights are fractions.
   Progress groups each practised topic by skill. Each facet has `facet, state, delayed_passes, observations`.
+  Topics whose state or any facet is `needs_work` or `relearning` come first and link to their lesson.
   Show **Mastered** only at `demonstrated_after_delay` with two delayed passes on different
   later days. Apply this separately to the whole topic and each skill. Never infer mastery
   from an immediate pass, assisted work, a self-mark or a total score.

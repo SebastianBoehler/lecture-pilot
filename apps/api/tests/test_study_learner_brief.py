@@ -147,3 +147,21 @@ def test_attempt_evidence_separates_missed_unclear_and_unshown_criteria():
     assert any("not settled" in line for line in unsettled)
     withheld = attempt_evidence(_view(withheld=True))
     assert not any("Criterion" in line or "sign slip" in line for line in withheld)
+
+
+def test_a_lesson_prefers_checks_on_failed_skills_after_the_cache_boundary():
+    from lecturepilot.study_api.lessons import LessonInputs, _context, _prompt
+
+    inputs = LessonInputs(
+        concept=SimpleNamespace(title="T", kind="method", summary="S"),
+        language="en",
+        excerpts=[],
+        candidates={},
+        guarded=[],
+        revision="r",
+        focus=("item-recall",),
+    )
+    assert "Prefer these checks; they test skills this learner failed: item-recall." in _prompt(
+        inputs
+    )
+    assert "item-recall" not in _context(inputs)

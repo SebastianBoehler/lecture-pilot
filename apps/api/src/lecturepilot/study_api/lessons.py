@@ -89,6 +89,7 @@ class LessonInputs:
     revision: str
     learner: str = ""  # learner_brief(): after the cache boundary
     request: str = ""  # the learner's wish for this version ("explain integrals first")
+    focus: tuple[str, ...] = ()  # candidates checking a facet the learner failed (after it)
 
 
 def concept_excerpts(
@@ -148,6 +149,7 @@ def lesson_inputs(
     excerpts = concept_excerpts(store, course_id, concept)
     if not excerpts:
         raise HTTPException(409, "No open course pages cover this topic yet.")
+    weak = state.weak_facets([concept_id])
     return LessonInputs(
         concept=concept,
         language=store.course(course_id).language,
@@ -157,6 +159,7 @@ def lesson_inputs(
         revision=snapshot.revision,
         learner=learner_brief(store, course_id, concept),
         request=request,
+        focus=tuple(i.id for i in usable if i.facets & weak),
     )
 
 
@@ -268,6 +271,9 @@ def _prompt(inputs: LessonInputs) -> str:
     parts = [inputs.learner]
     if inputs.request:
         parts.append(f"What the learner asked for in this version: {inputs.request}")
+    if inputs.focus:
+        ids = ", ".join(inputs.focus)
+        parts.append(f"Prefer these checks; they test skills this learner failed: {ids}.")
     return "\n\n".join([*filter(None, parts), "Write the lesson."])
 
 

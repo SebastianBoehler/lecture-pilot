@@ -147,7 +147,10 @@ export default function Progress({ cid, go }: { cid: string; go: Go }) {
               </button>
             </div>
           )}
-          <Mastery concepts={concepts} />
+          <Mastery
+            concepts={concepts}
+            onLesson={(conceptId) => go({ view: "lesson", courseId: cid, conceptId })}
+          />
           {o.attempts_committed > 0 && (
             <div className="study line">
               <h3>{c("Error log", "Fehlerprotokoll")}</h3>

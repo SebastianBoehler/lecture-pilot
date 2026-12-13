@@ -3,13 +3,25 @@ import type { Concept, Evidence } from "./types";
 import { useEvidence, useFacets } from "./evidence";
 import { useCopy } from "./ui";
 
-export function Mastery({ concepts }: { concepts: Concept[] }) {
+const WEAK: Evidence[] = ["needs_work", "relearning"];
+const weak = (x: Concept) =>
+  WEAK.includes(x.evidence_state) || x.facets.some((f) => WEAK.includes(f.state));
+
+export function Mastery({
+  concepts,
+  onLesson,
+}: {
+  concepts: Concept[];
+  onLesson?: (conceptId: string) => void; // weak topics link to their lesson
+}) {
   const c = useCopy();
   const facets = useFacets();
   const evidence = useEvidence();
   const [search, setSearch] = useState("");
   const [limit, extend] = useState(6);
-  const attempted = concepts.filter((x) => x.counts.attempts || x.facets.length);
+  const attempted = concepts
+    .filter((x) => x.counts.attempts || x.facets.length)
+    .sort((a, b) => Number(weak(b)) - Number(weak(a))); // what needs work first
   if (!attempted.length) return null;
   const matches = attempted.filter((x) =>
     x.title.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
@@ -51,6 +63,11 @@ export function Mastery({ concepts }: { concepts: Concept[] }) {
               </small>
             </div>
           ))}
+          {onLesson && weak(x) && (
+            <button onClick={() => onLesson(x.id)}>
+              {c("Go over the lesson", "Lektion durchgehen")}
+            </button>
+          )}
         </section>
       ))}
       {limit < matches.length && (

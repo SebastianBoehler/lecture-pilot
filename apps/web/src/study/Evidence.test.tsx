@@ -68,6 +68,39 @@ it("distinguishes delayed passes per facet and does not upgrade same-day success
   expect(screen.getByText(/0 of 2 later days/)).toBeVisible();
   expect(screen.getByText(/Mastered · 2 of 2/)).toBeVisible();
 });
+it("lists topics that need work first and links them to their lesson", async () => {
+  const { user } = open(root + "/progress", (url) => {
+    if (url.startsWith("/lessons/")) return { markdown: "## Slopes lesson", sources: [] };
+    return {
+      ...progress,
+      concepts: [
+        {
+          ...concept,
+          id: "solid",
+          title: "Areas",
+          evidence_state: "independent_once",
+          counts: { ...concept.counts, attempts: 1 },
+        },
+        {
+          ...concept,
+          evidence_state: "supported",
+          counts: { ...concept.counts, attempts: 1 },
+          facets: [{ facet: "recall", state: "needs_work", delayed_passes: 0, observations: 1 }],
+        },
+      ],
+    };
+  });
+  const topics = await screen.findAllByRole("heading", { level: 3 });
+  expect(topics.length).toBeGreaterThan(0);
+  const order = [...document.querySelectorAll(".mastery strong:first-child")].map(
+    (n) => n.textContent,
+  );
+  expect(order.indexOf("Slopes")).toBeLessThan(order.indexOf("Areas"));
+  const lessonButtons = screen.getAllByRole("button", { name: "Go over the lesson" });
+  expect(lessonButtons).toHaveLength(1);
+  await user.click(lessonButtons[0]);
+  expect(window.location.pathname).toMatch(/\/lessons\/c$/);
+});
 it("hides a total when the server flags any unresolved item", async () => {
   const exam = submitted(mock);
   open(root + "/mocks/m", () => ({
