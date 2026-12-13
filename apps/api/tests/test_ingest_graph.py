@@ -32,6 +32,13 @@ def test_anchor_quotes_match_fuzzily_but_not_elsewhere():
     assert not quote_on_page("any quote here", "")
 
 
+def test_quotes_match_pages_whose_math_letters_are_doubled_unicode():
+    # Some PDF text layers emit each math glyph twice as a Mathematical Alphanumeric Symbol.
+    page = "•   \U0001d434\U0001d434(\U0001d461\U0001d461) = \U0001d443\U0001d443(\U0001d434\U0001d434≤\U0001d461\U0001d461)   (Verteilungsfunktion)"
+    assert quote_on_page("A(t) = P(A≤t) (Verteilungsfunktion)", page)
+    assert quote_on_page("A(∞) = 1", "o  \U0001d434\U0001d434(∞) = 1")
+
+
 def test_windows_cover_every_page_once_and_never_split_large_pages():
     sizes = [100] * 9 + [90_000] + [100] * 3
     windows = page_windows(sizes, 4)

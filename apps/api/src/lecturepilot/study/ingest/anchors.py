@@ -3,14 +3,19 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections import Counter
 
 _TOKEN = re.compile(r"[^\W_]+", re.UNICODE)
+# Some PDF text layers emit each math glyph twice as a Mathematical Alphanumeric Symbol
+# ("𝐴𝐴(𝑡𝑡)" for "A(t)"); collapse the pair, then NFKC folds it to the plain letter.
+_DOUBLED_MATH = re.compile(r"([\U0001D400-\U0001D7FF])\1")
 MIN_TOKENS = 2
 MATCH_RATIO = 0.8
 
 
 def tokens(text: str) -> list[str]:
+    text = unicodedata.normalize("NFKC", _DOUBLED_MATH.sub(r"\1", text))
     return [t.lower() for t in _TOKEN.findall(text)]
 
 
