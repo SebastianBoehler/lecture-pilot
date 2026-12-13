@@ -114,3 +114,18 @@ def test_worksheet_retry_returns_the_open_sheet_even_when_nothing_is_left(study)
     anywhere = client.post("/study/today/worksheet", json={})
     assert anywhere.status_code == 200
     assert anywhere.json()["worksheet_id"] == first["worksheet_id"]
+
+
+def test_a_mock_prefers_spare_items_and_reports_the_reserve_it_spends():
+    from datetime import UTC, datetime
+
+    from lecturepilot.study.replay import replay
+    from lecturepilot.study_api.mock_select import select_mock
+
+    knowledge, _ = snapshot("c")
+    at = datetime.now(UTC)
+    items, note = select_mock(knowledge, replay([], knowledge, at), 10, ["c-ft"], True, at)
+    assert [i.id for i in items][:1] == ["fr-one"]  # a family with a spare fresh item first
+    everything, note = select_mock(knowledge, replay([], knowledge, at), 120, None, True, at)
+    reserved = {"mcq-one", "num-one", "ord-one"} & {i.id for i in everything}
+    assert f"{len(reserved)} last unseen problem(s) of their family" in note

@@ -3,8 +3,11 @@
 `lessons/<concept>.json` holds the status (`generating | ready | failed`), and on success
 the generation time, sources, item ids and knowledge revision. A `generating` status
 without a live task (e.g. after a restart) starts the task again on the next read. A
-failure stays visible until `regenerate`. A ready lesson whose checks are no longer
-active, unflagged items is regenerated.
+failure stays visible until `regenerate`. A ready lesson is served only while it is current:
+the knowledge revision it was written from, every source page it cites still open (not
+sealed, not private), and every embedded check the same active, unflagged item revision.
+Otherwise the read regenerates it (202). A generation whose inputs changed while the model
+ran is not saved; the next read starts again.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ from fastapi.concurrency import run_in_threadpool
 from lecturepilot.core.durable_files import atomic_write_text
 from lecturepilot.study_api.lessons import lesson_call, lesson_inputs
 from lecturepilot.study_api.model_seam import StudyModels
+from lecturepilot.study_api.page_access import open_materials
 from lecturepilot.study_api.store import StudyStore, now, read_json, write_json
 
 log = logging.getLogger(__name__)
@@ -30,14 +34,25 @@ def read_status(store: StudyStore, course_id: str, concept_id: str) -> dict | No
 
 
 def is_current(store: StudyStore, course_id: str, meta: dict) -> bool:
-    """Every embedded check is still an active, unflagged item."""
+    snapshot = store.require_snapshot(course_id)
+    if meta.get("knowledge_revision") != snapshot.revision:
+        return False
+    visible = {m.digest for m in open_materials(store, course_id) if m.role != "past_exam"}
+    if any(s.get("material_digest") not in visible for s in meta.get("sources", [])):
+        return False
     state = store.state(course_id)
     usable = {
-        i.id
-        for i in store.require_snapshot(course_id).items
+        (i.id, i.revision)
+        for i in snapshot.items
         if i.status == "active" and not state.is_flagged(i.id, i.revision)
     }
-    return all(item_id in usable for item_id in meta.get("item_ids", []))
+    revisions = meta.get("item_revisions") or {}
+    return all(
+        (item_id, revisions.get(item_id)) in usable
+        if item_id in revisions
+        else any(u[0] == item_id for u in usable)
+        for item_id in meta.get("item_ids", [])
+    )
 
 
 def mark_generating(store: StudyStore, course_id: str, concept_id: str) -> None:
@@ -89,9 +104,17 @@ class LessonJobs:
             "generated_at": now().isoformat(),
             "sources": output["sources"],
             "item_ids": output["item_ids"],
+            "item_revisions": {
+                i: inputs.candidates[i].revision
+                for i in output["item_ids"]
+                if i in inputs.candidates
+            },
             "knowledge_revision": inputs.revision,
             "model": reply.model,
         }
+        if not await run_in_threadpool(is_current, store, course_id, meta):
+            log.info("lesson %s/%s: inputs changed during generation", course_id, concept_id)
+            return  # status stays `generating` without a task: the next read starts again
         lesson_path = paths.lesson(concept_id)
         await run_in_threadpool(atomic_write_text, lesson_path, output["markdown"])
         await run_in_threadpool(write_json, meta_path, meta)

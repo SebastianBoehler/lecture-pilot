@@ -208,3 +208,10 @@ def test_worksheet_photo_grading_is_attributed_to_its_course(client, monkeypatch
     assert client.post(f"{base}/photo", files=files).status_code == 200
     wait_grades(client)
     assert seen == [course_id]
+
+
+@pytest.mark.parametrize(("minutes", "status"), [(4, 422), (5, 201), (600, 201), (601, 422)])
+def test_mock_minutes_are_bounded_5_to_600(study, minutes, status):
+    client, course_id, _ = study
+    response = client.post(mocks(course_id), json={"timed": True, "minutes": minutes})
+    assert response.status_code == status, response.text
