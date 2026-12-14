@@ -76,6 +76,9 @@ next_due_at, item_count, has_lesson, owner_flags.not_examined, delayed_passes, f
   overnight limit, missing problems, exam day, a past exam date, completion and a paused
   course (0 minutes a day, with a link to its settings). Review entries append "ready early"
   or "first planned n days ago" from `pulled_forward` and `overdue_days`.
+- **Next step** on a finished result goes straight into the next planned question, lesson or
+  worked example, keeping the confidence and self-mark steps of the result before it. Today
+  shows a re-entry after a break, an exam or set, an error review and the end of today's work.
 - Course Today reserves a row for the start action and minutes studied against
   `time_available`. The queue excludes the current step. The exam aside shows a single
   risk sentence and a link to `/courses/{cid}/proposal`. That page names affected topics,

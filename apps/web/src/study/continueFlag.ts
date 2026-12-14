@@ -1,4 +1,4 @@
-// "Next step" on a result asks the course plan to open its next plain question directly.
+// "Next step" on a result asks the course plan to open its next planned question or lesson directly.
 const CONTINUE = "lecturepilot.continue";
 
 export function markContinue(cid: string) {

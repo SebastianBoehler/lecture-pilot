@@ -147,20 +147,17 @@ function Next({
     if (entry?.worked_example_item_id) return show(true);
     if (entry) start(entry);
   }
-  // "Next step" on a result goes straight into the next plain question; a lesson, example,
-  // exam, set or the end of today's work is shown here first.
+  // "Next step" on a result goes straight into the next planned question or lesson (a worked
+  // example opens here). A break (re-entry), exam, set or the end of today's work shows here.
   const direct =
     action?.kind === "entry" &&
     !action.beyond_today &&
     !action.attempt_id &&
     !day.reentry &&
     entry &&
-    !entry.worked_example_item_id &&
-    entry.text.code !== "learn_lesson" &&
-    !["lesson", "mock", "sealed_mock", "error_review"].includes(entry.kind);
+    !["mock", "sealed_mock", "error_review"].includes(entry.kind);
   useEffect(() => {
-    if (!fresh || !takeContinue(cid) || !direct || !entry) return;
-    start(entry);
+    if (fresh && takeContinue(cid) && direct) launch(); // as if Start were pressed
   });
   const below = (
     <>

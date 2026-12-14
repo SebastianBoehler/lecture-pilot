@@ -1,6 +1,6 @@
 import { it, expect } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
-import { open, root, entry, allocation, attempt, cid } from "./testStudy";
+import { open, root, entry, allocation, attempt, cid, reveal, grade } from "./testStudy";
 
 it("asks the server for more and issues only the selected entry", async () => {
   const { click, fetch } = open(root, (url, method, body) => {
@@ -124,4 +124,76 @@ it("starts writing the next three planned lessons while the learner works", asyn
       .filter((u) => u.includes("/lessons/"));
     expect(asked.map((u) => u.split("/lessons/")[1])).toEqual(["k1", "k2", "k3"]);
   });
+});
+it.each([
+  [
+    "a lesson with its first problem",
+    { kind: "learn", text: { code: "learn_lesson", params: { title: "Slopes" } }, item_id: "i2" },
+  ],
+  [
+    "a lesson page",
+    { kind: "lesson", mode: null, text: { code: "lesson", params: { title: "Slopes" } } },
+  ],
+])("goes from a finished result straight into %s", async (_, shape) => {
+  const next = { ...entry, entry_id: "2", attempt_ids: [], hide_method_title: false, ...shape };
+  const { click } = open(root + "/attempts/a", (url) => {
+    if (url === "/study/today")
+      return {
+        courses: [
+          { ...allocation, next_action: { kind: "entry", entry_id: "2" }, entries: [next] },
+        ],
+      };
+    if (url === "/lessons/c")
+      return {
+        concept_id: "c",
+        markdown: "## Slopes\n\nRise over run.",
+        generated_at: "t",
+        sources: [],
+      };
+    if (url.startsWith("/posters/")) return { status: "generating" };
+    return {
+      ...attempt,
+      stage: "done",
+      reveal,
+      self_mark: "saved",
+      grade,
+      correction_allowed: false,
+    };
+  });
+  await click("Next step");
+  expect(await screen.findByText("Rise over run.")).toBeVisible();
+  expect(screen.queryByText("Read lesson")).toBeNull();
+});
+it("opens the next planned worked example from a finished result", async () => {
+  const next = {
+    ...entry,
+    entry_id: "2",
+    kind: "learn",
+    attempt_ids: [],
+    item_id: "i2",
+    worked_example_item_id: "ex",
+    hide_method_title: false,
+    text: { code: "learn", params: { title: "Slopes" } },
+  };
+  const { click } = open(root + "/attempts/a", (url) => {
+    if (url === "/study/today")
+      return {
+        courses: [
+          { ...allocation, next_action: { kind: "entry", entry_id: "2" }, entries: [next] },
+        ],
+      };
+    if (url.endsWith("/worked-examples/ex"))
+      return Response.json({ code: "no_worked_example" }, { status: 404 });
+    if (url.startsWith("/posters/")) return { status: "generating" };
+    return {
+      ...attempt,
+      stage: "done",
+      reveal,
+      self_mark: "saved",
+      grade,
+      correction_allowed: false,
+    };
+  });
+  await click("Next step");
+  expect(await screen.findByText("No worked example is available.")).toBeVisible();
 });
