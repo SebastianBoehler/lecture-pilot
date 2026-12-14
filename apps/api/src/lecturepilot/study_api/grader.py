@@ -60,11 +60,15 @@ INSTRUCTIONS = """You grade one learner answer against the item's rubric (idea u
   to fix the first faulty step (correction_hint, Markdown, no full solution).
 - uncertain: true when the handwriting is unreadable, the answer is ambiguous, or you are
   between two verdicts on a criterion that matters. Never guess generously.
-- The reference is private grading data: do not reveal more of it than the hint needs."""
+- The reference is private grading data: do not reveal more of it than the hint needs.
+- When the course's teaching pages are given, they are authoritative for definitions and
+  notation: an idea unit stated in agreement with them is met even if worded differently
+  from the rubric; one that contradicts them is unmet."""
 
 
-def grade_context(item: Item) -> str:
-    """Stable per item revision: goes before the cache boundary."""
+def grade_context(item: Item, teaching: str = "") -> str:
+    """Stable per item revision: goes before the cache boundary. `teaching`: the course's own
+    pages on the item's topics (`grade_teaching.teaching_context`)."""
     lines = [f"Item {item.id} (form: {item.form})", "", "Task:", item.stem]
     lines += [f"({s.label}) {s.stem}" for s in item.subparts]
     if item.form == "mcq":
@@ -86,6 +90,8 @@ def grade_context(item: Item) -> str:
         f"- {c.id} ({c.points:g} pt{'' if c.required else ', optional'}): {c.text}"
         for c in item.private.criteria
     ]
+    if teaching:
+        lines += ["", "How this course teaches the topic:", teaching]
     return "\n".join(lines)
 
 
@@ -96,6 +102,7 @@ def grade_call(
     printed: list[tuple[int, str, str, str]] | None = None,
     settled: Settlement | None = None,
     ordered: list[str] | None = None,
+    teaching: str = "",
 ) -> StudyCall:
     """`printed`: a paper attempt's step numbers as printed on its sheet (the photo may show
     only numbers); `ordered`: a browser attempt's steps in the learner's order. These and
@@ -142,7 +149,7 @@ def grade_call(
     return StudyCall(
         stage="study.grade",
         instructions=INSTRUCTIONS,
-        context=grade_context(item),
+        context=grade_context(item, teaching),
         prompt="Learner answer:\n\n" + ("\n\n".join(parts) or "(empty)"),
         schema=provider_json_schema(GradeOut),
         images=tuple(images),

@@ -25,6 +25,7 @@ from lecturepilot.study_api.answers import StoredAnswer, image_bytes, load_answe
 from lecturepilot.study_api.attempt_meta import GradeJob, read_meta, update_meta
 from lecturepilot.study_api.attempt_views import load, machine_grade
 from lecturepilot.study_api.grade_settle import Settlement, settle
+from lecturepilot.study_api.grade_teaching import teaching_context
 from lecturepilot.study_api.grader import grade_call, graded_fields
 from lecturepilot.study_api.item_wire import has_steps, printed_steps
 from lecturepilot.study_api.model_seam import StudyModels
@@ -207,6 +208,7 @@ class GradeJobs:
         try:
             async with self.gate:
                 images = await run_in_threadpool(pending.load_images)
+                teaching = await run_in_threadpool(teaching_context, store, course_id, pending.item)
                 printed = list(pending.printed)
                 call = grade_call(
                     pending.item,
@@ -215,6 +217,7 @@ class GradeJobs:
                     printed,
                     pending.settled,
                     list(pending.ordered),
+                    teaching,
                 )
                 reply = await self.models.structured.complete(call)
             args = {"output": reply.output, "model": reply.model}
