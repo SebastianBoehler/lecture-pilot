@@ -137,7 +137,9 @@ async def _repair(runner, context, items, flagged, details, slots) -> list[dict]
         validate=parser(GapItemsOut, check),
     )
     key = artifact_key("gap-repair", REPAIR_PROMPT, context, prompt)
-    return (await runner.call(request, key))["output"]["items"]
+    # A saved repair with garbled math is redone; kept if no model can (then hidden).
+    lenient = parser(GapItemsOut, check, text=False)
+    return (await runner.call(request, key, tolerate=lenient))["output"]["items"]
 
 
 def _context(concept: dict, excerpts: dict[str, str], language: str) -> str:

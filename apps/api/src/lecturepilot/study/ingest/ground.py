@@ -134,7 +134,8 @@ async def _ground(job: Job, draft: Draft, draft_criteria: dict, excerpts: str) -
         tier="utility",
     )
     key = artifact_key("ground", GROUND_PROMPT, draft.id, draft.task, draft_criteria, excerpts)
-    # A saved result that fails a newer check (e.g. a garbled symbol) is redone; if the redo
-    # fails, it is kept only when it still passes the criteria checks.
-    lenient = parser(GroundedOut, check_criteria(points))
+    # A saved result that fails a newer check (a PDF glyph code, a control character or a
+    # doubled backslash) is redone; if the redo fails, it is kept only when it still passes
+    # the criteria checks.
+    lenient = parser(GroundedOut, check_criteria(points), text=False)
     return (await job.runner.call(request, key, tolerate=lenient))["output"]

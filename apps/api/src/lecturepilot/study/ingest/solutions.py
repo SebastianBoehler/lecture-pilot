@@ -5,6 +5,7 @@ from __future__ import annotations
 from lecturepilot.study.ingest.artifacts import artifact_key
 from lecturepilot.study.ingest.calls import Output, StepRunner, parser, schema
 from lecturepilot.study.ingest.model_client import ModelRequest
+from lecturepilot.study.ingest.notation import check_texts
 from lecturepilot.study.ingest.paths import KnowledgePaths
 from lecturepilot.study.ingest.records import PageManifest
 from lecturepilot.study.ingest.tasks import PageOut
@@ -85,7 +86,7 @@ async def extract_solutions(
         key = artifact_key(
             "solutions", SOLUTION_PROMPT, solution.digest, window_bounds(window), labels
         )
-        record = await runner.cached("solutions", key)
+        record = await runner.cached("solutions", key, check_texts)  # garbled text is redone
         if record is None:
             text, images = await window_payload(paths, solution, window)
             request = ModelRequest(
@@ -102,7 +103,10 @@ async def extract_solutions(
                 validate=parser(SolutionWindowOut, _check(window, labels)),
             )
             record = await runner.call(
-                request, key, extra={"start": window.start, "end": window.end}
+                request,
+                key,
+                extra={"start": window.start, "end": window.end},
+                tolerate=parser(SolutionWindowOut, text=False),  # kept if no model can redo it
             )
         results.append(record)
     return results

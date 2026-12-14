@@ -38,6 +38,15 @@ against this rule on every run and redone when a model is available, so only aff
 call. Offline rebuilds, or a failed redo, keep a saved criterion only when it passes every other
 check (point total, required criterion, non-empty text).
 
+Every structured call rejects garbled math in any string of its output (`notation.garbled`): a
+C0 control character other than a newline (a JSON escape that ate a command's backslash, such as
+U+000C from `\frac` or a stray U+0005 before `Omega`; a tab only as line indentation, `\r` only
+before `\n`) or an even run of backslashes before a math command or `(`/`)` (`\\cap`). The finding
+tells the model to write commands with one backslash. Saved tasks, solutions, criteria, grounded
+criteria and gap repairs are re-checked on every run and only failing ones are redone; a garbled
+gap item gets the usual one repair. An item whose text is still garbled (offline, or a failed
+redo) is never published: assembly excludes it with the reason `garbled notation`.
+
 Deterministic steps between calls: label join of tasks and solutions, near-duplicate families
 (3-gram Jaccard ≥0.7), fuzzy anchor validation (≥80% of quote tokens in one window of the
 cited page), DAG quarantine of cycle-closing edges with the cycle as reason, exam weights,
