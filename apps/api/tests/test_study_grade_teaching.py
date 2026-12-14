@@ -40,7 +40,7 @@ def test_the_grader_reads_the_teaching_pages_and_nothing_private(study):
     assert "How this course teaches the topic:" in call.context
     assert "[lecture.pdf p.1]\nlecture.pdf page 1 text" in call.context  # the concept's page
     assert "[lecture.pdf p.2]\nWindowed transforms" in call.context  # matches the task
-    assert "HIDDENPAGE" not in call.context
+    assert "HIDDENPAGE" not in call.context and call.tier == "grading"
 
 
 def test_bm25_prefers_rare_task_words_over_common_ones():

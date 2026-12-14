@@ -289,4 +289,5 @@ def lesson_call(inputs: LessonInputs) -> StudyCall:
         schema=provider_json_schema(LessonOut),
         validate=check,
         max_tokens=16_000,
+        tier="authoring",
     )

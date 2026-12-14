@@ -76,9 +76,11 @@ class NativeIngestModel:
         from lecturepilot.llm.model_usage import ModelUsageRecorder
         from lecturepilot.llm.native_model_settings import native_model_settings
         from lecturepilot.llm.native_provider import MeteredModel, native_model
-        from lecturepilot.llm.providers import ProviderConfigurationError, workload_settings
+        from lecturepilot.llm.providers import ProviderConfigurationError, workload_effort
+        from lecturepilot.llm.providers import workload_settings
 
         settings = self.settings
+        effort = workload_effort(settings, request.tier)
         if request.tier is not None:
             settings = workload_settings(settings, request.tier)
         stage = f"ingest.{request.step}"
@@ -108,7 +110,7 @@ class NativeIngestModel:
                     instructions=request.instructions,
                     retries=2,
                     model_settings=native_model_settings(
-                        settings, temperature=0.0, reasoning_effort="low", max_tokens=budget
+                        settings, temperature=0.0, reasoning_effort=effort, max_tokens=budget
                     ),
                 )
                 if request.validate is not None:

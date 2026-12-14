@@ -24,7 +24,7 @@ _DEFAULT_CAPABILITIES = {
     ProviderCapability.STRUCTURED_JSON,
 }
 
-DEFAULT_MODEL = "openai/gpt-5.6-luna"
+DEFAULT_MODEL = "openai/gpt-6-luna"
 
 
 @dataclass(frozen=True)
@@ -71,19 +71,48 @@ def allowed_models() -> frozenset[str]:
     return frozenset()
 
 
+TIER_MODELS = {
+    "utility": "LECTUREPILOT_UTILITY_MODEL",
+    "critic": "LECTUREPILOT_CRITIC_MODEL",
+    "authoring": "LECTUREPILOT_AUTHORING_MODEL",
+    "grading": "LECTUREPILOT_GRADING_MODEL",
+}
+
+# Per base model, the model and reasoning effort each tier uses unless its environment
+# variables say otherwise. OpenAI values come from benchmarks (docs/models.md); a tier
+# missing here runs on the base model at low effort.
+_OPENAI_ROUTES = {
+    "grading": ("openai/gpt-6.2-sol", "low"),
+    "authoring": ("openai/gpt-6.2-sol", "low"),
+}
+ROUTES: dict[str, dict[str, tuple[str, str]]] = {
+    "openai/gpt-6-luna": _OPENAI_ROUTES,
+    "openai/gpt-5.6-luna": _OPENAI_ROUTES,
+    "anthropic/claude-sonnet-5-5": {
+        "utility": ("anthropic/claude-haiku-5-5", "low"),
+        "critic": ("anthropic/claude-opus-5-5", "high"),
+        "authoring": ("anthropic/claude-opus-5-5", "high"),
+        "grading": ("anthropic/claude-opus-5-5", "low"),
+    },
+}
+
+
+def _route(settings: ProviderSettings, tier: str) -> tuple[str, str]:
+    model, effort = ROUTES.get(settings.model, {}).get(tier, (settings.model, "low"))
+    model = os.getenv(TIER_MODELS[tier], "").strip() or model
+    effort = os.getenv(f"{TIER_MODELS[tier].removesuffix('_MODEL')}_EFFORT", "").strip() or effort
+    return model, effort
+
+
 def workload_settings(settings: ProviderSettings, tier: str) -> ProviderSettings:
-    env_names = {
-        "utility": "LECTUREPILOT_UTILITY_MODEL",
-        "critic": "LECTUREPILOT_CRITIC_MODEL",
-        "authoring": "LECTUREPILOT_AUTHORING_MODEL",
-    }
-    configured = os.getenv(env_names[tier], "").strip()
-    if not configured and settings.model == "anthropic/claude-sonnet-5-5":
-        configured = (
-            "anthropic/claude-haiku-5-5" if tier == "utility" else "anthropic/claude-opus-5-5"
-        )
-    if not configured or configured == settings.model:
+    configured, _ = _route(settings, tier)
+    if configured == settings.model:
         return settings
     return ProviderRegistry.from_env(configured).require_ready(
         [ProviderCapability.CHAT, ProviderCapability.STRUCTURED_JSON]
     )
+
+
+def workload_effort(settings: ProviderSettings, tier: str | None) -> str:
+    """Reasoning effort for a tier, given the base (not the tier's) settings."""
+    return _route(settings, tier)[1] if tier else "low"

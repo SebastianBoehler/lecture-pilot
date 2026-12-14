@@ -140,7 +140,8 @@ and tutor tools and refuses sealed and solution files.
 Production uses `NativeIngestModel(settings, recorder)`, which sends instructions, course
 context, a cache point, the call prompt and page PNGs through the metered gateway
 (`ingest.<step>` in `model-usage.jsonl`). Utility calls (`role`, `criteria`, `tag`) honour
-`LECTUREPILOT_UTILITY_MODEL`; the critic honours `LECTUREPILOT_CRITIC_MODEL`.
+`LECTUREPILOT_UTILITY_MODEL`; the critic honours `LECTUREPILOT_CRITIC_MODEL` (see
+[Model routing](models.md)).
 
 ## Live smoke run
 

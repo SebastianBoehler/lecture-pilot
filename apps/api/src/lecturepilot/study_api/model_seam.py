@@ -91,13 +91,15 @@ class StudyModels:
 
 
 def _settings(tier: str | None):
+    """The tier's provider settings and reasoning effort (`providers.ROUTES`)."""
     from lecturepilot.core.models import ProviderCapability
-    from lecturepilot.llm.providers import ProviderRegistry, workload_settings
+    from lecturepilot.llm.providers import ProviderRegistry, workload_effort, workload_settings
 
     settings = ProviderRegistry.from_env().require_ready(
         [ProviderCapability.CHAT, ProviderCapability.STRUCTURED_JSON]
     )
-    return workload_settings(settings, tier) if tier else settings
+    effort = workload_effort(settings, tier)
+    return (workload_settings(settings, tier) if tier else settings), effort
 
 
 @asynccontextmanager
@@ -116,6 +118,7 @@ class NativeStructuredModel:
     recorder: Any
     model: Any = None  # injected pydantic-ai model for transport tests
     settings: Any = None
+    effort: str | None = None  # pinned with `settings` (benchmarks); else the call's tier
 
     async def complete(self, call: StudyCall) -> StudyReply:
         from pydantic_ai import Agent, BinaryContent, CachePoint, ModelRetry, NativeOutput
@@ -123,7 +126,7 @@ class NativeStructuredModel:
 
         from lecturepilot.llm.native_model_settings import native_model_settings
 
-        settings = self.settings or _settings(call.tier)
+        settings, effort = (self.settings, self.effort) if self.settings else _settings(call.tier)
         content: list = []
         if call.context:
             content += [call.context, CachePoint()]
@@ -136,7 +139,10 @@ class NativeStructuredModel:
                 instructions=call.instructions,
                 retries=2,
                 model_settings=native_model_settings(
-                    settings, temperature=0.0, reasoning_effort="low", max_tokens=call.max_tokens
+                    settings,
+                    temperature=0.0,
+                    reasoning_effort=effort or "low",
+                    max_tokens=call.max_tokens,
                 ),
             )
             if call.validate is not None:
@@ -193,7 +199,7 @@ class NativeTutorModel:
 
         from lecturepilot.llm.native_model_settings import native_model_settings
 
-        settings = self.settings or _settings(None)
+        settings = self.settings or _settings(None)[0]
         tools = call.tools
         stable: list = [call.context, CachePoint()] if call.context else []
         history = []
@@ -246,7 +252,7 @@ def public_error(exc: Exception) -> str:
         return str(exc)[:300]
     if isinstance(exc, (APIError, ModelAPIError, httpx.HTTPError, TimeoutError)):
         try:
-            provider = _settings(None).provider
+            provider = _settings(None)[0].provider
         except Exception:  # no ready provider: name it generically
             provider = "model"
         return model_provider_error_message(exc, provider=provider)

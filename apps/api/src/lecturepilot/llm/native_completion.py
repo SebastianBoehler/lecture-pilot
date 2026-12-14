@@ -14,7 +14,8 @@ from lecturepilot.llm.model_usage import ModelUsageRecorder
 from lecturepilot.core.local_workspace import workspace_root
 from lecturepilot.llm.model_client import ModelExecutionError
 from lecturepilot.llm.model_provider_errors import model_provider_error_message
-from lecturepilot.llm.providers import ProviderConfigurationError, workload_settings
+from lecturepilot.llm.providers import ProviderConfigurationError, workload_effort
+from lecturepilot.llm.providers import workload_settings
 from lecturepilot.llm.native_model_settings import native_model_settings
 
 
@@ -33,6 +34,7 @@ async def native_completion(
     tier=None,
 ):
     if tier is not None:
+        reasoning_effort = workload_effort(settings, tier)
         settings = workload_settings(settings, tier)
     schema = response_format["json_schema"]["schema"]
     instructions = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
@@ -57,9 +59,7 @@ async def native_completion(
             model_settings=native_model_settings(
                 settings,
                 temperature=temperature,
-                reasoning_effort="high"
-                if settings.provider == "anthropic" and tier in {"critic", "authoring"}
-                else reasoning_effort,
+                reasoning_effort=reasoning_effort,
                 max_tokens=max_tokens,
             ),
         )

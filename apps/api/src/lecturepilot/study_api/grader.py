@@ -154,6 +154,7 @@ def grade_call(
         schema=provider_json_schema(GradeOut),
         images=tuple(images),
         validate=check,
+        tier="grading",
     )
 
 

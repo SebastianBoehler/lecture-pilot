@@ -59,11 +59,13 @@ To select another provider, edit `LECTUREPILOT_MODEL` and set that provider's ke
 | `gemini/` or `google/` | `GEMINI_API_KEY`     |
 | `openrouter/`          | `OPENROUTER_API_KEY` |
 
-For Claude, set `LECTUREPILOT_MODEL=anthropic/claude-sonnet-5-5`.
-This selection uses Haiku 5.5 for utility calls and Opus 5.5 for authoring
-and critic calls. These models have different prices. To specify each tier,
-set `LECTUREPILOT_UTILITY_MODEL`, `LECTUREPILOT_AUTHORING_MODEL` or
-`LECTUREPILOT_CRITIC_MODEL` to a provider-prefixed ID.
+Each task runs on the model measured best for it: with the default
+`openai/gpt-6-luna`, grading and lessons use `openai/gpt-6.2-sol`. For Claude, set
+`LECTUREPILOT_MODEL=anthropic/claude-sonnet-5-5`; it uses Haiku 5.5 for utility calls and
+Opus 5.5 for grading, authoring and critic calls. These models have different prices. To
+override a tier, set `LECTUREPILOT_<TIER>_MODEL` (`UTILITY`, `AUTHORING`, `CRITIC`,
+`GRADING`) to a provider-prefixed ID, and optionally `LECTUREPILOT_<TIER>_EFFORT`. See
+[Model routing](docs/models.md) for the benchmarks behind the defaults.
 
 The workspace defaults to `.lecturepilot/`. To change it, set
 `LECTUREPILOT_WORKSPACE_ROOT` to an empty directory. The API rejects unrecognized
