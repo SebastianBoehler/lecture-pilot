@@ -135,8 +135,8 @@ export function ResponseForm({
             <>
               <span>
                 {c(
-                  "Show the solution? This counts as not solved, so the question comes back tomorrow.",
-                  "Lösung zeigen? Das zählt als nicht gelöst, die Frage kommt morgen wieder.",
+                  "Show the solution? This counts as not solved. We will practise the topic again.",
+                  "Lösung zeigen? Das zählt als nicht gelöst. Wir üben das Thema noch einmal.",
                 )}
                 {hasAnswer(draft) &&
                   c(" Your draft is not kept.", " Dein Entwurf wird nicht gespeichert.")}

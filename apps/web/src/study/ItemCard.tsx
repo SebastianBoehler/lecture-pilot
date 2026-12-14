@@ -243,13 +243,31 @@ export default function ItemCard({
           }
         />
       )}
-      <Problem
-        error={hasApiCode(action.error, 409, "confidence_required") ? null : action.error}
-        retry={() => {
-          action.reset();
-          void query.refetch();
-        }}
-      />
+      {hasApiCode(action.error, 409, "answer_committed_elsewhere") ? (
+        <p className="form-error" role="alert">
+          {c(
+            "This answer was already submitted in another tab.",
+            "Diese Antwort wurde schon in einem anderen Tab abgegeben.",
+          )}{" "}
+          <button
+            className="secondary-button"
+            onClick={() => {
+              action.reset();
+              void query.refetch();
+            }}
+          >
+            {c("Load saved answer", "Gespeicherte Antwort laden")}
+          </button>
+        </p>
+      ) : (
+        <Problem
+          error={hasApiCode(action.error, 409, "confidence_required") ? null : action.error}
+          retry={() => {
+            action.reset();
+            void query.refetch();
+          }}
+        />
+      )}
       {feedback && a.reveal && <Sources sources={a.item.anchors} />}
       <Conversation
         title={

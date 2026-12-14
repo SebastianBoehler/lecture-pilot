@@ -7,10 +7,10 @@ import { Reference } from "./Rubric";
 import { item } from "./testStudy";
 
 const task: Item = { ...item, form: "free_response", choices: [] };
-function show(reveal: Reveal, points = false) {
+function show(reveal: Reveal, points = false, marked = false) {
   render(
     <I18nProvider locale="en" setLocale={vi.fn()}>
-      <Reference item={task} reveal={reveal} points={points} />
+      <Reference item={task} reveal={reveal} points={points} marked={marked} />
     </I18nProvider>,
   );
 }
@@ -31,4 +31,10 @@ it("lists what a complete answer contains when nothing else shows it", () => {
   expect(screen.getByText(/A complete answer contains/)).toBeVisible();
   expect(screen.getByText("Names the sample space")).toBeVisible();
   expect(screen.queryByText(/Mark your answer against the checklist/)).toBeNull();
+});
+
+it("does not ask for a self-mark that is already saved", () => {
+  show({ criteria_source: "generated", criteria: [] }, false, true);
+  expect(screen.getByText(/no worked solution for this task/)).toBeVisible();
+  expect(screen.queryByText(/Mark your answer/)).toBeNull();
 });

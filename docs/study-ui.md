@@ -166,7 +166,8 @@ paper, mock_id, worksheet_id, help_used, help, answer, confidence, reveal, self_
 criteria_met, grade, correction_allowed, correction`. Nullable values can be absent.
   Browser drafts use `study:` plus the attempt API path. Text and ink strokes use local
   storage. IndexedDB stores photos. A committed attempt clears the local draft even when
-  another tab committed it. Attach or clear ink first.
+  another tab committed it. Attach or clear ink first. A commit refused with 409
+  `answer_committed_elsewhere` (another tab won) offers **Load saved answer**.
 - Under the attempt, `help` takes `{level}`. The server persists
   `{level,content_markdown,source_item_id?,before_commit,at?}`. Pre-commit help requires
   consent and counts as assisted. A failed correction offers post-commit worked help only

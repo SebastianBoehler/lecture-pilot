@@ -26,6 +26,8 @@ it("records inability to start without sending an answer or revealing feedback",
   await click("I don't know");
   await click("Cancel");
   await click("I don't know");
+  // A failed placement check is taught before it returns, so no day is promised.
+  expect(screen.getByText(/practise the topic again/)).not.toHaveTextContent(/tomorrow/);
   await click("Show solution");
   expect(await screen.findByText("Secret solution")).toBeVisible();
   expect(screen.queryByText("How confident are you?")).toBeNull();
@@ -205,4 +207,29 @@ it("goes from a finished result straight into the next planned question", async 
   await click("Next step");
   expect(await screen.findByText("Commit answer")).toBeVisible();
   expect(posted).toEqual([expect.objectContaining({ entry_id: "2", item_id: "i2" })]);
+});
+it("names the recovery when another tab already committed this answer", async () => {
+  let committed = false;
+  const task = { ...attempt, item: { ...item, form: "derivation", choices: [] } };
+  const { click, user } = open(root + "/attempts/a", (_, method) => {
+    if (method === "POST") {
+      committed = true;
+      return Response.json(
+        {
+          detail: "This attempt was already committed with another answer.",
+          code: "answer_committed_elsewhere",
+        },
+        { status: 409 },
+      );
+    }
+    return committed
+      ? { ...task, stage: "committed", answer: { markdown: "from the other tab", images: [] } }
+      : task;
+  });
+  await user.type(await screen.findByLabelText("Your answer"), "stale");
+  await click("Commit answer");
+  expect(await screen.findByText(/already submitted in another tab/)).toBeVisible();
+  expect(screen.queryByText(/already committed with another answer/)).toBeNull();
+  await click("Load saved answer");
+  expect(await screen.findByText("How confident are you?")).toBeVisible();
 });

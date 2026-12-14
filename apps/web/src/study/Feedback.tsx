@@ -96,6 +96,7 @@ export function Feedback({
             item={a.item}
             reveal={r}
             focus={!saved}
+            marked={saved && !grade?.disputed}
             points={saved && !grade?.disputed && !grade?.verdicts?.length}
           />
           {(!saved || grade?.disputed) && (

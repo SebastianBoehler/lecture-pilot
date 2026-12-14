@@ -10,11 +10,14 @@ export function Reference({
   reveal: r,
   focus,
   points = false,
+  marked = false,
 }: {
   item: Item;
   reveal: Reveal;
   focus?: boolean;
   points?: boolean;
+  /** The self-mark is saved: the checklist is no longer asked for. */
+  marked?: boolean;
 }) {
   const c = useCopy();
   const empty =
@@ -31,10 +34,15 @@ export function Reference({
       </h3>
       {empty && !points && (
         <p>
-          {c(
-            "Your materials have no worked solution for this task. Mark your answer against the checklist.",
-            "Deine Unterlagen enthalten keine Lösung zu dieser Aufgabe. Bewerte deine Antwort anhand der Checkliste.",
-          )}
+          {marked
+            ? c(
+                "Your materials have no worked solution for this task. The criteria below show what was checked.",
+                "Deine Unterlagen enthalten keine Lösung zu dieser Aufgabe. Die Kriterien unten zeigen, was geprüft wurde.",
+              )
+            : c(
+                "Your materials have no worked solution for this task. Mark your answer against the checklist.",
+                "Deine Unterlagen enthalten keine Lösung zu dieser Aufgabe. Bewerte deine Antwort anhand der Checkliste.",
+              )}
         </p>
       )}
       {points && r.criteria.length > 0 && (

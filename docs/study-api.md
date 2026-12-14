@@ -121,7 +121,8 @@ worked_help_available, assisted, paper, mock_id?, worksheet_id?, issued_at, comm
 - `POST /attempts/{aid}/answer` multipart: `idempotency_key`, `markdown` (may be empty),
   `could_not_start` (`"true"|"false"`), `choice?`, `numeric?`, `ordering?` (JSON array of
   step ids), `images[]` (complete PNG/JPEG, ≤ 8 × 10 MB; else 415/413) → `AttemptView`. The
-  same payload again is a no-op; another → 409. "Could not start" carries no other field.
+  same payload again is a no-op; another → 409 `answer_committed_elsewhere` (a stale tab).
+  "Could not start" carries no other field.
 - `POST /attempts/{aid}/confidence` `{confidence: 1..4}` → `AttemptView` (after commit, before
   feedback; 409 for could-not-start).
 - `POST /attempts/{aid}/reveal` `{}` → `AttemptView` with `reveal {reference_markdown?,

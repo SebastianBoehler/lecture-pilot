@@ -97,7 +97,8 @@ def test_commit_is_idempotent_and_validated(study):
     assert both.status_code == 422
     assert answer(client, course_id, aid, markdown="x").status_code == 200
     assert answer(client, course_id, aid, markdown="x").status_code == 200
-    assert answer(client, course_id, aid, markdown="y").status_code == 409
+    other = answer(client, course_id, aid, markdown="y")  # e.g. a stale tab
+    assert other.status_code == 409 and other.json()["code"] == "answer_committed_elsewhere"
 
 
 def test_could_not_start_skips_confidence_and_scores_zero(study):

@@ -146,7 +146,10 @@ def commit(
         if record.committed_at is not None:
             if answer.digest() == record.answer_sha256:
                 return  # identical retry
-            raise HTTPException(409, "This attempt was already committed with another answer.")
+            raise Conflict(
+                "This attempt was already committed with another answer.",
+                code="answer_committed_elsewhere",
+            )
         if validate:
             check_answer(answer, item, attempt_id, record.variant)
         store_images(directory, uploads, data.paths.root)
