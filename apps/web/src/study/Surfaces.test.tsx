@@ -156,6 +156,23 @@ it("distinguishes observed outcomes from experimental diagnostics", async () => 
             concept_ids: ["c"],
             named_error: "Sign inversion",
             error_severity: "minor",
+            corrected: null,
+          },
+          {
+            attempt_id: "b",
+            ts: "2026-12-12",
+            concept_ids: ["c"],
+            named_error: "Lost factor",
+            error_severity: "major",
+            corrected: true,
+          },
+          {
+            attempt_id: "d",
+            ts: "2026-12-11",
+            concept_ids: ["c"],
+            named_error: "Swapped roles",
+            error_severity: "major",
+            corrected: false,
           },
         ],
       };
@@ -171,7 +188,9 @@ it("distinguishes observed outcomes from experimental diagnostics", async () => 
   );
   expect(await screen.findByText(/2 of 4 high-confidence/)).toBeVisible();
   expect(screen.getByText(/Total · 5 · Unverified · 3 · Verified · 2/)).toBeVisible();
-  expect(screen.getByText(/Sign inversion/)).toBeVisible();
+  expect(screen.getByText(/Sign inversion/)).toHaveTextContent(/Correction open/);
+  expect(screen.getByText(/Lost factor/)).toHaveTextContent(/Corrected/);
+  expect(screen.getByText(/Swapped roles/)).toHaveTextContent(/Correction not yet right/);
   await click(/Diagnostics/);
   await waitFor(() => expect(screen.getByText(/0.510/)).toBeVisible());
   expect(screen.queryByRole("cell", { name: "i" })).toBeNull();

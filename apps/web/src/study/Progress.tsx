@@ -5,7 +5,8 @@ import { ApiRequestError } from "../shared/apiRequest";
 import { useState } from "react";
 import type { Go } from "../shell/appRoute";
 import { study } from "./api";
-import { useRead } from "./query";
+import { useRead, zone } from "./query";
+import { localDay } from "../shared/lectureDate";
 import { Loading, useCopy, percent, Withheld } from "./ui";
 import type { Progress as Report, ShadowReport } from "./types";
 
@@ -167,13 +168,18 @@ export default function Progress({ cid, go }: { cid: string; go: Go }) {
                     <Withheld short />
                   ) : (
                     <>
-                      {x.ts.slice(0, 10)} ·{" "}
+                      {localDay(x.ts, zone())} ·{" "}
                       {concepts
                         .filter((y) => x.concept_ids.includes(y.id))
                         .map((y) => y.title)
                         .join(", ")}{" "}
                       · {x.named_error}
-                      {x.error_severity && " · " + severity[x.error_severity]}
+                      {x.error_severity && " · " + severity[x.error_severity]} ·{" "}
+                      {x.corrected
+                        ? c("Corrected", "Korrigiert")
+                        : x.corrected === false
+                          ? c("Correction not yet right", "Korrektur noch nicht gelungen")
+                          : c("Correction open", "Korrektur offen")}
                     </>
                   )}
                 </button>

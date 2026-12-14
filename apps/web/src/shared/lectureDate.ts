@@ -22,3 +22,18 @@ export function formatLectureDate(date: string, locale: Locale) {
     timeZone: "UTC",
   }).format(parsed);
 }
+
+/** The calendar day (YYYY-MM-DD) of an ISO timestamp in `timeZone`; a bare date or an
+ * unparsable value is returned unchanged. */
+export function localDay(ts: string, timeZone: string) {
+  const parsed = new Date(ts);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(ts) || Number.isNaN(parsed.getTime())) return ts;
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(parsed);
+  const part = (type: string) => parts.find((p) => p.type === type)?.value;
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}

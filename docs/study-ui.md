@@ -275,7 +275,8 @@ started_at,ends_at,submitted_at,finished_at,now,gating,exam_conditions_until`.
   `self_graded.{passes,verified_passes,unverified_passes}`, `calibration[{confidence,rated,
 verified,unverified,full_credit}]` and `offloading.{attempts_committed,assisted_attempts,
 solution_or_worked_step_before_attempt}`. Error rows use `attempt_id,item_id,concept_ids,
-ts,named_error,error_severity,verified,corrected` and link to attempts.
+ts,named_error,error_severity,verified,corrected` and link to attempts. Show each row's day in
+  the plan's time zone and whether its correction is done, not yet right (`false`) or open.
   Show all three self-graded counts. Verified and unverified passes sum to total passes.
   Withheld error rows and diagnostic predictions hide the error or outcome.
 - `diagnostics` supplies `log_loss.{fsrs,elo}` and `predictions[{model,attempt_id,key,ts,p,outcome}]`.
