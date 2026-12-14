@@ -153,3 +153,17 @@ def test_a_failed_edges_batch_is_retried_in_halves_and_recorded() -> None:
     assert len(runner.meter.errors) == 1 and "c0" in runner.meter.errors[0]
     with pytest.raises(ModelExecutionError):
         asyncio.run(propose_edges(_Runner({}, broken="c0"), _listing(1)))
+
+
+def test_grounded_criteria_reject_garbled_pdf_symbols() -> None:
+    from lecturepilot.study.ingest.ground import GroundedOut, _no_glyphs
+
+    def out(text: str) -> GroundedOut:
+        criterion = {"text": text, "points": 1, "check": "reasoning", "facet": "recall"}
+        return GroundedOut.model_validate(
+            {"criteria": [{**criterion, "required": True}], "changes": []}
+        )
+
+    with pytest.raises(ValueError, match="garbled PDF symbol"):
+        _no_glyphs(None)(out("Definiert den Ereignisraum als a9 = {...}"))
+    _no_glyphs(None)(out(r"Definiert den Ereignisraum als \(\Omega\); Code `ax.plot(x, y1)`"))

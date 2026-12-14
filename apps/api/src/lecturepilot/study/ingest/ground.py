@@ -11,6 +11,7 @@ without anchored pages keeps its draft. A failed call keeps the draft too.
 from __future__ import annotations
 
 import asyncio
+import re
 
 from lecturepilot.study.ingest.artifacts import artifact_key, language_line
 from lecturepilot.study.ingest.calls import Output, parser, schema
@@ -39,10 +40,30 @@ INSTRUCTIONS = f"""You check the grading criteria of one task against how this c
   course (for example a textbook definition the course states differently) so that it
   matches the course. Drop a requirement the task does not ask for; add none beyond it.
 - Where the excerpts say nothing about a criterion, keep it as it is.
+- The excerpts are text extracted from PDFs: Greek letters and math symbols may come out
+  garbled (for example "a9" for Omega or "b5" for mu). Never copy such fragments; write the
+  symbol the course means in LaTeX.
 - changes: one short line per criterion you rewrote or dropped, saying what the course
   states instead; empty when nothing changed.
 The criteria follow the same rules as when they were written:
 {CRITERIA_RULES}"""
+
+
+GLYPH = re.compile(r"(?<![\w\\])[a-f][0-9](?![\w])")  # a PDF symbol-font code, e.g. "a9"
+
+
+def _no_glyphs(points: float | None):
+    base = check_criteria(points)
+
+    def check(output: GroundedOut) -> None:
+        base(output)
+        for c in output.criteria:
+            if fragment := GLYPH.search(re.sub(r"`[^`]*`", "", c.text)):
+                raise ValueError(
+                    f"{fragment.group()!r} looks like a garbled PDF symbol; write it in LaTeX"
+                )
+
+    return check
 
 
 class GroundedOut(Output):
@@ -108,9 +129,12 @@ async def _ground(job: Job, draft: Draft, draft_criteria: dict, excerpts: str) -
         context="How this course teaches the task's topics:\n" + excerpts,
         prompt="\n".join(lines),
         schema=schema(GroundedOut),
-        validate=parser(GroundedOut, check_criteria(points)),
+        validate=parser(GroundedOut, _no_glyphs(points)),
         max_tokens=8_000,
         tier="utility",
     )
     key = artifact_key("ground", GROUND_PROMPT, draft.id, draft.task, draft_criteria, excerpts)
-    return (await job.runner.call(request, key))["output"]
+    # A saved result that fails a newer check (e.g. a garbled symbol) is redone; if the redo
+    # fails, it is kept only when it still passes the criteria checks.
+    lenient = parser(GroundedOut, check_criteria(points))
+    return (await job.runner.call(request, key, tolerate=lenient))["output"]
