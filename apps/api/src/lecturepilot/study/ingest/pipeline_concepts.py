@@ -14,7 +14,7 @@ from lecturepilot.study.ingest.assemble_concepts import (
 from lecturepilot.study.ingest.assemble_items import is_applied
 from lecturepilot.study.ingest.candidates import extract_candidates
 from lecturepilot.study.ingest.edges import propose_edges
-from lecturepilot.study.ingest.gap_checks import needed_forms
+from lecturepilot.study.ingest.gap_checks import GAP_SLOTS, needed_forms, top_up
 from lecturepilot.study.ingest.gaps import fill_gap
 from lecturepilot.study.ingest.jobs import Job, bounded, finish_steps, unit
 from lecturepilot.study.ingest.merge import merge_candidates
@@ -197,11 +197,15 @@ async def fill_gaps(job: Job, concepts: list[ResolvedConcept], items: list[Item]
         )
         summary = {"title": concept.title, "summary": concept.summary, "kind": concept.kind}
         result = await unit(
-            job, "gaps", None, lambda: fill_gap(job.runner, summary, excerpts, slots, job.language)
+            job,
+            "gaps",
+            None,
+            lambda: fill_gap(job.runner, summary, excerpts, GAP_SLOTS, job.language),
         )
         if result is None:
             return
-        job.harvest.gaps[concept.id] = {"result": result, "anchors": anchors}
+        kept = {**result, "items": top_up(result["items"], slots)}
+        job.harvest.gaps[concept.id] = {"result": kept, "anchors": anchors}
         for _, reasons in result["hidden"]:
             job.harvest.report["hidden_gap_items"].append(
                 {"concept_id": concept.id, "reason": "; ".join(reasons)}

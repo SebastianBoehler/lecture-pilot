@@ -13,9 +13,9 @@ def primary():
 
 def test_unset_tiers_preserve_explicit_primary_model(primary, monkeypatch):
     monkeypatch.delenv("LECTUREPILOT_UTILITY_MODEL", raising=False)
-    monkeypatch.delenv("LECTUREPILOT_CRITIC_MODEL", raising=False)
+    monkeypatch.delenv("LECTUREPILOT_REVIEW_MODEL", raising=False)
     assert workload_settings(primary, "utility") is primary
-    assert workload_settings(primary, "critic") is primary
+    assert workload_settings(primary, "review") is primary
 
 
 def test_utility_model_requires_allowlist_and_its_own_credential(primary, monkeypatch):
@@ -31,11 +31,11 @@ def test_utility_model_requires_allowlist_and_its_own_credential(primary, monkey
     assert workload_settings(primary, "utility").model == "gemini/utility"
 
 
-def test_critic_tier_selects_only_the_configured_model(primary, monkeypatch):
-    monkeypatch.setenv("LECTUREPILOT_CRITIC_MODEL", "openai/critic")
-    monkeypatch.setenv("LECTUREPILOT_ALLOWED_MODELS", "openai/main,openai/critic")
+def test_review_tier_selects_only_the_configured_model(primary, monkeypatch):
+    monkeypatch.setenv("LECTUREPILOT_REVIEW_MODEL", "openai/review")
+    monkeypatch.setenv("LECTUREPILOT_ALLOWED_MODELS", "openai/main,openai/review")
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-    assert workload_settings(primary, "critic").model == "openai/critic"
+    assert workload_settings(primary, "review").model == "openai/review"
 
 
 def test_routes_pick_a_tier_model_and_effort_that_env_can_override(monkeypatch):

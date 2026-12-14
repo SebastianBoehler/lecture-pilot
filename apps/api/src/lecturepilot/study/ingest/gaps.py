@@ -79,6 +79,7 @@ async def fill_gap(
         prompt="Slots: " + ", ".join(f"{n + 1}. {s}" for n, s in enumerate(slots)),
         schema=schema(GapItemsOut),
         validate=parser(GapItemsOut, check),
+        tier="authoring",
     )
     key = artifact_key("gaps", GAP_PROMPT, context, slots)
     items = (await runner.call(base, key))["output"]["items"]
@@ -114,7 +115,7 @@ async def _critic(runner: StepRunner, context: str, items: list[dict]) -> list[d
         schema=schema(CriticOut),
         validate=parser(CriticOut, check),
         max_tokens=4_000,
-        tier="critic",
+        tier="review",
     )
     key = artifact_key("gap-critic", CRITIC_PROMPT, context, items)
     return (await runner.call(request, key))["output"]["verdicts"]
@@ -137,6 +138,7 @@ async def _repair(runner, context, items, flagged, details, slots) -> list[dict]
         prompt=prompt + "\nSlots: " + ", ".join(wanted),
         schema=schema(GapItemsOut),
         validate=parser(GapItemsOut, check),
+        tier="authoring",
     )
     key = artifact_key("gap-repair", REPAIR_PROMPT, context, prompt)
     return (await runner.call(request, key))["output"]["items"]

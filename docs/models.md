@@ -9,9 +9,8 @@ passes the task's quality bar on a real course. An environment variable override
 | Tier        | Calls                                               |
 | ----------- | --------------------------------------------------- |
 | `grading`   | rubric grading of a committed answer                |
-| `authoring` | lessons and their one repair                        |
-| `review`    | the check of every lesson (gpt-6.3-astra, medium)   |
-| `critic`    | the generated-item gap critic                       |
+| `authoring` | lessons, generated items and their one repair       |
+| `review`    | the check of every lesson and generated item        |
 | `utility`   | roles, criteria, grounding, tagging, hints, posters |
 | (base)      | extraction, concepts, edges, tutor and the rest     |
 

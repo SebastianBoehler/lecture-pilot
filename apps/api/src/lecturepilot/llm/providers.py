@@ -73,7 +73,6 @@ def allowed_models() -> frozenset[str]:
 
 TIER_MODELS = {
     "utility": "LECTUREPILOT_UTILITY_MODEL",
-    "critic": "LECTUREPILOT_CRITIC_MODEL",
     "authoring": "LECTUREPILOT_AUTHORING_MODEL",
     "grading": "LECTUREPILOT_GRADING_MODEL",
     "review": "LECTUREPILOT_REVIEW_MODEL",
@@ -92,7 +91,6 @@ ROUTES: dict[str, dict[str, tuple[str, str]]] = {
     "openai/gpt-5.6-luna": _OPENAI_ROUTES,
     "anthropic/claude-sonnet-5-5": {
         "utility": ("anthropic/claude-haiku-5-5", "low"),
-        "critic": ("anthropic/claude-opus-5-5", "high"),
         "authoring": ("anthropic/claude-opus-5-5", "high"),
         "grading": ("anthropic/claude-opus-5-5", "low"),
         "review": ("anthropic/claude-opus-5-5", "high"),

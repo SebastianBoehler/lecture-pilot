@@ -22,7 +22,7 @@ def anthropic_settings(monkeypatch):
 def test_anthropic_tiers_and_sampling(monkeypatch):
     settings = anthropic_settings(monkeypatch)
     assert workload_settings(settings, "utility").model == "anthropic/claude-haiku-5-5"
-    for tier in ("critic", "authoring"):
+    for tier in ("review", "authoring"):
         assert workload_settings(settings, tier).model == "anthropic/claude-opus-5-5"
     for model in ("openai/o3", "openrouter/anthropic/claude-opus-5-5", settings.model):
         options = native_model_settings(

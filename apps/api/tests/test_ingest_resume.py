@@ -67,7 +67,12 @@ async def test_adding_a_sheet_runs_only_affected_steps(course):
     after = await service.knowledge_snapshot(course_id)
     assert after.revision != before.revision
     assert {c.id for c in after.concepts} == {c.id for c in before.concepts}
-    assert len(after.items) == len(before.items) + 1
+    authentic = [i for i in after.items if i.origin != "generated"]
+    assert len(authentic) == len([i for i in before.items if i.origin != "generated"]) + 1
+    # the new authentic item retires a generated one of its concept; none is regenerated
+    assert {i.id for i in after.items if i.origin == "generated"} < {
+        i.id for i in before.items if i.origin == "generated"
+    }
 
 
 async def test_new_teaching_material_merges_incrementally_with_stable_ids(course):

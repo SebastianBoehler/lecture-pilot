@@ -3,8 +3,8 @@
 
 Copies the folder's supported files into a fresh, private workspace (a temporary directory
 unless --workspace is given), runs the full ingestion workflow with the configured provider
-(LECTUREPILOT_MODEL plus its API key, optionally LECTUREPILOT_UTILITY_MODEL and
-LECTUREPILOT_CRITIC_MODEL) and prints coverage, counts, calls and tokens. No course text is
+(LECTUREPILOT_MODEL plus its API key, optionally LECTUREPILOT_<TIER>_MODEL overrides)
+and prints coverage, counts, calls and tokens. No course text is
 printed. Re-running with the same --workspace resumes from saved artifacts.
 
     PYTHONPATH=apps/api/src python scripts/ingest_smoke.py local-course-materials/<course> \

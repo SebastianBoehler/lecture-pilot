@@ -68,11 +68,30 @@ def check_gap_item(item: dict, excerpt_ids: set[str]) -> list[str]:
     return problems
 
 
-def needed_forms(authentic: int, applied: int) -> list[str]:
-    """Slots to fill: up to two items per concept and at least one applied item."""
-    slots: list[str] = []
-    if applied == 0:
-        slots.append("applied")
-    while authentic + len(slots) < 2:
-        slots.insert(0, "recall_or_explain")
-    return slots
+TARGET_ITEMS = 4  # a first problem, a one-sleep check, a delayed check, a spare after a miss
+TARGET_APPLIED = 2  # delayed mastery needs an applied pass; exams ask for applied work
+
+
+# Every concept short of items gets the same generated set, so new authentic items retire
+# generated ones instead of regenerating them (`top_up`).
+GAP_SLOTS = ["recall_or_explain"] * (TARGET_ITEMS - TARGET_APPLIED) + ["applied"] * TARGET_APPLIED
+
+
+def needed_forms(have: int, applied: int) -> list[str]:
+    """Slots to fill, easier first: up to TARGET_ITEMS per concept, TARGET_APPLIED applied."""
+    applied_slots = max(0, TARGET_APPLIED - applied)
+    recall_slots = max(0, TARGET_ITEMS - have - applied_slots)
+    return ["recall_or_explain"] * recall_slots + ["applied"] * applied_slots
+
+
+def top_up(visible: list, needed: list[str]) -> list:
+    """The generated `[slot, item]` pairs that fill `needed`, first matching GAP_SLOTS slot each
+    (a hidden item leaves its slot empty)."""
+    kept, used = [], set()
+    for kind in needed:
+        for slot, item in visible:
+            if slot not in used and GAP_SLOTS[slot] == kind:
+                kept.append([slot, item])
+                used.add(slot)
+                break
+    return sorted(kept, key=lambda pair: pair[0])

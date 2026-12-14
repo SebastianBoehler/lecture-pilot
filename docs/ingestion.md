@@ -24,7 +24,7 @@ a crash or after adding files only performs missing calls.
 | 5c edges      | concept list                                                             | `edges`: every concept answered (batches of 40, list in teaching order), prerequisites and confusables; backward edges first, then deterministic DAG check                                                                                                                                                                                                          |
 | 5d tag        | ≤10 items                                                                | `tag`: 1–3 concepts per item from visible text plus the course abbreviations it uses; a rejected batch is retried item by item                                                                                                                                                                                                                                      |
 | 5e ground     | open authentic item with generated criteria                              | `ground` (`ground-v1`): the draft criteria checked against the open teaching pages anchored to the item's tagged concepts; the course's definitions, terms and notation win; sealed items are never grounded; a failed call keeps the draft                                                                                                                         |
-| 6 gaps        | concept lacking items                                                    | `gaps`, one `gap-critic`, at most one `gap-repair`                                                                                                                                                                                                                                                                                                                  |
+| 6 gaps        | concept with fewer than 4 items or 2 applied ones                        | `gaps`, one `gap-critic`, at most one `gap-repair`                                                                                                                                                                                                                                                                                                                  |
 
 Course abbreviations (`glossary.py`) are read deterministically from open concept sources, never
 sealed material: a definition such as `Verteilungsdichtefunktion (VDF)` lets criteria and tag calls
@@ -44,6 +44,12 @@ cited page), DAG quarantine of cycle-closing edges with the cycle as reason, exa
 gap checks (anchors cite provided excerpts, criterion points sum to item points, MCQ has one
 key among ≥2 distinct choices, numeric answers parse) and item revisions.
 
+**Item supply** (`gap_checks.py`). Every concept should hold 4 items, 2 of them applied: a
+first problem, a one-sleep check, a delayed check and a spare after a miss. A concept short of
+that gets one fixed generated set (2 recall/explain, 2 applied, written by the authoring tier
+and checked by the review tier); only the slots it still lacks are used, so a later authentic
+item retires a generated one instead of regenerating the set.
+
 Concept titles and summaries (candidates, merge) and generated items (gaps, repair) are written in
 the course language whatever the source's language, with an established source term once in
 parentheses; the language is part of their artifact keys. Task stems stay verbatim.
@@ -59,7 +65,7 @@ show (else the form's default facet), a final expression the bounded math parser
 read is dropped (never `sympify` or `eval` on text), an unreadable reference unit is kept
 and defers its result criterion to the grader (a bare number never passes), and a rubric with no
 required criterion counts every criterion as required. Generated gap items
-(`gaps-v2`) carry the same metadata.
+(`gaps-v3`) carry the same metadata.
 
 **Coverage.** Every window must list each owned page with item, solution or concept labels or
 a no-item reason; otherwise the output is rejected. `materials.json` stores the coverage per
@@ -140,8 +146,8 @@ and tutor tools and refuses sealed and solution files.
 Production uses `NativeIngestModel(settings, recorder)`, which sends instructions, course
 context, a cache point, the call prompt and page PNGs through the metered gateway
 (`ingest.<step>` in `model-usage.jsonl`). Utility calls (`role`, `criteria`, `tag`) honour
-`LECTUREPILOT_UTILITY_MODEL`; the critic honours `LECTUREPILOT_CRITIC_MODEL` (see
-[Model routing](models.md)).
+`LECTUREPILOT_UTILITY_MODEL`; generated items and their repair use the authoring tier, their
+critic the review tier (see [Model routing](models.md)).
 
 ## Live smoke run
 

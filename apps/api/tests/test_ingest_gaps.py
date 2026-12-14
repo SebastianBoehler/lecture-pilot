@@ -40,12 +40,13 @@ def test_checks_catch_each_contract_violation():
     ]
 
 
-def test_slots_request_two_items_and_one_applied():
-    assert needed_forms(0, 0) == ["recall_or_explain", "applied"]
-    assert needed_forms(1, 0) == ["applied"]
-    assert needed_forms(1, 1) == ["recall_or_explain"]
-    assert needed_forms(3, 0) == ["applied"]
-    assert needed_forms(2, 1) == []
+def test_slots_fill_each_concept_to_four_items_two_applied():
+    assert needed_forms(0, 0) == ["recall_or_explain"] * 2 + ["applied"] * 2
+    assert needed_forms(1, 0) == ["recall_or_explain", "applied", "applied"]
+    assert needed_forms(2, 1) == ["recall_or_explain", "applied"]
+    assert needed_forms(3, 0) == ["applied", "applied"]
+    assert needed_forms(3, 2) == ["recall_or_explain"]
+    assert needed_forms(4, 2) == []
 
 
 @pytest.fixture
@@ -95,3 +96,12 @@ async def test_passing_items_need_no_repair(runner):
     step_runner, model = runner({"gaps": gaps, "gap-critic": critic, "gap-repair": repair})
     result = await fill_gap(step_runner, CONCEPT, {"E1": "excerpt"}, ["applied"])
     assert model.steps() == ["gaps", "gap-critic"] and len(result["items"]) == 1
+
+
+def test_top_up_keeps_the_first_generated_item_of_each_needed_kind():
+    from lecturepilot.study.ingest.gap_checks import top_up
+
+    visible = [[0, "r0"], [1, "r1"], [3, "a3"]]  # slot 2 (applied) was hidden
+    assert top_up(visible, ["recall_or_explain", "applied", "applied"]) == [[0, "r0"], [3, "a3"]]
+    assert top_up(visible, ["applied"]) == [[3, "a3"]]
+    assert top_up(visible, []) == []
