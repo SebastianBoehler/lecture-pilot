@@ -10,6 +10,7 @@ No tools.
 
 from __future__ import annotations
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
@@ -209,5 +210,9 @@ def _quoted(quote: str | None, submitted: list[str]) -> bool:
     return any(needle in _norm(field) for field in submitted if field.strip())
 
 
+MATH_DELIMITERS = re.compile(r"\\[()\[\]]|\$+")
+
+
 def _norm(text: str) -> str:
-    return " ".join(text.split()).casefold()
+    """Whitespace, case and math delimiters (`\\(`, `\\[`, `$`) never decide a match."""
+    return " ".join(MATH_DELIMITERS.sub(" ", text).split()).casefold()

@@ -100,3 +100,15 @@ def test_quotes_may_cite_the_chosen_option_the_final_answer_or_the_step_order():
     assert "B: integrate" in ordered.prompt
     located = ordered.validate({"verdicts": verdicts(True, "integrate"), **OUT})
     assert outcomes(located) == [("met", "quote")] * 2
+
+
+def test_a_quote_locates_math_whatever_its_delimiters():
+    """Models quote display math as inline math (or drop the delimiters): a correct formula
+    the learner wrote must still count as located, never become `unclear`."""
+    item = numeric(("k1", "k2")).model_copy(update={"form": "free_response"})
+    typed = StoredAnswer(markdown="Mittel:\n\\[\\hat\\mu=\\frac1n\\sum_i X_i.\\]\nund $$S^2$$")
+    check = grade_call(item, typed, []).validate
+    for quote in ("\\(\\hat\\mu=\\frac1n\\sum_i X_i\\)", "\\hat\\mu=\\frac1n\\sum_i X_i", "$S^2$"):
+        assert outcomes(check({"verdicts": verdicts(True, quote), **OUT})) == [("met", "quote")] * 2
+    elsewhere = check({"verdicts": verdicts(True, "\\(\\hat\\sigma\\)"), **OUT})
+    assert outcomes(elsewhere) == [("unclear", "judgement")] * 2
