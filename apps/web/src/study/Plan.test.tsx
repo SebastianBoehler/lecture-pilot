@@ -1,6 +1,14 @@
 import { expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
-import { cid, root, open, attempt, entry as resume, allocation as dayPlan } from "./testStudy";
+import {
+  cid,
+  root,
+  open,
+  attempt,
+  mock,
+  entry as resume,
+  allocation as dayPlan,
+} from "./testStudy";
 const entry = { ...resume, reason: "SECRET method" };
 const allocation = {
   ...dayPlan,
@@ -163,7 +171,6 @@ it("opens only the assigned worked example before issuing the target", async () 
 });
 it.each([
   ["lesson", "/lessons/c"],
-  ["mock", "/exam"],
   ["sealed_mock", "/exam"],
   ["error_review", "/attempts/a"],
 ])("navigates %s without issuing a new attempt", async (kind, destination) => {
@@ -194,6 +201,38 @@ it.each([
     ([url, init]) => init?.method === "POST" && !String(url).endsWith("/mocks/preview"),
   );
   expect(issued).toEqual([]);
+});
+it("starts a planned exam with the plan's own problems in one step", async () => {
+  let created: unknown;
+  const { click } = open(root, (url, method, body) => {
+    if (url === "/study/today")
+      return {
+        courses: [
+          {
+            ...allocation,
+            entries: [
+              {
+                ...entry,
+                kind: "mock",
+                mode: "mock",
+                text: { code: "mock", params: { minutes: 25 } },
+              },
+            ],
+          },
+        ],
+      };
+    if (url === "/study/mocks" && method === "POST") {
+      created = body;
+      return mock;
+    }
+    return mock;
+  });
+  await click("Start exam");
+  expect(created).toEqual({
+    entry_id: "1",
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  });
+  expect(window.location.pathname).toBe(root + "/mocks/m");
 });
 it("collapses set resumes and never issues their questions as practice", async () => {
   const { click, fetch } = open(

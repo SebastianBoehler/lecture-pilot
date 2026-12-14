@@ -229,7 +229,9 @@ outcome, error, dispute_allowed`. Only `dispute_allowed: true` offers **Dispute 
   5–600 whole minutes. Mock and worksheet creation and worked example reads use the
   same browser timezone as Today. Ordinary mocks accept `concept_ids`
   and `include_generated`. Starting a reserved paper outside its planned window requires
-  explicit confirmation and `outside_window_ok: true`.
+  explicit confirmation and `outside_window_ok: true`. A planned `mock` entry on Today
+  starts in one step: POST `mocks` with `{entry_id, timezone}` and open the returned mock
+  (no setup screen); a `sealed_mock` entry opens the exam tab for its confirmation.
 - GET `mocks` returns `{mocks:[...],reserved_paper}`. Offer the reserved paper only for `available`. The client reads `mock_id,kind,delivery,timed,
 started_at,ends_at,submitted_at,finished_at,now,gating,exam_conditions_until`.
   Recheck on window focus and when the server's exam conditions expire.

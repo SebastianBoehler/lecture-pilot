@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { usePlanText } from "../i18n/planNotes";
 import type { Go } from "../shell/appRoute";
-import { write } from "./api";
+import { study, write } from "./api";
 import { IssueProblem } from "./IssueProblem";
 import { takeContinue } from "./continueFlag";
 import { PlanSets, setMode } from "./PlanSets";
@@ -92,6 +92,11 @@ function Next({
       if (!result.entries.length) void refresh();
     },
   });
+  const exam = useMutation({
+    mutationFn: (e: Entry) =>
+      write<{ mock_id: string }>(study(cid) + "/mocks", { entry_id: e.entry_id, timezone: zone() }),
+    onSuccess: (m) => go({ view: "mock", courseId: cid, mockId: m.mock_id }),
+  });
   const entry = action?.beyond_today
     ? more.data?.entries[0]
     : [...day.entries, ...day.pending].find((x) => x.entry_id === action?.entry_id);
@@ -112,8 +117,8 @@ function Next({
       });
     if (e.kind === "lesson")
       return go({ view: "lesson", courseId: cid, conceptId: e.concept_ids[0] });
-    if (e.kind === "mock" || e.kind === "sealed_mock")
-      return go({ view: "course", courseId: cid, tab: "exam" });
+    if (e.kind === "mock") return exam.mutate(e); // the plan's own problems, no setup
+    if (e.kind === "sealed_mock") return go({ view: "course", courseId: cid, tab: "exam" });
     if (e.kind === "error_review" && !e.mode)
       return go({ view: "attempt", courseId: cid, attemptId: e.attempt_ids[0] });
     if (e.mode && !setMode(e.mode))
@@ -134,11 +139,13 @@ function Next({
           ? c("Start check", "Einstufung starten")
           : entry?.kind === "lesson" || entry?.text.code === "learn_lesson"
             ? c("Read lesson", "Lektion lesen")
-            : entry?.kind === "mock" || entry?.kind === "sealed_mock"
-              ? c("Open exams", "Prüfungen öffnen")
-              : entry?.worked_example_item_id
-                ? c("Study example", "Beispiel ansehen")
-                : c("Start practice", "Übung starten");
+            : entry?.kind === "mock"
+              ? c("Start exam", "Prüfung starten")
+              : entry?.kind === "sealed_mock"
+                ? c("Open exams", "Prüfungen öffnen")
+                : entry?.worked_example_item_id
+                  ? c("Study example", "Beispiel ansehen")
+                  : c("Start practice", "Übung starten");
   function launch() {
     if (action?.mock_id) return go({ view: "mock", courseId: cid, mockId: action.mock_id });
     if (action?.worksheet_id) return go({ view: "worksheet", worksheetId: action.worksheet_id });
@@ -244,7 +251,7 @@ function Next({
       </>
     );
   const bar = !example && (
-    <StartBar day={day} disabled={issue.isPending} start={launch} label={label} />
+    <StartBar day={day} disabled={issue.isPending || exam.isPending} start={launch} label={label} />
   );
   return (
     <>
@@ -277,6 +284,7 @@ function Next({
           </Suspense>
         )}
         <IssueProblem error={issue.error} cid={cid} go={go} />
+        <Problem error={exam.error} retry={() => refresh()} />
         {global && bar /* home: the next action sits right under its card, above the fold */}
         {below}
       </div>
