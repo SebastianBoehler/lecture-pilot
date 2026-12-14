@@ -20,9 +20,9 @@ from lecturepilot.study.ingest.notation import bare_latex
 from lecturepilot.study.ingest.page_store import read_page_text
 from lecturepilot.study.ingest.paths import KnowledgePaths
 
-CRITERIA_PROMPT = "criteria-v2"
+CRITERIA_PROMPT = "criteria-v3"
 # Unreferenced tasks get their own version so adding source context re-derives only them.
-UNREFERENCED_PROMPT = "criteria-unreferenced-v3"
+UNREFERENCED_PROMPT = "criteria-unreferenced-v4"
 SOURCE_LIMIT = 6_000
 
 INSTRUCTIONS = """You write grading criteria (idea units) for one exam-style task.
@@ -43,7 +43,11 @@ INSTRUCTIONS = """You write grading criteria (idea units) for one exam-style tas
   (why or how: mechanism, justification), apply (carry out a method on this task), transfer
   (use an idea in a context the task explicitly changes), discriminate (choose which concept
   or method applies, or tell confusable ones apart).
-- required: false only for parts the task marks optional or as a bonus.
+- Require only what the task's wording asks for: the asked result, and the working or
+  justification only when the task asks for it ("zeigen", "begründen", "herleiten", "mit
+  Rechenweg", "explain", ...) or the points show it is expected. Context, extra examples,
+  related formulas or remarks the reference adds beyond that are required: false or left out.
+- required: false also for parts the task marks optional or as a bonus.
 - Write every formula or symbol with sub/superscripts as LaTeX inside \\( ... \\), for example
   \\(p_{ij}(t)\\) or \\(E[W] = \\frac{E[X_W]}{\\lambda}\\); never leave LaTeX outside them."""
 

@@ -184,8 +184,8 @@ numeric_answer, ordering_solution` in its reveal object. The UI uses `self_mark`
 max_score, named_error, error_severity, correction_hint, uncertain, disputed, verified,
 outcome, error, dispute_allowed`. Only `dispute_allowed: true` offers **Dispute grade**.
   Match verdicts to criterion text by ID. Display `met`, `unmet`, `unclear` (couldn’t
-  verify) and `not_elicited` (not assessed) separately. An unclear required criterion
-  withholds evidence. Show supporting quotes and number the photos from one.
+  verify) and `not_elicited` (not asked by the task, no effect on the pass) separately. An
+  unclear required criterion withholds evidence. Show supporting quotes and number the photos from one.
   Severity is `minor|major|conceptual`. Poll `pending`, retry `failed` via
   `regrade`. With `withheld: true`, say that the grade appears after the learner's mark, without any grade, error,
   correction or verdict. Set totals and concept scores wait for all marks. After grading,

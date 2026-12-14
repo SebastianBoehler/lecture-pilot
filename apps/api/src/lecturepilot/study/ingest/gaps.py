@@ -15,7 +15,7 @@ from lecturepilot.study.ingest.calls import Output, StepRunner, parser, schema
 from lecturepilot.study.ingest.gap_checks import GapItemsOut, check_gap_item
 from lecturepilot.study.ingest.model_client import ModelRequest
 
-GAP_PROMPT = "gaps-v2"
+GAP_PROMPT = "gaps-v3"
 CRITIC_PROMPT = "gap-critic-v1"
 REPAIR_PROMPT = "gap-repair-v1"
 
@@ -24,6 +24,8 @@ INSTRUCTIONS = """You write practice items for one course concept, grounded only
   student must solve (free_response, derivation or numeric); "recall_or_explain" means a
   recall, explain or mcq item.
 - Stems never reveal the answer or the method's name when that is the point being tested.
+- The stem states everything a full answer must contain (e.g. "mit Rechenweg", "begründen
+  Sie", "an einem Beispiel"); criteria check only what the stem asks for.
 - reference: a complete model solution. criteria: idea units a grader can check, points
   summing to the item's points; check "result" only for the final answer an answer key
   decides (else "reasoning"); facet: recall, explain, apply, transfer (only for a context

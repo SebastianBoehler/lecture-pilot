@@ -136,6 +136,19 @@ def test_unclear_required_evidence_withholds_credit_but_keeps_decided_criteria()
     assert record.criterion_outcomes == {"k1": "met", "k2": "unclear"}
 
 
+def test_a_criterion_the_task_never_asked_for_does_not_block_the_pass():
+    kb = knowledge([concept("a")], [item("i1", ["a"], criteria=("k1", "k2"))])
+    stream = Stream()
+    stream.attempt("x", "i1", T0, outcomes={"k1": "met", "k2": "not_elicited"})
+    stream.attempt(
+        "y", "i1", T0.replace(hour=11), outcomes={"k1": "not_elicited", "k2": "not_elicited"}
+    )
+    state = replay(stream.events, kb, T0.replace(hour=12))
+    assert state.attempt("x").outcome == "passed"
+    assert state.attempt("y").outcome == "unverified"
+    assert state.concepts["a"].state == "independent_once"
+
+
 def test_an_unclear_criterion_never_disputes_a_self_mark():
     from lecturepilot.study.events import SelfMarked
 

@@ -50,7 +50,9 @@ class GradeOut(_Out):
 INSTRUCTIONS = """You grade one learner answer against the item's rubric (idea units).
 - Judge exactly the criteria you are asked to judge, each once. outcome: met only if the
   answer clearly shows that idea unit; unmet if it is missing or wrong; unclear if you cannot
-  tell; not_elicited if the task as given never asked for it.
+  tell; not_elicited if the task as given never asked for it (the rubric demands more than
+  the task's wording: a further purpose, example or formula the task did not request). A
+  not_elicited criterion neither earns nor costs credit.
 - Locate every met judgement: quote the shortest phrase of the typed answer that shows it,
   or for a handwritten answer give region {image: 0-based image index, box: [x0, y0, x1, y1]
   as fractions of the image, or null}. Unlocated judgements earn no credit.

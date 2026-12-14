@@ -16,10 +16,11 @@
   judgement only"): it schedules practice but is never independent evidence. An owner-only
   verdict that credits nothing stays a failure.
 - Criterion outcomes are `met | unmet | unclear | not_elicited`. Only decided criteria (met or
-  unmet) can disagree with the owner side. All required criteria met -> passed; a required
-  criterion unmet -> partial or failed; otherwise (a required criterion unclear or not
-  elicited) the attempt stays unverified ("unclear evidence") while its decided criteria keep
-  their outcomes for criterion-level credit.
+  unmet) can disagree with the owner side. A required criterion the task never asked for
+  (not elicited) drops out of the decision. A required criterion unmet -> partial or failed;
+  every remaining required criterion met (at least one) -> passed; otherwise (one unclear, or
+  none asked) the attempt stays unverified ("unclear evidence") while its decided criteria
+  keep their outcomes for criterion-level credit.
 The verdict timeline records when each outcome became known, for prefix-honest diagnostics.
 """
 
@@ -276,10 +277,11 @@ def _score(
     met = frozenset(i for i, o in outcomes.items() if o == "met")
     required = item.private.required_ids()
     unmet = {i for i in required if outcomes[i] == "unmet"}
+    asked = {i for i in required if outcomes[i] != "not_elicited"}
     reason = None
     if unmet:
         outcome = "partial" if met & required else "failed"
-    elif met >= required:
+    elif asked and met >= asked:
         outcome = "passed"
     else:
         outcome, reason = "unverified", UNCLEAR

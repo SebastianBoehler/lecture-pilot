@@ -90,7 +90,8 @@ a distinct item one sleep after step 1, with at least one of the two applied/exa
 Credit only what was tested (`credit.py`): each criterion credits its mapped concept (else all
 the item's concepts) under its facet (`recall, explain, apply, transfer, discriminate`). A
 group passes when all its required criteria are met, fails when any is unmet, and gives no
-observation while one is `unclear` or `not_elicited`. Concept and (concept, facet) tracks run
+observation while one is `unclear`; a required criterion the task never asked for
+(`not_elicited`) drops out of the decision. Concept and (concept, facet) tracks run
 the same state machine; attempts graded before rubrics were bound replay as facet `unknown`.
 
 Rules: a pass needs a grade that is not `uncertain` and not disputed (owner/model disagreement

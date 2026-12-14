@@ -3,8 +3,9 @@
 Each criterion credits its mapped concept (else every concept of the item) under its facet.
 A group of criteria (one concept, or one concept and facet) passes when all its required
 criteria are met, fails when any required criterion is unmet, and yields no observation while
-a required criterion is unclear or not elicited. A group of only optional criteria can pass
-but never fail. Attempts issued before rubrics were bound (`grader_policy` missing) replay
+a required criterion is unclear. A required criterion the task never asked for (not elicited)
+drops out; a group left with no asked required criterion yields no observation. A group of
+only optional criteria can pass but never fail. Attempts issued before rubrics were bound (`grader_policy` missing) replay
 with facet `unknown`: their demand was never recorded, so no facet is inferred from a tag.
 """
 
@@ -83,12 +84,13 @@ def _decide(groups: dict) -> dict:
     decided = {}
     for key, group in groups.items():
         required = [outcome for criterion, outcome in group if criterion.required]
-        if required:
-            if "unmet" in required:
+        asked = [outcome for outcome in required if outcome != "not_elicited"]
+        if asked:
+            if "unmet" in asked:
                 decided[key] = False
-            elif all(o == "met" for o in required):
+            elif all(o == "met" for o in asked):
                 decided[key] = True
-        elif any(outcome == "met" for _, outcome in group):
+        elif not required and any(outcome == "met" for _, outcome in group):
             decided[key] = True
     return decided
 
