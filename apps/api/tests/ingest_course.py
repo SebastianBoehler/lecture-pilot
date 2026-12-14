@@ -150,6 +150,27 @@ def criteria(request):
     }
 
 
+def ground(request):
+    """Rewrites the key idea in the course's own words when an excerpt defines it."""
+    rules = re.findall(r"- \[([\d.]+) P, (\w+), (\w+), required=(\w+)\] (.+)", request.prompt)
+    taught = re.search(r"CONCEPT: [^.]+\. ([^\n]+)", request.context)
+    out, changes = [], []
+    for points, check, facet, required, text in rules:
+        if taught and text == "States the key idea":
+            text = f"States the key idea as the course defines it: {taught.group(1)}"
+            changes.append("course definition")
+        out.append(
+            {
+                "text": text,
+                "points": float(points),
+                "check": check,
+                "facet": facet,
+                "required": required == "True",
+            }
+        )
+    return {"criteria": out, "changes": changes}
+
+
 def candidates(request):
     pages, owned = _pages(request.prompt), _owned(request.prompt)
     found, coverage = [], []
@@ -267,6 +288,7 @@ HANDLERS = {
     "merge": merge,
     "edges": edges,
     "tag": tag,
+    "ground": ground,
     "gaps": gaps,
     "gap-critic": critic,
     "gap-repair": repair,

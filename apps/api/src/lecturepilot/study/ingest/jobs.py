@@ -26,6 +26,7 @@ def new_report() -> dict:
         "rejected_anchors": [],
         "quarantined_edges": [],
         "generated_criteria": [],
+        "grounded_criteria": [],
         "unpaired_solutions": [],
     }
 

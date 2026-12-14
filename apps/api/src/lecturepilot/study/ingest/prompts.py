@@ -4,6 +4,7 @@ from lecturepilot.study.ingest.candidates import CANDIDATE_PROMPT
 from lecturepilot.study.ingest.criteria import CRITERIA_PROMPT
 from lecturepilot.study.ingest.edges import EDGES_PROMPT
 from lecturepilot.study.ingest.extract import EXTRACTOR_VERSION
+from lecturepilot.study.ingest.ground import GROUND_PROMPT
 from lecturepilot.study.ingest.gaps import CRITIC_PROMPT, GAP_PROMPT, REPAIR_PROMPT
 from lecturepilot.study.ingest.merge import MERGE_PROMPT
 from lecturepilot.study.ingest.roles import ROLE_PROMPT
@@ -21,6 +22,7 @@ PROMPT_VERSIONS = {
     "merge": MERGE_PROMPT,
     "edges": EDGES_PROMPT,
     "tag": TAG_PROMPT,
+    "ground": GROUND_PROMPT,
     "gaps": GAP_PROMPT,
     "gap-critic": CRITIC_PROMPT,
     "gap-repair": REPAIR_PROMPT,

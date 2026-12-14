@@ -120,3 +120,18 @@ async def test_gap_items_fill_concepts_without_enough_authentic_items(setup):
         assert len(mine) >= 2 and any(i.applied for i in mine)
     generated = [i for i in snapshot.items if i.origin == "generated"]
     assert generated and all(i.private.criteria_source == "generated" for i in generated)
+
+
+async def test_generated_criteria_follow_the_course_pages_never_sealed_ones(setup):
+    layout, course_id, service, model = setup
+    await run(service, course_id)
+    snapshot = await service.knowledge_snapshot(course_id)
+    exam = next(i for i in snapshot.items if i.origin == "past_exam" and i.status == "active")
+    assert exam.private.criteria_source == "generated"
+    assert any("as the course defines it" in c.text for c in exam.private.criteria)
+    grounded = [r for r in model.requests if r.step == "ground"]
+    assert grounded and all("CONCEPT:" in r.context for r in grounded)
+    for request in grounded:
+        text = "\n".join(request.texts())
+        assert SEALED_EXAM_MARK not in text and SEALED_SOLUTION_MARK not in text
+        assert REFERENCE_MARK not in text  # tasks with a reference keep their own criteria

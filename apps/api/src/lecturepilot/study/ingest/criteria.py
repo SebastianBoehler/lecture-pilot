@@ -70,7 +70,7 @@ def task_points(draft: Draft) -> float | None:
     return None
 
 
-def _check(points: float | None, notation: bool = True):
+def check_criteria(points: float | None, notation: bool = True):
     def check(output: CriteriaOut) -> None:
         if not 1 <= len(output.criteria) <= 10:
             raise ValueError("give between 1 and 10 criteria")
@@ -86,6 +86,17 @@ def _check(points: float | None, notation: bool = True):
             raise ValueError(f"criterion points sum to {total}, expected {points}")
 
     return check
+
+
+def task_lines(draft: Draft) -> list[str]:
+    points = task_points(draft)
+    lines = [f"Task {draft.label}:", draft.task["stem"]]
+    for subpart in draft.task["subparts"]:
+        lines.append(f"({subpart['label']}) [{subpart['points']} points] {subpart['stem']}")
+    for choice in draft.task["choices"]:
+        lines.append(f"{choice['id']}) {choice['text']}")
+    lines.append(f"Total points: {points if points is not None else 'not stated'}")
+    return lines
 
 
 def criteria_key(draft: Draft, source: str = "", course: str = "", terms: list = ()) -> str:
@@ -122,12 +133,7 @@ async def derive_criteria(
     terms: list[tuple[str, str]] = (),
 ) -> dict:
     points = task_points(draft)
-    lines = [f"Task {draft.label}:", draft.task["stem"]]
-    for subpart in draft.task["subparts"]:
-        lines.append(f"({subpart['label']}) [{subpart['points']} points] {subpart['stem']}")
-    for choice in draft.task["choices"]:
-        lines.append(f"{choice['id']}) {choice['text']}")
-    lines.append(f"Total points: {points if points is not None else 'not stated'}")
+    lines = task_lines(draft)
     if draft.reference:
         lines += ["", "Reference solution:", draft.reference]
     else:
@@ -142,7 +148,7 @@ async def derive_criteria(
         context=f"Course: {course}" if course and not draft.reference else "",
         prompt="\n".join(lines),
         schema=schema(CriteriaOut),
-        validate=parser(CriteriaOut, _check(points)),
+        validate=parser(CriteriaOut, check_criteria(points)),
         max_tokens=8_000,
         tier="utility",
     )
@@ -150,6 +156,6 @@ async def derive_criteria(
     key = criteria_key(draft, source, course, terms)
     # Older notation is redone; if that fails, the saved criteria stay only when they pass
     # every other check (a wrong point total or empty criterion is never kept).
-    lenient = parser(CriteriaOut, _check(points, notation=False))
+    lenient = parser(CriteriaOut, check_criteria(points, notation=False))
     record = await runner.call(request, key, tolerate=lenient)
     return record["output"]

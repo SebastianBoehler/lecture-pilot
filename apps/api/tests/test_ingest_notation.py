@@ -4,7 +4,7 @@ import pytest
 
 from lecturepilot.study.ingest.artifacts import ArtifactStore
 from lecturepilot.study.ingest.calls import OfflineModel, StepRunner
-from lecturepilot.study.ingest.criteria import CriteriaOut, _check
+from lecturepilot.study.ingest.criteria import CriteriaOut, check_criteria as _check
 from lecturepilot.study.ingest.model_client import ModelRequest
 from lecturepilot.study.ingest.notation import bare_latex
 from lecturepilot.study.ingest.paths import KnowledgePaths

@@ -61,7 +61,8 @@ async def test_adding_a_sheet_runs_only_affected_steps(course):
     model = fake_model()
     _, status = await ingest(layout, course_id, model)
     assert status.state == "succeeded", status.error
-    assert sorted(set(model.steps())) == ["criteria", "role", "tag", "tasks"]
+    assert sorted(set(model.steps())) == ["criteria", "ground", "role", "tag", "tasks"]
+    assert model.steps().count("ground") == 1  # only the new task is grounded
     assert model.steps().count("role") == 1 and model.steps().count("tasks") == 1
     after = await service.knowledge_snapshot(course_id)
     assert after.revision != before.revision

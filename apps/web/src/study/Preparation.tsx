@@ -31,6 +31,7 @@ export function Preparation({
         return c("Connecting topics", "Themen werden verknüpft");
       case "solutions":
       case "criteria":
+      case "ground":
       case "sealed-criteria":
       case "gap-critic":
       case "gap-repair":
