@@ -33,7 +33,7 @@ export function statusText(state: VoiceState, c: Copy): string {
     case "ended":
       if (p === "time_limit") return c("30-minute limit reached.", "30-Minuten-Limit erreicht.");
       if (p === "silence")
-        return c("Call ended after 3 minutes of silence.", "Gespräch nach 3 Minuten Stille beendet.") // prettier-ignore
+        return c("Call ended after 3 minutes of silence.", "Gespräch nach 3 Minuten Stille beendet."); // prettier-ignore
       return c("Call ended", "Gespräch beendet");
     case "error":
       if (p === "key")
@@ -56,10 +56,10 @@ const QUOTA = new Set([
 ]);
 export function noticeText(code: string, c: Copy) {
   if (QUOTA.has(code))
-    return c("OpenAI credits are exhausted. Add credits, then try again.", "Das OpenAI-Guthaben ist aufgebraucht. Lade es auf und versuche es dann erneut.") // prettier-ignore
+    return c("OpenAI credits are exhausted. Add credits, then try again.", "Das OpenAI-Guthaben ist aufgebraucht. Lade es auf und versuche es dann erneut."); // prettier-ignore
   if (code === "rate_limit_exceeded")
-    return c("Too many requests. Wait a minute, then talk again.", "Zu viele Anfragen. Warte eine Minute und sprich dann erneut.") // prettier-ignore
-  return c("The tutor could not answer. Talk again.", "Der Tutor konnte nicht antworten. Sprich erneut.") // prettier-ignore
+    return c("Too many requests. Wait a minute, then talk again.", "Zu viele Anfragen. Warte eine Minute und sprich dann erneut."); // prettier-ignore
+  return c("The tutor could not answer. Talk again.", "Der Tutor konnte nicht antworten. Sprich erneut."); // prettier-ignore
 }
 
 export function talkLabel(state: VoiceState, c: Copy) {
