@@ -71,7 +71,7 @@ def item(
         form=form,
         origin=origin,
         est_minutes=est,
-        stem=f"Stem of {iid}",
+        stem=extra.pop("stem", f"Stem of {iid}"),
         status=status,
         private=private,
         **extra,

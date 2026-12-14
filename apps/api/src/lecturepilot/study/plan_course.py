@@ -18,7 +18,7 @@ from lecturepilot.study.plan_models import (
 from lecturepilot.study.plan_pace import finish_pace
 from lecturepilot.study.plan_core import PASS_SHARE, core_concepts, core_secured, pass_first
 from lecturepilot.study.plan_new_work import learn_entries, new_work_priority
-from lecturepilot.study.plan_placement import alternate, placement_entries
+from lecturepilot.study.plan_placement import alternate, placement_entries, placement_misses
 from lecturepilot.study.plan_more import cap_catch_up, pull_forward
 from lecturepilot.study.plan_probes import probe_plan
 from lecturepilot.study.plan_queues import due_entries, fill, interleave, resume_entries
@@ -120,7 +120,11 @@ def plan_course(ctx: CourseContext, minutes: int, paused: bool = False) -> Cours
     learn, later = _pass_first(ctx, minutes, learn, messages)
     busy |= {c for e in early for c in e.concept_ids}
     mixed = mixed_entries(ctx, queue_taken, busy)
-    queues = {"due": due, "new": probes.entries + alternate(placement, learn), "mixed": mixed}
+    queues = {
+        "due": due,
+        "new": probes.entries + alternate(placement, learn, placement_misses(ctx)),
+        "mixed": mixed,
+    }
     caps = {"new": int(FINAL_DAY_NEW_SHARE * remaining)} if ctx.cal.final_day else None
     shares = _shares(ctx)
     chosen, overflow = fill(queues, remaining, shares, taken, ctx.recent_minutes(), caps)
@@ -136,8 +140,7 @@ def plan_course(ctx: CourseContext, minutes: int, paused: bool = False) -> Cours
             spare -= entry.est_minutes
         else:
             deferred.append(entry)
-    # Pass first: topics outside the core only fill what is left, and only once no core
-    # topic still waits (on a placement check or a prerequisite learned today).
+    # Pass first: outside the core only fills what is left once no core topic waits.
     core_waiting = (set(blocked) | probed) & core_concepts(ctx)
     for entry in later:
         if entry.est_minutes <= spare and not ctx.cal.final_day and not core_waiting:

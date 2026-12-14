@@ -38,8 +38,17 @@ def _covered(ctx: CourseContext, concept_id: str) -> bool:
 
 
 def _probe_item(ctx: CourseContext, concept_id: str, taken: set[str]) -> Item | None:
+    """A fresh item if there is one, else one not already answered today (a repeat of the
+    same day's answer checks nothing and cannot be started again)."""
+    today = {
+        a.item_id
+        for a in ctx.state.committed()
+        if ctx.cal.local_date(a.committed_at) == ctx.cal.today
+    }
     items = [
-        i for i in ctx.concept_items(concept_id) if i.id not in taken and i.id not in ctx.open_items
+        i
+        for i in ctx.concept_items(concept_id)
+        if i.id not in taken and i.id not in ctx.open_items and i.id not in today
     ]
     items.sort(key=lambda i: (not ctx.fresh(i.id), i.est_minutes, i.id))
     return items[0] if items else None

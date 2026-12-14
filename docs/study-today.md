@@ -29,7 +29,9 @@ renders. The codes are listed in `study-plan-codes.md`. Scheduling rules are in
   by weight after the relevance call, up to 60 % of the total, plus their prerequisites. New
   core topics always come first, in the course's teaching order (`study/course_order.py`:
   prerequisites first, then where the script, slides or notes first teach the topic, files in
-  natural order), and each starts with its easiest authentic problem. When the days left cannot cover every open topic (the
+  natural order), and each starts with its easiest authentic problem that stands on its own
+  and needs no topic the learner has not met yet (a preference: later problems may stretch;
+  `study/plan_new_work.py:within_reach`). When the days left cannot cover every open topic (the
   deadline-risk estimate) and under 90 % of the core's weight is secured (solved alone once),
   new topics outside the core leave the new-work queue: they fill only minutes left over (not
   on the last study day, and not while a core topic still waits on a placement check or a
@@ -41,7 +43,9 @@ renders. The codes are listed in `study-plan-codes.md`. Scheduling rules are in
   (taught, its solution seen and every step done, a due correction included). A failed or
   "I don't know" foundation therefore does not stall the day; it still gets its next-day
   check and no credit. A placement probe that did not test its topic out schedules no
-  check: the topic is taught first.
+  check: the topic is taught first, and no placement check probes a topic built on a missed
+  one until it is known (`plan_placement.placement_misses`). A probe never reuses an item
+  answered earlier the same day.
 
   Unknown concept ids → 422. There is no skip-placement decision. Placement is
   bounded by the system (old `skip_placement` events still replay).

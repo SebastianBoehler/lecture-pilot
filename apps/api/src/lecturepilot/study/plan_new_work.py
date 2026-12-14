@@ -10,6 +10,9 @@ easiest fitting problem, so the start is not harder than it has to be.
 
 from __future__ import annotations
 
+import re
+
+from lecturepilot.study.items import Item
 from lecturepilot.study.plan_context import LESSON_MINUTES, TAUGHT_MODES, CourseContext
 from lecturepilot.study.plan_core import core_concepts
 from lecturepilot.study.plan_models import NeedsProblem, PlanEntry, note
@@ -22,6 +25,20 @@ def new_work_priority(ctx: CourseContext, concept_id: str) -> float:
 
 
 DIFFICULTY_RANK = {"easy": 0, "medium": 1, None: 1, "hard": 2}
+# A task that builds on an earlier, unshown subquestion ("Leiten Sie daraus ... her").
+BACK_REFERENCE = re.compile(
+    r"\b(daraus|hieraus|obige[nmrs]?|vorherige[nmrs]?|vorangehende[nmrs]?|"
+    r"from (this|the previous|above)|previous (part|question))\b",
+    re.IGNORECASE,
+)
+
+
+def within_reach(ctx: CourseContext, concept_id: str, item: Item) -> tuple[bool, bool]:
+    """Sort key, False first: (the item needs a topic outside this one and its foundations
+    that the learner does not know yet, the item builds on an unshown earlier subquestion)."""
+    base = {concept_id} | ctx.ancestors(concept_id)
+    foreign = any(c not in base and not ctx.known(c) for c in item.concept_ids)
+    return foreign, bool(BACK_REFERENCE.search(item.stem))
 
 
 def unseen_concepts(ctx: CourseContext) -> list[str]:
@@ -93,10 +110,12 @@ def _learn_entry(
             reason=f"New topic '{concept.title}' (weight {weight:g}): lesson page only, "
             "no practice problem available yet",
         )
-    # Keep past-exam items for mixed practice and mocks when another item exists; authentic
-    # first, then the easiest and shortest (a first attempt should be within reach).
+    # Within reach first: a self-contained problem that uses only this topic, its foundations
+    # and what the learner already knows. Then keep past-exam items for mixed practice and mocks
+    # when another item exists; authentic first, then the easiest and shortest.
     candidates.sort(
         key=lambda i: (
+            *within_reach(ctx, concept_id, i),
             i.origin == "past_exam",
             not i.authentic,
             DIFFICULTY_RANK[i.difficulty_hint],

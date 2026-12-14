@@ -145,3 +145,46 @@ def test_after_i_dont_know_and_the_solution_the_next_topic_opens_today() -> None
     assert ["b"] in [e.concept_ids for e in result.entries]
     tomorrow = plan_one(s, chain_kb(), course(EXAM), T0 + DAY)
     assert any(e.kind == "review" and e.concept_ids == ["a"] for e in tomorrow.entries)
+
+
+def test_a_first_problem_never_needs_a_topic_the_learner_has_not_met() -> None:
+    """Independence must not open with the covariance of independent variables (untaught),
+    nor with a derivation that builds on an earlier, unshown subquestion."""
+    concepts = [concept("indep", 1.0), concept("cov", 1.0)]
+    items = [
+        item("x1", ["indep", "cov"], family="f1", est=1, difficulty_hint="easy"),
+        item(
+            "x2",
+            ["indep"],
+            family="f2",
+            est=3,
+            difficulty_hint="easy",
+            stem="Leiten Sie daraus die Formel her!",
+        ),  # fmt: skip
+        item("x3", ["indep"], family="f3", est=4, difficulty_hint="medium"),
+    ]
+    result = plan_one(started(), knowledge(concepts, items), course(EXAM), T0)
+    learn = next(e for e in result.entries if e.concept_ids == ["indep"])
+    assert learn.item_ids == ["x3"]
+
+
+def test_a_missed_placement_check_is_taught_before_anything_built_on_it_is_tested() -> None:
+    concepts = [
+        concept("space", 1.0),
+        concept("joint", 1.0, prerequisites=["space"]),
+        concept("cond", 1.0, prerequisites=["joint"]),
+        concept("other", 1.0),
+    ]
+    items = [
+        item(f"{c}{n}", [c], family=f"f{c}{n}", est=3)
+        for c in ("space", "joint", "cond", "other")
+        for n in (1, 2, 3)
+    ]
+    kb = knowledge(concepts, items)
+    s = Stream()
+    s.attempt("p1", "space1", T0, mode="placement", met=None, unmet=("k1",), could_not_start=True)
+    result = plan_one(s, kb, course(EXAM), T0 + timedelta(minutes=5))
+    probed = {e.concept_ids[0] for e in result.entries if e.kind == "placement"}
+    assert not probed & {"joint", "cond"}
+    first_new = next(e for e in result.entries if e.kind in ("learn", "placement"))
+    assert first_new.kind == "learn" and first_new.concept_ids == ["space"]

@@ -239,3 +239,14 @@ def test_assisted_low_confidence_mcq_keeps_the_without_choices_instruction() -> 
     s.attempt("t1", "m1", T0, confidence=1, grader="deterministic", help_level="cue")
     sched = plan_one(s, kb, course(EXAM), T0 + DAY).schedule[0]
     assert (sched.rule, sched.variant) == ("assisted_success", "without_choices")
+
+
+def test_a_probe_never_offers_an_item_answered_earlier_the_same_day() -> None:
+    """The prerequisite's only items were answered today: the probe is reported missing,
+    not shown as a check that cannot start."""
+    s = _skip(Stream())
+    s.attempt("p-1", "p1", T0, met=(), unmet=("k1",))
+    s.attempt("p-2", "p2", T0 + timedelta(minutes=5), met=(), unmet=("k1",))
+    _fail_twice(s, "a", T0 + timedelta(minutes=10))
+    result = plan_one(s, _probe_kb(), course(EXAM), T0 + timedelta(hours=3), minutes=300)
+    assert not [e for e in result.entries if e.kind == "probe"]

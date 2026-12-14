@@ -239,10 +239,11 @@ class CourseContext:
         return concept_id not in self.state.deprioritised and not skipped
 
     def prerequisites_ready(self, concept_id: str) -> bool:
-        """Every prerequisite passed, skipped by the learner, or worked through: taught, its
-        solution seen and every step done (a due correction submitted). Studying the solution
-        lets the learner build on it today instead of stalling (heuristic); a failure still
-        gets its next-day check and no credit."""
+        return all(self.known(p) for p in self.concepts[concept_id].prerequisites)
+
+    def known(self, concept_id: str) -> bool:
+        """Passed, skipped, or worked through (taught, solution seen, every step done): the
+        learner can build on it today (heuristic); a failure still gets its next-day check."""
         if self._worked is None:
             self._worked = {
                 c
@@ -253,11 +254,10 @@ class CourseContext:
                 is None
                 for c in a.concept_ids
             }
-        return all(
-            self.concept_state(p) in READY_STATES
-            or self.state.relevance.get(p) == "skip"
-            or p in self._worked
-            for p in self.concepts[concept_id].prerequisites
+        return (
+            self.concept_state(concept_id) in READY_STATES
+            or self.state.relevance.get(concept_id) == "skip"
+            or concept_id in self._worked
         )
 
     def _effective_weights(self) -> dict[str, float]:

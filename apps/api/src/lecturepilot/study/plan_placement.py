@@ -26,7 +26,7 @@ from lecturepilot.study.items import Item
 from lecturepilot.study.plan_context import CourseContext
 from lecturepilot.study.plan_core import core_concepts
 from lecturepilot.study.plan_models import PlanEntry
-from lecturepilot.study.plan_new_work import DIFFICULTY_RANK
+from lecturepilot.study.plan_new_work import DIFFICULTY_RANK, within_reach
 from lecturepilot.study.plan_reserve import spare_fresh
 
 PLACEMENT_PROBES = 8
@@ -56,6 +56,7 @@ def placement_entries(ctx: CourseContext, exclude: set[str]) -> list[PlanEntry]:
         ctx.attempt_minutes(ctx.items[a.item_id]) for a in issued if a.item_id in ctx.items
     )
     attempted = {c for a in ctx.state.attempts for c in a.concept_ids}
+    missed = placement_misses(ctx)
     core = core_concepts(ctx)
     threshold = median(ctx.weight(c) for c in ctx.concepts)
     candidates = core | {c for c in ctx.concepts if ctx.weight(c) >= threshold}
@@ -67,6 +68,8 @@ def placement_entries(ctx: CourseContext, exclude: set[str]) -> list[PlanEntry]:
             continue
         if not ctx.active(concept_id):
             continue
+        if ctx.ancestors(concept_id) & missed:
+            continue  # a missed foundation is taught before anything built on it is tested
         probe = _probe_item(ctx, concept_id, exclude)
         if probe is None or ctx.attempt_minutes(probe) > minutes:
             continue
@@ -90,6 +93,17 @@ def placement_entries(ctx: CourseContext, exclude: set[str]) -> list[PlanEntry]:
     return entries
 
 
+def placement_misses(ctx: CourseContext) -> set[str]:
+    """Topics whose placement check was not passed and that are not yet worked through."""
+    return {
+        c
+        for a in ctx.mode_committed("placement")
+        if not a.full_credit
+        for c in a.concept_ids
+        if not ctx.known(c)
+    }
+
+
 def _probe_item(ctx: CourseContext, concept_id: str, exclude: set[str]) -> Item | None:
     items = [
         i
@@ -102,6 +116,7 @@ def _probe_item(ctx: CourseContext, concept_id: str, exclude: set[str]) -> Item 
     # keep a fresh sibling for the delayed checks where possible
     items.sort(
         key=lambda i: (
+            *within_reach(ctx, concept_id, i),
             not spare_fresh(ctx, i, exclude),
             DIFFICULTY_RANK[i.difficulty_hint],
             _rank(i.form),
@@ -117,9 +132,14 @@ def _rank(form: str) -> int:
     return FORM_ORDER.index(form) if form in FORM_ORDER else len(FORM_ORDER)
 
 
-def alternate(probes: list[PlanEntry], learn: list[PlanEntry]) -> list[PlanEntry]:
-    """Probes interleaved with new topics: probe, topic, probe, topic, ..."""
-    out: list[PlanEntry] = []
+def alternate(
+    probes: list[PlanEntry], learn: list[PlanEntry], missed: set[str] = frozenset()
+) -> list[PlanEntry]:
+    """Probes interleaved with new topics: probe, topic, probe, topic, ... A topic whose
+    placement check was just missed is taught first, before the next check."""
+    first = [e for e in learn if set(e.concept_ids) & missed][:1]
+    learn = [e for e in learn if e not in first]
+    out: list[PlanEntry] = list(first)
     for n in range(max(len(probes), len(learn))):
         out += probes[n : n + 1] + learn[n : n + 1]
     return out
