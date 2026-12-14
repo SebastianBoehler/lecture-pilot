@@ -7,10 +7,10 @@ import { Reference } from "./Rubric";
 import { item } from "./testStudy";
 
 const task: Item = { ...item, form: "free_response", choices: [] };
-function show(reveal: Reveal) {
+function show(reveal: Reveal, points = false) {
   render(
     <I18nProvider locale="en" setLocale={vi.fn()}>
-      <Reference item={task} reveal={reveal} />
+      <Reference item={task} reveal={reveal} points={points} />
     </I18nProvider>,
   );
 }
@@ -23,4 +23,12 @@ it("says so when the materials hold no worked solution", () => {
 it("shows no placeholder next to a reference", () => {
   show({ criteria_source: "reference", criteria: [], reference_markdown: "x = 2" });
   expect(screen.queryByText(/no worked solution/)).toBeNull();
+});
+
+it("lists what a complete answer contains when nothing else shows it", () => {
+  const criteria = [{ id: "k1", text: "Names the sample space", points: 1, required: true }];
+  show({ criteria_source: "generated", criteria }, true);
+  expect(screen.getByText(/A complete answer contains/)).toBeVisible();
+  expect(screen.getByText("Names the sample space")).toBeVisible();
+  expect(screen.queryByText(/Mark your answer against the checklist/)).toBeNull();
 });

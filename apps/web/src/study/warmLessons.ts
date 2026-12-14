@@ -1,0 +1,28 @@
+import { useEffect } from "react";
+import { apiRequest } from "../shared/apiRequest";
+import { course, id } from "./api";
+import type { Entry } from "./types";
+
+/** Lessons asked for in this tab, so each is requested at most once. */
+const asked = new Set<string>();
+export const WARM_LESSONS = 2;
+
+/** Start writing the lessons of the next planned topics while the learner works, so a
+ * lesson is ready when it is opened. A read starts the generation (202) or returns the
+ * stored lesson; under exam conditions it is refused, which is ignored here. */
+export function useWarmLessons(cid: string, entries: Entry[]) {
+  const concepts = entries
+    .filter((e) => e.kind === "lesson" || e.text.code === "learn_lesson")
+    .map((e) => e.concept_ids[0])
+    .filter(Boolean)
+    .slice(0, WARM_LESSONS);
+  const key = concepts.join(" ");
+  useEffect(() => {
+    for (const concept of key ? key.split(" ") : []) {
+      const path = course(cid) + "/lessons/" + id(concept);
+      if (asked.has(path)) continue;
+      asked.add(path);
+      apiRequest(path, "HTTP").catch(() => asked.delete(path));
+    }
+  }, [cid, key]);
+}

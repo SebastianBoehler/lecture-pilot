@@ -90,7 +90,12 @@ export function Feedback({
       {saved && !withheld && grade?.status === "done" && <GradeSummary grade={grade} />}
       {r && (
         <section className="reference-panel">
-          <Reference item={a.item} reveal={r} focus={!saved} />
+          <Reference
+            item={a.item}
+            reveal={r}
+            focus={!saved}
+            points={saved && !grade?.disputed && !grade?.verdicts?.length}
+          />
           {(!saved || grade?.disputed) && (
             <fieldset disabled={pending || resolution.isPending}>
               <Checklist reveal={r} met={met} setMet={setMet} />

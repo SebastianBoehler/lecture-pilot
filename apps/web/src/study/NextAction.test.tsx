@@ -96,3 +96,32 @@ it("keeps warm-up topics hidden and omits the private planner reason", async () 
   expect(await screen.findByText(/4 days away/)).toBeVisible();
   expect(screen.queryByText(/SECRET|hidden/)).toBeNull();
 });
+it("starts writing the next two planned lessons while the learner works", async () => {
+  const lesson = (n: number) => ({
+    ...entry,
+    entry_id: `l${n}`,
+    kind: "learn",
+    item_id: `i${n}`,
+    concept_ids: [`k${n}`],
+    text: { code: "learn_lesson", params: { title: `Topic ${n}` } },
+  });
+  const { fetch } = open(root, (url) => {
+    if (url === "/study/today")
+      return {
+        courses: [
+          {
+            ...allocation,
+            entries: [lesson(1), lesson(2), lesson(3)],
+            next_action: { kind: "entry", entry_id: "l1", beyond_today: false },
+          },
+        ],
+      };
+    if (url.startsWith("/lessons/")) return new Response("{}", { status: 202 });
+  });
+  await waitFor(() => {
+    const asked = fetch.mock.calls
+      .map(([url]) => String(url))
+      .filter((u) => u.includes("/lessons/"));
+    expect(asked.map((u) => u.split("/lessons/")[1])).toEqual(["k1", "k2"]);
+  });
+});

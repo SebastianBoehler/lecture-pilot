@@ -11,6 +11,7 @@ import { PlanDetails, useEntryText } from "./PlanDetails";
 import { usePlan, useIssue, zone } from "./query";
 import type { Allocation, Entry } from "./types";
 import { Loading, Problem, useCopy } from "./ui";
+import { useWarmLessons } from "./warmLessons";
 
 const WorkedExample = lazy(() => import("./WorkedExample"));
 /** `languages`: course id -> course language, so topic titles hyphenate by their own rules. */
@@ -78,6 +79,7 @@ function Next({
   const { course_id: cid, next_action: action, waiting } = day;
   const describe = useEntryText();
   const issue = useIssue(cid, go);
+  useWarmLessons(cid, day.entries);
   const [example, show] = useState(false);
   const more = useMutation({
     mutationFn: () =>

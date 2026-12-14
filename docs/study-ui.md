@@ -80,6 +80,10 @@ next_due_at, item_count, has_lesson, owner_flags.not_examined, delayed_passes, f
   `time_available`. The queue excludes the current step. The exam aside shows a single
   risk sentence and a link to `/courses/{cid}/proposal`. That page names affected topics,
   explains any remaining shortfall and checks that all affected IDs resolve before applying.
+- Today warms the lessons of the next two planned teaching entries (`warmLessons.ts`: one
+  `GET` per lesson per tab, errors ignored), so a lesson is usually ready when opened.
+- After the reveal, when no checklist or per-criterion verdicts show the criteria (e.g. after
+  "I don't know"), the reference lists what a complete answer contains.
 - Only a visible teaching entry (`learn` or `lesson`) requests
   `GET /courses/{cid}/posters/{concept_id}`. Poll on 202. Use type alone while waiting,
   on failure or for a typographic poster. Draw steps, bars, flows, timelines, formulas

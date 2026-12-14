@@ -3,14 +3,18 @@ import type { Item } from "./types";
 import type { Reveal } from "./attemptTypes";
 import { useCopy } from "./ui";
 
+/** `points`: list what a complete answer contains (when no checklist or verdicts show it,
+ * e.g. after "I don't know"), so the learner always has something to learn from. */
 export function Reference({
   item,
   reveal: r,
   focus,
+  points = false,
 }: {
   item: Item;
   reveal: Reveal;
   focus?: boolean;
+  points?: boolean;
 }) {
   const c = useCopy();
   const empty =
@@ -25,13 +29,32 @@ export function Reference({
       <h3 tabIndex={-1} data-stage-focus={focus ? true : undefined}>
         {c("Reference", "Musterlösung")}
       </h3>
-      {empty && (
+      {empty && !points && (
         <p>
           {c(
             "Your materials have no worked solution for this task. Mark your answer against the checklist.",
             "Deine Unterlagen enthalten keine Lösung zu dieser Aufgabe. Bewerte deine Antwort anhand der Checkliste.",
           )}
         </p>
+      )}
+      {points && r.criteria.length > 0 && (
+        <>
+          <p>
+            {empty
+              ? c(
+                  "Your materials have no worked solution for this task. A complete answer contains:",
+                  "Deine Unterlagen enthalten keine Lösung zu dieser Aufgabe. Eine vollständige Antwort enthält:",
+                )
+              : c("A complete answer contains:", "Eine vollständige Antwort enthält:")}
+          </p>
+          <ul className="answer-points">
+            {r.criteria.map((k) => (
+              <li key={k.id}>
+                <Text text={k.text} />
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       {r.reference_markdown && <Text text={r.reference_markdown} />}
       {r.worked_solution_markdown && r.worked_solution_markdown !== r.reference_markdown && (
