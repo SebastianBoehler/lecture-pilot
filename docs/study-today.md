@@ -27,11 +27,20 @@ renders. The codes are listed in `study-plan-codes.md`. Scheduling rules are in
 
   **Pass first** (`study/plan_core.py`, heuristic): the core is the heaviest active topics,
   by weight after the relevance call, up to 60 % of the total, plus their prerequisites. New
-  core topics always come first. When the days left cannot cover every open topic (the
+  core topics always come first, in the course's teaching order (`study/course_order.py`:
+  prerequisites first, then where the script, slides or notes first teach the topic, files in
+  natural order), and each starts with its easiest authentic problem. When the days left cannot cover every open topic (the
   deadline-risk estimate) and under 90 % of the core's weight is secured (solved alone once),
   new topics outside the core leave the new-work queue: they fill only minutes left over (not
   on the last study day), the rest wait under Keep going, and the plan says so with
   `pass_first`. Reviews and mastery checks are never held back.
+
+  **Building on prerequisites** (`CourseContext.prerequisites_ready`, heuristic): a new
+  topic waits until each prerequisite is passed, skipped by the learner, or worked through
+  (taught, its solution seen and every step done, a due correction included). A failed or
+  "I don't know" foundation therefore does not stall the day; it still gets its next-day
+  check and no credit. A placement probe that did not test its topic out schedules no
+  check: the topic is taught first.
 
   Unknown concept ids → 422. There is no skip-placement decision. Placement is
   bounded by the system (old `skip_placement` events still replay).

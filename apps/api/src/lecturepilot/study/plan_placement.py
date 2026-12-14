@@ -4,8 +4,11 @@ already knows. It is never a learner decision and never a wall of tasks (heurist
 - At most `PLACEMENT_PROBES` probes and `PLACEMENT_MINUTES` estimated minutes in total,
   reserved at issue: open probes count with their estimate, answered ones with their time.
   Probes are issued only from the plan (the attempts route refuses a direct placement).
-- One unaided probe per concept weighted at or above the median, heaviest first, on a short
-  item (estimate at most `SHORT_ITEM_MINUTES`), recall-type forms first, never a past paper.
+- One unaided probe per concept in the pass-first core (`plan_core`: the exam-heavy topics and
+  what they build on) or weighted at or above the median; core first, each in the course's
+  teaching order, so it checks the foundations the learner brings before what builds on
+  them. On a short item (estimate at most `SHORT_ITEM_MINUTES`), easiest first, recall-type
+  forms first, never a past paper.
 - It stops early once the result is clear: `STOP_AFTER_MISSES` misses in a row (start
   teaching instead).
 - Probes alternate with new topics in the new-work queue from the start; a concept with a probe
@@ -21,7 +24,9 @@ from statistics import median
 
 from lecturepilot.study.items import Item
 from lecturepilot.study.plan_context import CourseContext
+from lecturepilot.study.plan_core import core_concepts
 from lecturepilot.study.plan_models import PlanEntry
+from lecturepilot.study.plan_new_work import DIFFICULTY_RANK
 from lecturepilot.study.plan_reserve import spare_fresh
 
 PLACEMENT_PROBES = 8
@@ -50,13 +55,15 @@ def placement_entries(ctx: CourseContext, exclude: set[str]) -> list[PlanEntry]:
     minutes -= sum(
         ctx.attempt_minutes(ctx.items[a.item_id]) for a in issued if a.item_id in ctx.items
     )
-    threshold = median(ctx.weight(c) for c in ctx.concepts)
     attempted = {c for a in ctx.state.attempts for c in a.concept_ids}
+    core = core_concepts(ctx)
+    threshold = median(ctx.weight(c) for c in ctx.concepts)
+    candidates = core | {c for c in ctx.concepts if ctx.weight(c) >= threshold}
     entries: list[PlanEntry] = []
-    for concept_id in sorted(ctx.concepts, key=lambda c: (-ctx.weight(c), c)):
+    for concept_id in sorted(candidates, key=lambda c: (c not in core, ctx.rank(c))):
         if left <= 0 or minutes <= 0:
             break
-        if ctx.weight(concept_id) < threshold or concept_id in attempted:
+        if concept_id in attempted:
             continue
         if not ctx.active(concept_id):
             continue
@@ -96,6 +103,7 @@ def _probe_item(ctx: CourseContext, concept_id: str, exclude: set[str]) -> Item 
     items.sort(
         key=lambda i: (
             not spare_fresh(ctx, i, exclude),
+            DIFFICULTY_RANK[i.difficulty_hint],
             _rank(i.form),
             i.est_minutes,
             not i.authentic,

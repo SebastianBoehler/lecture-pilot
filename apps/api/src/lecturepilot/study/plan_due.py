@@ -6,6 +6,8 @@
   verdict, unaided and ticks exactly the rubric gets the success gap
 - assisted low-confidence MCQ -> next day, without choices
 - success -> by phase (`plan_gaps`): mastery checks after one sleep, then maintenance spacing
+- a placement probe that did not test its topic out schedules nothing: the topic is taught
+  first (`plan_new_work`), and the taught attempt starts its schedule
 - every concept with any pass gets one retrieval in [exam - 3 d, exam - 1 d]
 - never past the exam: clip to the last study day and record the actual gap
 """
@@ -36,6 +38,8 @@ RULE_PRIORITY = {
 def family_schedules(ctx: CourseContext) -> list[FamilySchedule]:
     by_family: dict[str, list[AttemptRecord]] = {}
     for record in ctx.evidence_attempts:
+        if record.plan_mode == "placement" and not record.tested_out:
+            continue  # a placement miss means "teach this": the lesson comes, not a re-test
         usable = ctx.family_items(record.family_id) if record.family_id else []
         usable = usable or [i for c in record.concept_ids for i in ctx.concept_items(c)]
         if record.family_id and usable:

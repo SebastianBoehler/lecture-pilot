@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
+from lecturepilot.study.course_order import material_ranks, position
 from lecturepilot.study.ingest.assemble import authentic_items
 from lecturepilot.study.ingest.assemble_concepts import (
     ResolvedConcept,
@@ -93,8 +94,33 @@ async def build_concepts(job: Job, materials: list[Material]) -> tuple[list[dict
         return [], candidates, {}
     edges = None
     if state:
-        edges = await unit(job, "edges", None, lambda: propose_edges(job.runner, state))
+        listing = in_teaching_order(state, candidates, materials)
+        edges = await unit(job, "edges", None, lambda: propose_edges(job.runner, listing))
     return state, candidates, edges or {}
+
+
+def in_teaching_order(state: list[dict], candidates: dict, materials: list[Material]) -> list[dict]:
+    """Merged concepts by where the open teaching material first covers them, labelled."""
+    ranks = material_ranks(materials)
+    paths = {m.digest: m.path for m in materials}
+    spots = {
+        c["id"]: position(
+            (
+                (found["digest"], anchor["page"])
+                for cid in c.get("candidate_ids", [])
+                if (found := candidates.get(cid))
+                for anchor in found.get("anchors", [])
+            ),
+            ranks,
+        )
+        for c in state
+    }
+    by_rank = {rank: paths[digest] for digest, rank in ranks.items()}
+    out = []
+    for c in sorted(state, key=lambda c: (spots[c["id"]], c["id"])):
+        rank, page = spots[c["id"]]
+        out.append({**c, "where": f"{by_rank[rank]} p.{page}" if rank in by_rank else ""})
+    return out
 
 
 async def tag_all(job: Job, state: list[dict], sealed_paths: set[str]) -> None:

@@ -199,15 +199,17 @@ def _ids(context: str) -> dict[str, str]:
 
 def edges(request):
     ids = _ids(request.context)
+    targets = re.findall(r"c-[\w-]+", request.prompt.split("\n")[0])
     fourier, conv = ids.get("fourier transform"), ids.get("convolution theorem")
-    if not (fourier and conv):
-        return {"prerequisites": [], "confusables": []}
+    requires = {conv: [fourier], fourier: [conv]} if fourier and conv else {}  # cycle on purpose
     return {
-        "prerequisites": [
-            {"concept_id": conv, "requires_id": fourier, "reason": "uses transforms"},
-            {"concept_id": fourier, "requires_id": conv, "reason": "cycle on purpose"},
+        "links": [
+            {"concept_id": t, "requires": requires.get(t, []), "reason": "uses transforms"}
+            for t in targets
         ],
-        "confusables": [{"a_id": fourier, "b_id": conv, "reason": "both frequency domain"}],
+        "confusables": [{"a_id": fourier, "b_id": conv, "reason": "both frequency domain"}]
+        if fourier in targets and conv
+        else [],
     }
 
 

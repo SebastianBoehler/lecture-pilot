@@ -2,12 +2,15 @@
 `plan_probes`).
 
 Priority = exam_weight x (1 - evidence) x prerequisites_ready (spec §4), with the weight a
-prerequisite inherits from not-yet-secure dependents (see `CourseContext`).
+prerequisite inherits from not-yet-secure dependents (see `CourseContext`). Priority decides
+what is learned; the core (`plan_core`) is taught in the course's own teaching order
+(`course_order`: foundations first, then the lecture sequence), and a new topic starts with its
+easiest fitting problem, so the start is not harder than it has to be.
 """
 
 from __future__ import annotations
 
-from lecturepilot.study.plan_context import LESSON_MINUTES, CourseContext
+from lecturepilot.study.plan_context import LESSON_MINUTES, TAUGHT_MODES, CourseContext
 from lecturepilot.study.plan_core import core_concepts
 from lecturepilot.study.plan_models import NeedsProblem, PlanEntry, note
 from lecturepilot.study.plan_reserve import choose_example
@@ -18,10 +21,7 @@ def new_work_priority(ctx: CourseContext, concept_id: str) -> float:
     return ctx.weight(concept_id) * (1 - ctx.evidence(concept_id)) * ready
 
 
-# Attempts that come with or after teaching (a worked example or lesson first, or a review of
-# acquired work). Placement and prerequisite probes, mocks and worksheet items planned as
-# such teach nothing: their topic leaves acquisition only by a test-out.
-TAUGHT_MODES = frozenset({"new", "lesson", "review", "mixed"})
+DIFFICULTY_RANK = {"easy": 0, "medium": 1, None: 1, "hard": 2}
 
 
 def unseen_concepts(ctx: CourseContext) -> list[str]:
@@ -35,9 +35,13 @@ def unseen_concepts(ctx: CourseContext) -> list[str]:
         for cid in record.concept_ids
     }
     pending = [c for c in ctx.concepts if c not in attempted and ctx.active(c)]
-    core = core_concepts(ctx)  # pass first: the core before everything else
+    core = core_concepts(ctx)  # pass first: the core before everything else, in course order
     return sorted(
-        pending, key=lambda c: (c not in core, -new_work_priority(ctx, c), -ctx.weight(c), c)
+        pending,
+        key=lambda c: (
+            (c not in core, ctx.rank(c) if c in core else 0)
+            + (-new_work_priority(ctx, c), -ctx.weight(c), c)
+        ),
     )
 
 
@@ -89,8 +93,17 @@ def _learn_entry(
             reason=f"New topic '{concept.title}' (weight {weight:g}): lesson page only, "
             "no practice problem available yet",
         )
-    # Keep past-exam items for mixed practice and mocks when another item exists.
-    candidates.sort(key=lambda i: (i.origin == "past_exam", not i.authentic, i.est_minutes, i.id))
+    # Keep past-exam items for mixed practice and mocks when another item exists; authentic
+    # first, then the easiest and shortest (a first attempt should be within reach).
+    candidates.sort(
+        key=lambda i: (
+            i.origin == "past_exam",
+            not i.authentic,
+            DIFFICULTY_RANK[i.difficulty_hint],
+            i.est_minutes,
+            i.id,
+        )
+    )
     target = candidates[0]
     example = choose_example(ctx, concept_id, target, exclude)
     if len(ctx.family_items(target.family_id)) < 2:

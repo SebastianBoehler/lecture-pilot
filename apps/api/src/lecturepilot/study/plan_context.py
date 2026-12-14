@@ -7,6 +7,7 @@ import math
 from datetime import datetime, timedelta
 from statistics import median
 
+from lecturepilot.study.course_order import material_ranks, position, teaching_order
 from lecturepilot.study.items import Item
 from lecturepilot.study.learner_state import (
     EVIDENCE_VALUE,
@@ -31,6 +32,10 @@ QUEUE_OF_MODE = {
     "mixed": "mixed",
 }
 READY_STATES = frozenset({"supported", "independent_once", "demonstrated_after_delay"})
+# Attempts that come with or after teaching (a worked example or lesson first, or a review of
+# acquired work). Placement and prerequisite probes, mocks and worksheet items planned as
+# such teach nothing: their topic leaves acquisition only by a test-out.
+TAUGHT_MODES = frozenset({"new", "lesson", "review", "mixed"})
 SECURE_STATES = frozenset({"independent_once", "demonstrated_after_delay"})
 # The learner's relevance call scales a concept's exam weight (heuristic factors).
 RELEVANCE_FACTOR = {"core": 3.0, "normal": 1.0, "unlikely": 0.25, "skip": 0.0}
@@ -68,6 +73,8 @@ class CourseContext:
         # for freshness, so a concept with only withdrawn history counts as unseen.
         self.evidence_attempts = [a for a in committed if a.unverified_reason != "item flagged"]
         self._weights = self._effective_weights()
+        self._rank: dict[str, int] | None = None
+        self._worked: set[str] | None = None
 
     # -- time ------------------------------------------------------------------------------
     def est(self, item: Item) -> int:
@@ -213,16 +220,44 @@ class CourseContext:
     def weight(self, concept_id: str) -> float:
         return self._weights.get(concept_id, 0.0)
 
+    def rank(self, concept_id: str) -> int:
+        """Place in the course's teaching order (`course_order`): foundations first."""
+        if self._rank is None:
+            ranks = material_ranks(self.knowledge.materials)
+            spots = {
+                c.id: position(((a.material_digest, a.page) for a in c.anchors), ranks)
+                for c in self.concepts.values()
+            }
+            prerequisites = {c.id: c.prerequisites for c in self.concepts.values()}
+            order = teaching_order(prerequisites, spots)
+            self._rank = {c: n for n, c in enumerate(order)}
+        return self._rank.get(concept_id, len(self._rank))
+
     def active(self, concept_id: str) -> bool:
         """Not set aside by the owner (deprioritised or skipped concepts get no new work)."""
         skipped = self.state.relevance.get(concept_id) == "skip"
         return concept_id not in self.state.deprioritised and not skipped
 
     def prerequisites_ready(self, concept_id: str) -> bool:
-        concept = self.concepts[concept_id]
-        return all(  # a prerequisite the learner skips does not block what builds on it
-            self.concept_state(p) in READY_STATES or self.state.relevance.get(p) == "skip"
-            for p in concept.prerequisites
+        """Every prerequisite passed, skipped by the learner, or worked through: taught, its
+        solution seen and every step done (a due correction submitted). Studying the solution
+        lets the learner build on it today instead of stalling (heuristic); a failure still
+        gets its next-day check and no credit."""
+        if self._worked is None:
+            self._worked = {
+                c
+                for a in self.evidence_attempts
+                if a.plan_mode in TAUGHT_MODES
+                and a.revealed
+                and workflow_stage(a, self.knowledge.item_revision(a.item_id, a.item_revision))
+                is None
+                for c in a.concept_ids
+            }
+        return all(
+            self.concept_state(p) in READY_STATES
+            or self.state.relevance.get(p) == "skip"
+            or p in self._worked
+            for p in self.concepts[concept_id].prerequisites
         )
 
     def _effective_weights(self) -> dict[str, float]:

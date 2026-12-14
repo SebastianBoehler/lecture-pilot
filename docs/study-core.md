@@ -190,8 +190,8 @@ error log (named errors with links), coverage by exam weight (observed, no readi
   message, and the paper preempts optional placement in its window.
 - Placement (`plan_placement.py`): a system-bounded diagnostic, never a learner decision. At
   most 8 probes and 20 minutes (reserved at issue, from plan entries only), short recall forms only (≤ 6 min, never long past-paper
-  tasks), one unaided item per concept at or above the median weight, preferring items whose
-  family keeps a fresh sibling. It alternates with acquisition, stops after 3 misses in a row
+  tasks), one unaided item per core or above-median concept, core first, each in teaching
+  order (foundations first), easiest items first, keeping a fresh sibling in the family. It alternates with acquisition, stops after 3 misses in a row
   and ends once other work was committed on an earlier day. Only a fresh, unaided, verified
   pass tests a topic out; an assisted or repeated pass, or any miss, still gets its lesson.
   Teaching counts as done after an attempt planned as `new`, `lesson`, `review` or `mixed`

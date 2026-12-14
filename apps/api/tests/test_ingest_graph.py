@@ -1,7 +1,13 @@
 """Deterministic pieces: DAG validation, anchors, windows, families and weights."""
 
+import asyncio
+
+import pytest
+
+from lecturepilot.llm.model_client import ModelExecutionError
 from lecturepilot.study.ingest.anchors import quote_on_page
-from lecturepilot.study.ingest.edges import build_dag, confusable_pairs
+from lecturepilot.study.ingest.edges import EDGE_BATCH, build_dag, confusable_pairs, propose_edges
+from lecturepilot.study.ingest.records import StepStatus
 from lecturepilot.study.ingest.join import Draft, assign_families, parse_number
 from lecturepilot.study.ingest.weights import WeightItem, exam_weights
 from lecturepilot.study.ingest.windows import page_windows
@@ -97,3 +103,53 @@ def test_weights_prefer_past_exam_points_normalised_per_paper():
     assert weights["c"] == (0.5, "exercise_frequency")
     assert weights["d"] == (0.25, "source_emphasis")
     assert weights["e"] == (0.02, "unknown")
+
+
+class _Runner:
+    """Answers each edges batch from `links`; raises for a batch holding `broken`."""
+
+    def __init__(self, links: dict[str, list[str]], broken: str | None = None) -> None:
+        self.links, self.broken, self.meter = links, broken, StepStatus()
+        self.prompts: list[str] = []
+
+    def step(self, name: str) -> StepStatus:
+        return self.meter
+
+    async def call(self, request, key):
+        self.prompts.append(request.prompt)
+        targets = request.prompt.split("\n")[0].removeprefix("Targets: ").split(", ")
+        if self.broken in targets:
+            raise ModelExecutionError("provider down")
+        with pytest.raises(ValueError, match="one links entry per target"):
+            request.validate({"links": [], "confusables": []})  # coverage is enforced
+        out = {
+            "links": [
+                {"concept_id": t, "requires": self.links.get(t, []), "reason": "r"} for t in targets
+            ],
+            "confusables": [],
+        }
+        return {"output": request.validate(out)}
+
+
+def _listing(n: int) -> list[dict]:
+    return [
+        {"id": f"c{i}", "title": f"T{i}", "summary": "s", "where": f"K.pdf p.{i}"} for i in range(n)
+    ]
+
+
+def test_edges_ask_about_every_concept_in_batches_and_prefer_backward_edges() -> None:
+    runner = _Runner({"c1": ["c2", "c0"], "c45": ["c3"]})
+    out = asyncio.run(propose_edges(runner, _listing(EDGE_BATCH + 10)))
+    assert len(runner.prompts) == 2
+    pairs = [(e["concept_id"], e["requires_id"]) for e in out["prerequisites"]]
+    assert pairs == [("c1", "c0"), ("c45", "c3"), ("c1", "c2")]  # forward edge last
+
+
+def test_a_failed_edges_batch_is_retried_in_halves_and_recorded() -> None:
+    runner = _Runner({"c45": ["c3"], "c1": ["c0"]}, broken="c0")
+    out = asyncio.run(propose_edges(runner, _listing(EDGE_BATCH + 10)))
+    pairs = [(e["concept_id"], e["requires_id"]) for e in out["prerequisites"]]
+    assert pairs == [("c1", "c0"), ("c45", "c3")]  # only c0's own answer is lost
+    assert len(runner.meter.errors) == 1 and "c0" in runner.meter.errors[0]
+    with pytest.raises(ModelExecutionError):
+        asyncio.run(propose_edges(_Runner({}, broken="c0"), _listing(1)))
