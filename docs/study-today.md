@@ -32,7 +32,8 @@ renders. The codes are listed in `study-plan-codes.md`. Scheduling rules are in
   natural order), and each starts with its easiest authentic problem. When the days left cannot cover every open topic (the
   deadline-risk estimate) and under 90 % of the core's weight is secured (solved alone once),
   new topics outside the core leave the new-work queue: they fill only minutes left over (not
-  on the last study day), the rest wait under Keep going, and the plan says so with
+  on the last study day, and not while a core topic still waits on a placement check or a
+  prerequisite learned today), the rest wait under Keep going, and the plan says so with
   `pass_first`. Reviews and mastery checks are never held back.
 
   **Building on prerequisites** (`CourseContext.prerequisites_ready`, heuristic): a new

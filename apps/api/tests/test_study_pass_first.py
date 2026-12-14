@@ -83,3 +83,15 @@ def test_short_of_time_topics_outside_the_core_wait_for_keep_going() -> None:
     assert waiting and waiting.isdisjoint({"a", "b"})
     roomy = plan_one(s, kb, course(T0.date() + 60 * DAY), T0, minutes=20)
     assert "pass_first" not in codes(roomy.messages)  # enough time: no hold-back
+
+
+def test_while_core_topics_wait_on_a_prerequisite_the_rest_does_not_fill_the_day() -> None:
+    """A fresh start: part of the core waits on a topic learned today (or a placement
+    check). The spare minutes are not filled with topics outside the core; the plan grows
+    again once the core opens up, and the rest waits under Keep going."""
+    kb = bank("abcdefghij", {"a": 4.0, "b": 4.0}, b=["a"])
+    plan = plan_one(started(), kb, course(T0.date() + 2 * DAY), T0, minutes=60)
+    assert "pass_first" in codes(plan.messages)
+    assert set(learned(plan)) <= {"a", "c", "d"}  # b waits for a; e..j are outside the core
+    waiting = {e.concept_ids[0] for e in plan.more if e.kind == "learn"}
+    assert {"e", "f"} <= waiting

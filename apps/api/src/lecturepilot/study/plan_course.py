@@ -136,8 +136,11 @@ def plan_course(ctx: CourseContext, minutes: int, paused: bool = False) -> Cours
             spare -= entry.est_minutes
         else:
             deferred.append(entry)
-    for entry in later:  # pass first: topics outside the core only fill what is left
-        if entry.est_minutes <= spare and not ctx.cal.final_day:
+    # Pass first: topics outside the core only fill what is left, and only once no core
+    # topic still waits (on a placement check or a prerequisite learned today).
+    core_waiting = (set(blocked) | probed) & core_concepts(ctx)
+    for entry in later:
+        if entry.est_minutes <= spare and not ctx.cal.final_day and not core_waiting:
             entries.append(entry)
             spare -= entry.est_minutes
         else:

@@ -6,7 +6,8 @@ the active prerequisites they build on. New work on the core always comes first.
 days left cannot cover every open topic (the deadline-risk estimate) and less than
 `CORE_SECURED` of the core's weight is secured (solved alone at least once), new topics
 outside the core leave the day's new-work queue: the time goes to the core, its reviews and
-mixed practice, and they only fill minutes left over; the rest wait under Keep going.
+mixed practice, and they only fill minutes left over once no core topic still waits (on a
+placement check or a prerequisite); the rest wait under Keep going.
 Reviews and mastery checks are never held back.
 """
 
