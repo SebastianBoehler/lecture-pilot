@@ -9,7 +9,8 @@ passes the task's quality bar on a real course. An environment variable override
 | Tier        | Calls                                               |
 | ----------- | --------------------------------------------------- |
 | `grading`   | rubric grading of a committed answer                |
-| `authoring` | lessons                                             |
+| `authoring` | lessons and their one repair                        |
+| `review`    | the check of every lesson (gpt-6.3-astra, medium)   |
 | `critic`    | the generated-item gap critic                       |
 | `utility`   | roles, criteria, grounding, tagging, hints, posters |
 | (base)      | extraction, concepts, edges, tutor and the rest     |
@@ -81,8 +82,12 @@ Lessons, 16 topics per configuration; share of lessons with a critical problem:
 
 No configuration meets the 5 % bar; quality plateaus at sol. The remaining critical findings
 are mostly omitted edge conditions (p > 0, "disjoint" as the only sufficient condition) and
-occasional inconsistent worked numbers. Lessons route to gpt-6.2-sol at low effort; a
-per-lesson check and one repair is the next step, not a larger model.
+occasional inconsistent worked numbers. Lessons route to gpt-6.2-sol at low effort, and every
+lesson is checked by gpt-6.3-astra (the benchmark's judge, medium effort) and repaired once
+when the check finds a critical problem (`study_api/lesson_review.py`). On the 16 sol
+lessons the check flagged 8; after one repair the judge found a critical problem in none
+(0 %, minor 0.7 per lesson), for about $0.05 per lesson. The checker and judge are the
+same model, so this is an upper bound on what an independent reviewer would find fixed.
 
 The base model is gpt-6-luna: on both tasks it beats gpt-5.6-luna at half the price. Tiers
 not benchmarked yet (utility, critic, tutor, ingestion) run on it.

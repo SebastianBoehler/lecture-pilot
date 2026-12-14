@@ -14,6 +14,10 @@ from test_study_lesson_routes import generate, lesson_output, url
 WISH = "I have never worked with integrals; explain them step by step first"
 
 
+def last_lesson(fake):
+    return [c for c in fake.calls if c.stage == "study.lesson"][-1]
+
+
 @pytest.fixture
 def study(client):
     course_id = seed(client, sealed=True)
@@ -25,7 +29,7 @@ def study(client):
 def test_the_lesson_prompt_carries_the_learner_after_the_shared_course_context(study):
     client, course_id, fake = study
     assert generate(client, course_id).status_code == 200
-    call = fake.calls[-1]
+    call = last_lesson(fake)
     assert "About this learner" not in call.context  # shared, cacheable course context
     assert "Practice so far: none" in call.prompt
     assert "This topic: not practised yet." in call.prompt
@@ -39,13 +43,13 @@ def test_a_rewrite_request_reaches_the_lesson_and_later_lessons_remember_it(stud
     assert client.post(url(course_id, tail="regenerate"), json=body).status_code == 202
     client.portal.call(client.app.state.study.lessons.wait)
     assert client.get(url(course_id)).status_code == 200
-    prompt = fake.calls[-1].prompt
+    prompt = last_lesson(fake).prompt
     assert f"What the learner asked for in this version: {WISH}" in prompt
     assert f"In their own words:\n- {WISH}" in prompt
     # A later rewrite still knows it as a note; the wish itself was for one version.
     client.post(url(course_id, tail="regenerate"))
     client.portal.call(client.app.state.study.lessons.wait)
-    later = fake.calls[-1].prompt
+    later = last_lesson(fake).prompt
     assert WISH in later and "What the learner asked for" not in later
     # Every other topic's brief carries it too, with what that topic builds on.
     store = StudyStore(client.app.state.layout, "local-owner", "test")
@@ -59,10 +63,10 @@ def test_a_rewrite_without_remember_keeps_no_note(study):
     generate(client, course_id)
     client.post(url(course_id, tail="regenerate"), json={"request": WISH})
     client.portal.call(client.app.state.study.lessons.wait)
-    assert WISH in fake.calls[-1].prompt
+    assert WISH in last_lesson(fake).prompt
     client.post(url(course_id, tail="regenerate"))
     client.portal.call(client.app.state.study.lessons.wait)
-    assert WISH not in fake.calls[-1].prompt
+    assert WISH not in last_lesson(fake).prompt
 
 
 class RememberingTutor(FakeTutor):

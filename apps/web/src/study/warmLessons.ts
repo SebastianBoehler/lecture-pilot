@@ -5,10 +5,10 @@ import type { Entry } from "./types";
 
 /** Lessons asked for in this tab, so each is requested at most once. */
 const asked = new Set<string>();
-export const WARM_LESSONS = 2;
+export const WARM_LESSONS = 3;
 
 /** Start writing the lessons of the next planned topics while the learner works, so a
- * lesson is ready when it is opened. A read starts the generation (202) or returns the
+ * checked lesson is ready when it is opened (writing and checking takes a minute or two). A read starts the generation (202) or returns the
  * stored lesson; under exam conditions it is refused, which is ignored here. */
 export function useWarmLessons(cid: string, entries: Entry[]) {
   const concepts = entries

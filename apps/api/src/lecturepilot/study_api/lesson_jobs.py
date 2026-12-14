@@ -1,10 +1,12 @@
 """Lesson pages on demand: generated in bounded background tasks, served from course files.
 
 `lessons/<concept>.json` holds the status (`generating | ready | failed`), and on success
-the generation time, sources, item ids and knowledge revision. A `generating` status
+the generation time, sources, item ids, knowledge revision and review. A `generating` status
 without a live task (e.g. after a restart) starts the task again on the next read. A
 failure stays visible until `regenerate`. A `request` (the learner's wish for a rewrite)
-travels in the status file from `regenerate` to the generation and stays with the result. A ready lesson is served only while it is current:
+travels in the status file from `regenerate` to the generation and stays with the result.
+Every lesson is checked, and repaired once if needed, before it is saved (`lesson_review`);
+a failed check fails the generation. A ready lesson is served only while it is current:
 the knowledge revision it was written from, every source page it cites still open (not
 sealed, not private), and every embedded check the same active, unflagged item revision.
 Otherwise the read regenerates it (202). A generation whose inputs changed while the model
@@ -20,14 +22,16 @@ from dataclasses import dataclass, field
 from fastapi.concurrency import run_in_threadpool
 
 from lecturepilot.core.durable_files import atomic_write_text
+from lecturepilot.study_api.lesson_review import repair_call, review_call
 from lecturepilot.study_api.lessons import lesson_call, lesson_inputs
 from lecturepilot.study_api.model_seam import StudyModels
 from lecturepilot.study_api.page_access import open_materials
 from lecturepilot.study_api.store import StudyStore, now, read_json, write_json
 
 log = logging.getLogger(__name__)
-LESSON_CONCURRENCY = 2
-LESSON_FORMAT = 2  # bump when the stored lesson shape changes; older lessons regenerate
+LESSON_CONCURRENCY = 3
+LESSON_FORMAT = 3  # bump when the stored lesson shape changes; older lessons regenerate
+# 3: every lesson is checked (and repaired once) before it is served
 
 
 def read_status(store: StudyStore, course_id: str, concept_id: str) -> dict | None:
@@ -101,6 +105,11 @@ class LessonJobs:
                     lesson_inputs, store, course_id, concept_id, request
                 )
                 reply = await models.structured.complete(lesson_call(inputs))
+                written = reply.output["markdown"]
+                review = await models.structured.complete(review_call(inputs, written))
+                problems = review.output["problems"]
+                if problems:
+                    reply = await models.structured.complete(repair_call(inputs, written, problems))
             except Exception as error:  # surfaced to the reader as a failed generation
                 log.warning("lesson %s/%s failed: %s", course_id, concept_id, error)
                 failed = {"status": "failed", "error": str(error)[:300] or "Generation failed."}
@@ -122,6 +131,11 @@ class LessonJobs:
             "knowledge_revision": inputs.revision,
             "format": LESSON_FORMAT,
             "model": reply.model,
+            "review": {
+                "model": review.model,
+                "problems": len(problems),
+                "repaired": bool(problems),
+            },
             **({"request": request} if request else {}),
         }
         if not await run_in_threadpool(is_current, store, course_id, meta):

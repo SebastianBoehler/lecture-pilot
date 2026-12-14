@@ -161,7 +161,7 @@ def seed(client, *, sealed: bool = False, exam_date: str | None = None) -> str:
 
 class FakeStructured:
     def __init__(self, handlers: dict[str, Callable[[StudyCall], dict]] | None = None):
-        self.handlers = handlers or {}
+        self.handlers = {"study.lesson-review": lambda call: {"problems": []}, **(handlers or {})}
         self.calls: list[StudyCall] = []
 
     async def complete(self, call: StudyCall) -> StudyReply:

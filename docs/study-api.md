@@ -170,7 +170,9 @@ sources:[Anchor], item_ids[]}` or 202 `{status: "generating"}`. GET starts gener
   poll while the body has `status`. A failed generation → 502 `{detail: {code:
 "lesson_failed", error}}` until `regenerate`. A stale lesson (new knowledge revision, a
   cited page no longer open, or a check withdrawn, flagged or revised) answers 202 and
-  regenerates; a generation overtaken by such a change is not saved.
+  regenerates; a generation overtaken by such a change is not saved. Before it is saved,
+  every lesson is checked against its course pages (`review` tier) and repaired once if
+  the check finds a critical problem; a failed check fails the generation.
   409 `{mock_id}` while a mock gates; 409 when no open course page covers the concept.
 - `POST /courses/{cid}/lessons/{concept_id}/regenerate` → 202; the next GET answers 202.
   Optional body `{request?, remember?}`: what was hard to follow (≤ 240 chars), written into
@@ -266,6 +268,6 @@ fsrs_retrievability, elo_theta, elo_b}`. Shadow models only: they never drive th
 - `GET /usage` → `{local_date, today, total, by_course, by_stage, unreadable_rows}`, each
   `{calls, input_tokens, output_tokens, total_tokens, cached_input_tokens,
 cache_write_input_tokens, estimated_cost_usd, unpriced_calls, unknown_token_calls}`;
-  stages `study.{grade,hint,correction,lesson,tutor,voice}` and `ingest.*`.
+  stages `study.{grade,hint,correction,lesson,lesson-review,lesson-repair,tutor,voice}` and `ingest.*`.
 
 Tests use fake model seams; `scripts/study_models_smoke.py` is an opt-in live check (not CI).

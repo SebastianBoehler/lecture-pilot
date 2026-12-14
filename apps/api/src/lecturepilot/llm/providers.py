@@ -76,6 +76,7 @@ TIER_MODELS = {
     "critic": "LECTUREPILOT_CRITIC_MODEL",
     "authoring": "LECTUREPILOT_AUTHORING_MODEL",
     "grading": "LECTUREPILOT_GRADING_MODEL",
+    "review": "LECTUREPILOT_REVIEW_MODEL",
 }
 
 # Per base model, the model and reasoning effort each tier uses unless its environment
@@ -84,6 +85,7 @@ TIER_MODELS = {
 _OPENAI_ROUTES = {
     "grading": ("openai/gpt-6.2-sol", "low"),
     "authoring": ("openai/gpt-6.2-sol", "low"),
+    "review": ("openai/gpt-6.3-astra", "medium"),
 }
 ROUTES: dict[str, dict[str, tuple[str, str]]] = {
     "openai/gpt-6-luna": _OPENAI_ROUTES,
@@ -93,6 +95,7 @@ ROUTES: dict[str, dict[str, tuple[str, str]]] = {
         "critic": ("anthropic/claude-opus-5-5", "high"),
         "authoring": ("anthropic/claude-opus-5-5", "high"),
         "grading": ("anthropic/claude-opus-5-5", "low"),
+        "review": ("anthropic/claude-opus-5-5", "high"),
     },
 }
 
