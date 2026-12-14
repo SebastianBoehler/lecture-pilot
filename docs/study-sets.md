@@ -6,13 +6,15 @@ root, writes need the exact local origin, and private item data never appears be
 ## Mocks (`/courses/{cid}/study/mocks`) and worksheets
 
 - `POST /mocks` `{kind: mock|sealed, delivery: browser|paper, timed: bool, minutes?: 5..600,
-concept_ids?, include_generated?, outside_window_ok?, timezone?}` → 201 `SetView` (200 with
+concept_ids?, include_generated?, outside_window_ok?, timezone?, entry_id?}` → 201 `SetView` (200 with
   the open mock). Selection: weight-proportional minutes per concept, past exams then
   exercise sheets (generated on request), avoiding items seen in 7 days, repeated families
   and a family's last unseen item (`selection_note` counts those still used), interleaved.
   `sealed` = the sealed paper in page order; outside its planned window (computed like
   Today, with `timezone`) it needs `outside_window_ok: true` (else 409 `{reason:
-"outside_window"}`); a written sealed paper → 409.
+"outside_window"}`); a written sealed paper → 409. With `entry_id` (a `mock` entry of
+  today's plan, computed with `timezone`) the mock holds exactly that entry's items, timed to
+  their working-time sum; an id no longer in the plan → 409 `{reason: "entry_gone"}`.
 - `POST /mocks/preview` (same body) → `{question_count, estimated_minutes, minutes,
 needs_confirmation, open_mock_id?}` with no side effects: no record, no attempts, no item
   data. `minutes` is the time limit `POST /mocks` would set; `estimated_minutes` sums the

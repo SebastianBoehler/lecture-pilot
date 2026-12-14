@@ -132,6 +132,7 @@ class CreateMock(Wire):
     include_generated: bool = False
     outside_window_ok: bool = False
     timezone: str | None = Field(default=None, max_length=64)  # as sent to GET /study/today
+    entry_id: str | None = Field(default=None, max_length=64)  # today's planned exam entry
 
 
 class FinishBody(Wire):

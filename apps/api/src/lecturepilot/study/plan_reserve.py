@@ -2,7 +2,9 @@
 
 - Items already planned today (`taken`) and items with an open attempt are never reused.
 - A family's last fresh item is reserved for that family's delayed check: only a learn target
-  or a review may spend it. Worked examples and mixed work never take it.
+  or a review may spend it. Worked examples never take it; mixed work and exams take it only
+  from a family nobody has attempted while each of its concepts keeps another fresh item
+  (`spare_for_practice`).
 - Worked examples prefer items whose solution was already exposed (showing it again costs no
   freshness); otherwise a fresh item whose family keeps another fresh one; otherwise none
   (the lesson page comes first).
@@ -32,6 +34,25 @@ def fresh_left(ctx: CourseContext, family_id: str, taken: set[str]) -> list[Item
 def spare_fresh(ctx: CourseContext, item: Item, taken: set[str]) -> bool:
     """Spending this fresh item still leaves another fresh item in its family."""
     return any(i.id != item.id for i in fresh_left(ctx, item.family_id, taken))
+
+
+def spare_for_practice(ctx: CourseContext, item: Item, taken: set[str]) -> bool:
+    """Mixed work or an exam may spend this fresh item: its family keeps a spare or nobody has
+    attempted it, and each of its concepts keeps fresh items for its own checks (two before
+    the learner has worked on it, one after; heuristic)."""
+    attempted = {a.family_id for a in ctx.evidence_attempts}
+    if not spare_fresh(ctx, item, taken) and item.family_id in attempted:
+        return False
+    worked = {c for a in ctx.evidence_attempts for c in ctx.items[a.item_id].concept_ids
+              if a.item_id in ctx.items}  # fmt: skip
+    return all(
+        sum(
+            i.id != item.id and available(ctx, i, taken) and ctx.fresh(i.id)
+            for i in ctx.concept_items(c)
+        )
+        >= (1 if c in worked else 2)
+        for c in item.concept_ids
+    )
 
 
 def choose_example(

@@ -19,7 +19,7 @@ from lecturepilot.study_api.answers import (
 from lecturepilot.study_api.errors import Conflict
 from lecturepilot.study_api.mock_select import DEFAULT_MINUTES, sealed_papers, select_mock
 from lecturepilot.study_api.mock_store import MockRecord, all_mocks, read_mock, write_mock
-from lecturepilot.study_api.plan_entries import course_plan
+from lecturepilot.study_api.plan_entries import course_plan, entry_id
 from lecturepilot.study_api.set_flow import (
     check_confidence,
     close_attempts,
@@ -46,6 +46,29 @@ def _sealed_items(store: StudyStore, course_id: str, body: CreateMock, mocks: li
     return papers[left[0]], left[0], in_window
 
 
+def _planned_items(store: StudyStore, course_id: str, body: CreateMock):
+    """Today's planned exam: the plan's own items and their working time, as the plan has it
+    now (a stale entry id is a 409)."""
+    plan = course_plan(store, course_id, body.timezone)
+    entry = (
+        next(
+            (
+                e
+                for e in [*plan.entries, *plan.more]
+                if e.kind == "mock" and entry_id(e, plan.today) == body.entry_id
+            ),
+            None,
+        )
+        if plan is not None
+        else None
+    )
+    if entry is None:
+        raise Conflict("This exam is no longer in today's plan.", reason="entry_gone")
+    items = [store.item(course_id, i) for i in entry.item_ids]
+    note = f"Today's planned exam: {len(items)} problems"
+    return items, sum(i.est_minutes for i in items), note
+
+
 def select(store: StudyStore, course_id: str, body: CreateMock, mocks: list[MockRecord], at):
     """Items, time limit, note, paper path and whether the sealed paper needs confirmation.
     Pure: shared by `create` and the side-effect-free preview."""
@@ -54,6 +77,8 @@ def select(store: StudyStore, course_id: str, body: CreateMock, mocks: list[Mock
         minutes = body.minutes or sum(i.est_minutes for i in items)
         note = f"The sealed paper: {len(items)} problems in page order"
         return items, minutes, note, paper, not in_window
+    if body.entry_id is not None:
+        return (*_planned_items(store, course_id, body), None, False)
     minutes = body.minutes or DEFAULT_MINUTES
     snapshot = store.require_snapshot(course_id)
     items, note = select_mock(

@@ -4,6 +4,10 @@ paper lives in `plan_sealed`.
 Endgame is the last ~20% of the runway. A timed mock holds 20-90 minutes of timed work (its
 review time comes on top and must fit the day), drawn from past-exam items first and weighted
 by concept exam weight; its reason says when no past-exam item was available.
+
+Before the endgame a short progress exam (10-25 minutes, at most every second day) gives
+frequent exam-shaped feedback once the learner has worked on three topics before today. It
+tests only those topics, preferring past-exam and combined problems (heuristic).
 """
 
 from __future__ import annotations
@@ -14,36 +18,71 @@ from datetime import timedelta
 from lecturepilot.study.items import Item
 from lecturepilot.study.plan_context import CourseContext
 from lecturepilot.study.plan_models import PlanEntry
-from lecturepilot.study.plan_reserve import spare_fresh
+from lecturepilot.study.plan_reserve import spare_for_practice
 from lecturepilot.study.plan_sealed import review_minutes
 
 MOCK_MAX_MINUTES = 90
 MOCK_MIN_MINUTES = 20
 MOCK_SPACING_DAYS = 3
+PROGRESS_MAX_MINUTES = 25
+PROGRESS_MIN_MINUTES = 10
+PROGRESS_SPACING_DAYS = 2
+PROGRESS_MIN_TOPICS = 3
+PROGRESS_DAY_SHARE = 0.25  # at most this share of the day's minutes, review included
 ERROR_REVIEW_ITEMS = 3
 ERROR_REVIEW_MINUTES = 2
 
 
-def mock_exam(ctx: CourseContext, minutes: int, taken: set[str]) -> PlanEntry | None:
+def studied(ctx: CourseContext) -> set[str]:
+    """Topics with an answer committed before today: what a progress exam may test."""
     cal = ctx.cal
-    if not cal.endgame or cal.final_day or any(a.mode == "mock" for a in ctx.state.open_attempts()):
+    return {
+        concept_id
+        for a in ctx.state.committed()
+        if a.item_id in ctx.items and cal.local_date(a.committed_at) < cal.today
+        for concept_id in ctx.items[a.item_id].concept_ids
+    }
+
+
+def mock_exam(
+    ctx: CourseContext, minutes: int, taken: set[str], busy: set[str] = frozenset()
+) -> PlanEntry | None:
+    """`busy`: concepts with a check owed today or waiting for sleep."""
+    cal = ctx.cal
+    if cal.final_day or any(a.mode == "mock" for a in ctx.state.open_attempts()):
         return None
+    endgame = cal.endgame
+    spacing = MOCK_SPACING_DAYS if endgame else PROGRESS_SPACING_DAYS
     recent = [
         a
         for a in ctx.mode_committed("mock")
-        if cal.today - cal.local_date(a.committed_at) < timedelta(days=MOCK_SPACING_DAYS)
+        if cal.today - cal.local_date(a.committed_at) < timedelta(days=spacing)
     ]
-    work_cap = min(MOCK_MAX_MINUTES, math.floor(minutes / 1.25))
-    if recent or work_cap < MOCK_MIN_MINUTES:
+    cap, floor = (
+        (MOCK_MAX_MINUTES, MOCK_MIN_MINUTES)
+        if endgame
+        else (PROGRESS_MAX_MINUTES, PROGRESS_MIN_MINUTES)
+    )
+    share = 1.25 if endgame else 1 / PROGRESS_DAY_SHARE
+    work_cap = min(cap, math.floor(minutes / share))
+    if recent or work_cap < floor:
         return None
-    pool = [i for i in ctx.items.values() if ctx.usable(i) and ctx.fresh(i.id) and i.applied]
-    pool.sort(key=lambda i: (i.origin != "past_exam", i.est_minutes, i.id))
+    # the endgame mock covers the syllabus; a progress exam leaves busy concepts to their check
+    scope = set(ctx.concepts) if endgame else (studied(ctx) & set(ctx.concepts)) - busy
+    if not endgame and len(scope) < PROGRESS_MIN_TOPICS:
+        return None
+    pool = [
+        i
+        for i in ctx.items.values()
+        if ctx.usable(i) and ctx.fresh(i.id) and i.applied and set(i.concept_ids) <= scope
+    ]
+    pool.sort(key=lambda i: (i.origin != "past_exam", -len(i.concept_ids), i.est_minutes, i.id))
     chosen: list[Item] = []
     spent = set(taken)
     added = True
     while added:  # one item per concept per pass, heaviest concepts first
         added = False
-        for concept_id in sorted(ctx.concepts, key=lambda c: (-ctx.weight(c), c)):
+        for concept_id in sorted(scope, key=lambda c: (-ctx.weight(c), c)):
             used = sum(i.est_minutes for i in chosen)
             pick = next(
                 (
@@ -51,7 +90,7 @@ def mock_exam(ctx: CourseContext, minutes: int, taken: set[str]) -> PlanEntry | 
                     for i in pool
                     if concept_id in i.concept_ids
                     and i.id not in spent
-                    and spare_fresh(ctx, i, spent)
+                    and spare_for_practice(ctx, i, spent)
                     and used + i.est_minutes <= work_cap
                 ),
                 None,
@@ -61,7 +100,7 @@ def mock_exam(ctx: CourseContext, minutes: int, taken: set[str]) -> PlanEntry | 
                 spent.add(pick.id)
                 added = True
     work = sum(i.est_minutes for i in chosen)
-    if len(chosen) < 2 or work < MOCK_MIN_MINUTES or work + review_minutes(work) > minutes:
+    if len(chosen) < 2 or work < floor or work + review_minutes(work) > minutes:
         return None
     past = sum(i.origin == "past_exam" for i in chosen)
     source = (
@@ -83,8 +122,18 @@ def mock_exam(ctx: CourseContext, minutes: int, taken: set[str]) -> PlanEntry | 
         est_minutes=work + review_minutes(work),
         hide_method_title=True,
         reason=f"Timed mock ({work} min) from {source}, weighted by exam weight and covering "
-        f"{covered}% of it; endgame of the runway",
+        f"{covered}% of it; "
+        + ("endgame of the runway" if endgame else "progress exam on topics studied so far"),
     )
+
+
+def exam_after(
+    ctx: CourseContext, due: list[PlanEntry], minutes: int, taken: set[str], busy: set[str]
+) -> PlanEntry | None:
+    """The day's exam, planned from what today's due checks leave so it never crowds them
+    out; `busy` concepts (a check owed today or waiting for sleep) stay with that check."""
+    left = minutes - sum(e.est_minutes for e in due)
+    return mock_exam(ctx, left, taken | {i for e in due for i in e.item_ids}, busy)
 
 
 def error_review(ctx: CourseContext, minutes: int) -> PlanEntry | None:
@@ -149,7 +198,7 @@ def mixed_entries(ctx: CourseContext, taken: set[str], busy: set[str]) -> list[P
     spent = set(taken)
     covered = set(busy) | ctx.touched_today()  # so replanning cannot drain the bank
     for candidate in pool:
-        if covered & set(candidate.concept_ids) or not spare_fresh(ctx, candidate, spent):
+        if covered & set(candidate.concept_ids) or not spare_for_practice(ctx, candidate, spent):
             continue
         picked.append(candidate)
         spent.add(candidate.id)

@@ -8,7 +8,15 @@ import pytest
 from lecturepilot.study_api.mock_store import read_mock, write_mock
 from lecturepilot.study_api.paths import StudyPaths
 
-from study_api_support import PNG, FakeStructured, grade_all, seed, use_models, wait_grades
+from study_api_support import (
+    PNG,
+    FakeStructured,
+    grade_all,
+    seed,
+    snapshot,
+    use_models,
+    wait_grades,
+)
 
 JPEG = b"\xff\xd8\xff\xe0" + b"\0" * 32 + b"\xff\xd9"
 
@@ -160,3 +168,35 @@ def test_open_practice_attempts_are_not_adopted_by_a_mock(study):
     mock = client.post(mocks(course_id), json={"timed": False, "minutes": 120}).json()
     assert "fr-one" not in mock["attempts"]
     assert open_attempt["attempt_id"] not in mock["attempts"].values()
+
+
+def test_a_planned_exam_starts_with_the_plans_own_items(study, monkeypatch):
+    from datetime import date
+    from types import SimpleNamespace
+
+    from lecturepilot.study.plan_models import PlanEntry
+    from lecturepilot.study_api import mocks as module
+    from lecturepilot.study_api.plan_entries import entry_id
+
+    client, course_id = study
+    items = [i for i in snapshot(course_id)[0].items if i.status == "active"][:2]
+    planned = PlanEntry(
+        course_id=course_id,
+        kind="mock",
+        mode="mock",
+        item_ids=[i.id for i in items],
+        concept_ids=sorted({c for i in items for c in i.concept_ids}),
+        est_minutes=30,
+        hide_method_title=True,
+        reason="progress exam",
+    )
+    today = date(2026, 12, 15)
+    plan = SimpleNamespace(today=today, entries=[planned], more=[])
+    monkeypatch.setattr(module, "course_plan", lambda *args: plan)
+    stale = client.post(mocks(course_id), json={"entry_id": "p0000"})
+    assert stale.status_code == 409
+    created = client.post(mocks(course_id), json={"entry_id": entry_id(planned, today)})
+    assert created.status_code == 201, created.text
+    mock = created.json()
+    assert list(mock["attempts"]) == [i.id for i in items]
+    assert mock["minutes"] == sum(i.est_minutes for i in items) and mock["timed"]

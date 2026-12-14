@@ -203,6 +203,7 @@ def test_mixed_share_rises_and_endgame_adds_mock_and_sealed_paper() -> None:
     sealed = next(e for e in endgame.entries if e.kind == "sealed_mock")
     assert sealed.item_ids == ["x1"] and sealed.est_minutes == 30 + 8
     long_kb = knowledge(kb.concepts, [i.model_copy(update={"est_minutes": 8}) for i in kb.items])
+    s.attempt("r0", "a2", T0 + 15 * DAY)  # studied yesterday: no re-entry warm-up first
     mock_day = plan_one(s, long_kb, course(EXAM), T0 + 16 * DAY, minutes=120)
     mock = next(e for e in mock_day.entries if e.kind == "mock")
     assert len(mock.item_ids) >= 2 and mock.mode == "mock"
@@ -214,7 +215,8 @@ def test_final_window_retrieval_for_every_passed_concept() -> None:
     s.attempt("t1", "a1", T0 + 2 * DAY)
     plan = plan_one(s, standard_kb(), course(EXAM), T0 + 18 * DAY)  # exam - 2 d
     final = [x for x in plan.schedule if x.rule == "final_window"]
-    reviewed = {e.concept_ids[0] for e in plan.entries if e.kind == "review"}
+    # back after 16 days: the final-window checks open the day as its re-entry recall
+    reviewed = {e.concept_ids[0] for e in plan.entries if e.kind in ("review", "reentry")}
     assert {"a", "c"} <= reviewed
     assert all(x.due_on == date(2026, 12, 19) for x in final)
 

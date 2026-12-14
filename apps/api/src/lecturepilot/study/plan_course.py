@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from lecturepilot.study.plan_context import CourseContext
 from lecturepilot.study.plan_due import family_schedules
-from lecturepilot.study.plan_endgame import error_review, mixed_entries, mock_exam
+from lecturepilot.study.plan_endgame import error_review, exam_after, mixed_entries
 from lecturepilot.study.plan_models import (
     CoursePlan,
     DisplacedEntry,
@@ -80,18 +80,13 @@ def plan_course(ctx: CourseContext, minutes: int, paused: bool = False) -> Cours
 
     sealed, notes = sealed_paper(ctx, funded - used)
     messages += notes
-    displaced: list[DisplacedEntry] = []
     deferred: list[PlanEntry] = []  # waits silently beyond today's minutes (keep going)
-    fixed = sealed or mock_exam(ctx, funded - used, taken)
-    if fixed is not None:
-        if fixed.kind == "sealed_mock" or fixed.est_minutes <= funded - used:
-            entries.append(fixed)
-            used += fixed.est_minutes
-            taken.update(fixed.item_ids)
-        else:
-            displaced.append(DisplacedEntry(entry=fixed, reason=note("over_budget")))
+    if sealed is not None:  # its time is fixed by the paper
+        entries.append(sealed)
+        used += sealed.est_minutes
+        taken.update(sealed.item_ids)
 
-    back = reentry(ctx) if fixed is None else None
+    back = reentry(ctx) if sealed is None else None
     if back is not None:
         warm = reentry_entries(ctx, back, taken)
         fits, left = [], funded - used
@@ -110,9 +105,16 @@ def plan_course(ctx: CourseContext, minutes: int, paused: bool = False) -> Cours
     remaining = max(0, funded - used)
     due, late = cap_catch_up(due, remaining)
     deferred += late
+    held = _held(ctx, schedules)
+    exam = None if sealed or back else exam_after(ctx, due, remaining, queue_taken, held)
+    if exam is not None:
+        entries.append(exam)
+        used, remaining = used + exam.est_minutes, remaining - exam.est_minutes
+        taken.update(exam.item_ids)
+        queue_taken.update(exam.item_ids)
     # One reservation across every queue: planned, deferred and sleep-held checks own their
     # concepts, so no other queue practises them today.
-    busy = {c for e in [*entries, *due, *deferred] for c in e.concept_ids} | _held(ctx, schedules)
+    busy = {c for e in [*entries, *due, *deferred] for c in e.concept_ids} | held
     early = pull_forward(ctx, schedules, queue_taken, busy)
     placement = placement_entries(ctx, queue_taken) if sealed is None else []
     probed = {c for e in placement for c in e.concept_ids}
@@ -127,9 +129,8 @@ def plan_course(ctx: CourseContext, minutes: int, paused: bool = False) -> Cours
     }
     caps = {"new": int(FINAL_DAY_NEW_SHARE * remaining)} if ctx.cal.final_day else None
     shares = _shares(ctx)
-    chosen, overflow = fill(queues, remaining, shares, taken, ctx.recent_minutes(), caps)
+    chosen, displaced = fill(queues, remaining, shares, taken, ctx.recent_minutes(), caps)
     entries += interleave(ctx, chosen)
-    displaced += overflow
     recap = error_review(ctx, funded - sum(e.est_minutes for e in entries))
     entries += [recap] if recap else []
     spare = funded - sum(e.est_minutes for e in entries)

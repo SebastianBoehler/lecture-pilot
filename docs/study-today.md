@@ -47,6 +47,15 @@ renders. The codes are listed in `study-plan-codes.md`. Scheduling rules are in
   one until it is known (`plan_placement.placement_misses`). A probe never reuses an item
   answered earlier the same day.
 
+  **Exams** (`study/plan_endgame.py`, heuristic). Before the endgame (the last ~20 % of the
+  runway) a short timed progress exam (10–25 min, at most a quarter of the day, at most every
+  second day) tests topics worked on before today whose check is not owed today, once there
+  are three; the endgame mock (20–90 min, every third day) covers the syllabus. Either is
+  planned after the day's due checks, never with a re-entry warm-up, and spends a fresh item
+  only when each of its topics keeps fresh ones for its own checks
+  (`plan_reserve.spare_for_practice`). Start it with `POST /mocks {entry_id}`. The learner
+  can also start a practice exam at any time from the exam tab.
+
   Unknown concept ids → 422. There is no skip-placement decision. Placement is
   bounded by the system (old `skip_placement` events still replay).
 
