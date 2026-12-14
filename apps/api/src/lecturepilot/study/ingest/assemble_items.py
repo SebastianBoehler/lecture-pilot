@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from lecturepilot.study.ingest.criteria import task_points
 from lecturepilot.study.ingest.gap_checks import APPLIED
 from lecturepilot.study.ingest.join import Draft, parse_number
+from lecturepilot.study.ingest.notation import check_texts
 from lecturepilot.study.ingest.rubric import answer_unit, final_expression, is_keyed, rubric
 from lecturepilot.study.items import (
     Anchor,
@@ -44,7 +45,7 @@ def authentic_item(
         for s in task["subparts"]
     ]
     try:
-        return Item(
+        item = Item(
             id=draft.id,
             revision=1,
             family_id=draft.family_id,
@@ -74,6 +75,7 @@ def authentic_item(
         )
     except ValidationError as exc:
         return f"invalid item ({exc.error_count()} validation errors)"
+    return _publishable(item)
 
 
 def _step_order(draft: Draft) -> list[str] | None:
@@ -94,7 +96,7 @@ def generated_item(
     if item["form"] == "mcq" and len(item["option_explanations"]) == len(choices):
         explanations = {c.id: text for c, text in zip(choices, item["option_explanations"])}
     try:
-        return Item(
+        built = Item(
             id=item_id,
             revision=1,
             family_id="fam-" + item_id.removeprefix("it-"),
@@ -122,6 +124,16 @@ def generated_item(
         )
     except (ValidationError, KeyError) as exc:
         return f"invalid generated item ({type(exc).__name__})"
+    return _publishable(built)
+
+
+def _publishable(item: Item) -> Item | str:
+    """Garbled math (a saved result no model could redo) is never published."""
+    try:
+        check_texts(item.model_dump(mode="json", include=ATTEMPTED))
+    except ValueError:
+        return "garbled notation"
+    return item
 
 
 def is_applied(item: Item) -> bool:

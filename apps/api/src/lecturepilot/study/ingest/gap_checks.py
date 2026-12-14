@@ -6,10 +6,12 @@ from typing import Literal
 
 from lecturepilot.study.ingest.calls import Output
 from lecturepilot.study.ingest.join import parse_number
+from lecturepilot.study.ingest.notation import HOW_TO_WRITE, check_texts
 from lecturepilot.study.ingest.tasks import ChoiceOut
 
 GapForm = Literal["recall", "explain", "free_response", "derivation", "numeric", "mcq"]
 APPLIED = {"free_response", "derivation", "numeric"}
+GARBLED = f"garbled LaTeX (a control character or a doubled backslash): {HOW_TO_WRITE}"
 
 
 class GapCriterionOut(Output):
@@ -65,6 +67,10 @@ def check_gap_item(item: dict, excerpt_ids: set[str]) -> list[str]:
         problems.append("numeric answer does not parse")
     if item["est_minutes"] < 1:
         problems.append("estimated minutes must be positive")
+    try:
+        check_texts(item)
+    except ValueError:
+        problems.append(GARBLED)  # repaired once like any finding, hidden if still garbled
     return problems
 
 

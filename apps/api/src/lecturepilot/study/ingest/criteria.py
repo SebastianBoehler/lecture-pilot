@@ -158,8 +158,9 @@ async def derive_criteria(
     )
     terms = [] if draft.reference else list(terms)
     key = criteria_key(draft, source, course, terms)
-    # Older notation is redone; if that fails, the saved criteria stay only when they pass
-    # every other check (a wrong point total or empty criterion is never kept).
-    lenient = parser(CriteriaOut, check_criteria(points, notation=False))
+    # Older or garbled notation is redone; if that fails, the saved criteria stay only when
+    # they pass every other check (a wrong point total or empty criterion is never kept). An
+    # item whose kept text is still garbled is not published (see assemble_items).
+    lenient = parser(CriteriaOut, check_criteria(points, notation=False), text=False)
     record = await runner.call(request, key, tolerate=lenient)
     return record["output"]

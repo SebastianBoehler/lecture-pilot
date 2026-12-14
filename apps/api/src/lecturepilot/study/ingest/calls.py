@@ -13,6 +13,7 @@ from lecturepilot.llm.model_client import ModelExecutionError
 from lecturepilot.llm.provider_json_schema import provider_json_schema
 from lecturepilot.study.ingest.artifacts import ArtifactStore
 from lecturepilot.study.ingest.model_client import IngestModel, ModelRequest
+from lecturepilot.study.ingest.notation import check_texts
 from lecturepilot.study.ingest.records import StepStatus
 
 T = TypeVar("T")
@@ -28,17 +29,23 @@ def schema(model: type[Output]) -> dict:
     return provider_json_schema(model)
 
 
-def parser(model: type[Output], check: Callable[[Output], None] | None = None):
-    """A validator for ModelRequest: parse, run semantic checks, return the JSON dict."""
+def parser(
+    model: type[Output], check: Callable[[Output], None] | None = None, *, text: bool = True
+):
+    """A validator for ModelRequest: parse, reject garbled math in any string (unless `text`
+    is False, for the lenient check of a saved result), run semantic checks, return the dict."""
 
     def validate(output: dict) -> dict:
         try:
             parsed = model.model_validate(output)
         except ValidationError as exc:
             raise ValueError(f"output does not match the schema: {exc.errors()[:3]}") from exc
+        dumped = parsed.model_dump(mode="json")
+        if text:
+            check_texts(dumped)
         if check is not None:
             check(parsed)
-        return parsed.model_dump(mode="json")
+        return dumped
 
     return validate
 

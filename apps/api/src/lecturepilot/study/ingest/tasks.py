@@ -7,6 +7,7 @@ from typing import Literal
 from lecturepilot.study.ingest.artifacts import artifact_key
 from lecturepilot.study.ingest.calls import Output, StepRunner, parser, schema
 from lecturepilot.study.ingest.model_client import ModelRequest
+from lecturepilot.study.ingest.notation import check_texts
 from lecturepilot.study.ingest.paths import KnowledgePaths
 from lecturepilot.study.ingest.records import PageManifest
 from lecturepilot.study.ingest.windows import (
@@ -120,7 +121,7 @@ async def extract_tasks(
     results = []
     for window in await file_windows(paths, manifest, TASK_WINDOW_PAGES):
         key = task_key(manifest, window)
-        record = await runner.cached("tasks", key)
+        record = await runner.cached("tasks", key, check_texts)  # garbled text is redone
         if record is None:
             text, images = await window_payload(paths, manifest, window)
             request = ModelRequest(
@@ -137,7 +138,10 @@ async def extract_tasks(
                 validate=parser(TaskWindowOut, _check(window)),
             )
             record = await runner.call(
-                request, key, extra={"start": window.start, "end": window.end}
+                request,
+                key,
+                extra={"start": window.start, "end": window.end},
+                tolerate=parser(TaskWindowOut, text=False),  # kept if no model can redo it
             )
         results.append(record)
     return results
