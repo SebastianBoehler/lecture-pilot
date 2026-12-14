@@ -126,7 +126,13 @@ export function PlanDetails({
           </>
         )}
         {messages.map((n, i) => (
-          <p key={i}>{text(n)[0]}</p>
+          <p key={i}>
+            {text(n)[0]}
+            {/* What waits under Keep going is the server's more_available, not a topic count. */}
+            {n.code === "pass_first" &&
+              day.more_available > 0 &&
+              " " + t("study.keepGoingWaiting", { n: day.more_available })}
+          </p>
         ))}
       </aside>
     </div>

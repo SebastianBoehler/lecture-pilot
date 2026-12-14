@@ -137,8 +137,8 @@ const notes = {
     "Die Prüfung zu {titles} zählt ab {at} (eine Nacht nach dem letzten Schritt).",
   ],
   pass_first: [
-    "Pass first: the {core} topics that carry {share}% of the points are {secured}% secured. {waiting} other new topic(s) wait under Keep going.",
-    "Erst bestehen: Die {core} Themen mit {share} % der Punkte sind zu {secured} % gesichert. {waiting} weitere neue Themen warten unter „Weitermachen“.",
+    "Pass first: {core} core topics, including their foundations, come first. Their weighting is estimated; {secured}% of it is secured.",
+    "Erst bestehen: {core} Kernthemen einschließlich ihrer Grundlagen kommen zuerst. Die Gewichtung ist geschätzt; {secured} % davon sind gesichert.",
   ],
   last_study_day: [
     "Reviews come first on the last study day.",

@@ -40,6 +40,7 @@ export const deMessages: Record<keyof typeof import("./i18nMessages.en").enMessa
   "study.lock": "Tutor und Sprachmodus sind bis zur Bewertung gesperrt.",
   "study.assisted": "Wenn du sie vorher öffnest, zählt die Übung als unterstützt.",
   "study.today": "Heute",
+  "study.keepGoingWaiting": "{n} weitere warten unter „Weitermachen“.",
   "study.more": "Alle {n} weiteren Schritte zeigen",
   "app.loadingView": "Ansicht wird geladen...",
   "app.switchToGerman": "Oberfläche auf Deutsch umstellen",

@@ -93,3 +93,29 @@ it("saves this device's timezone once when the plan uses another", async () => {
   });
   await waitFor(() => expect(puts).toEqual([{ daily_minutes: 45, timezone: zone() }]));
 });
+it.each([
+  [0, null],
+  [3, "3 more wait under Keep going."],
+])(
+  "states the pass-first core as estimated and counts Keep going from more_available %i",
+  async (more, waiting) => {
+    open(root, () => ({
+      courses: [
+        {
+          ...allocation,
+          more_available: more,
+          entries: [{ ...entry, kind: "mixed", mode: "mixed", item_id: "i" }],
+          messages: [
+            { code: "pass_first", params: { core: 65, share: 60, secured: 12, waiting: 4 } },
+          ],
+        },
+      ],
+    }));
+    const note = await screen.findByText(/65 core topics, including their foundations/);
+    expect(note).toHaveTextContent(/weighting is estimated/);
+    expect(note).not.toHaveTextContent(/of the points/);
+    expect(screen.queryByText(/4 other new topic/)).toBeNull();
+    if (waiting) expect(note).toHaveTextContent(waiting);
+    else expect(note).not.toHaveTextContent(/Keep going/);
+  },
+);
