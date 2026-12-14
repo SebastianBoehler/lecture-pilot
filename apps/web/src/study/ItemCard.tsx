@@ -213,6 +213,11 @@ export default function ItemCard({
           path={path}
           pending={action.isPending}
           helpAllowed={gate.available}
+          openLesson={
+            lesson || !a.item.concept_ids[0]
+              ? undefined
+              : () => go({ view: "lesson", courseId: cid, conceptId: a.item.concept_ids[0] })
+          }
           mark={(ids) =>
             action.mutate({ step: "self-mark", body: ids ? { criteria_met: ids } : { skip: true } })
           }

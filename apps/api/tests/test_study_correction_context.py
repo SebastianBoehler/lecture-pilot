@@ -110,3 +110,33 @@ def test_the_check_knows_an_unclear_or_unshown_criterion_is_not_a_wrong_one(monk
     assert "- Criterion a\n" in text
     assert "- Criterion b (unclear in the answer, not necessarily wrong)" in text
     assert "- Criterion c (not shown in the answer)" in text
+
+
+def test_a_failed_correction_says_whether_worked_help_exists(study):
+    client, course_id, fake = study
+    fake.handlers["study.correction"] = lambda call: {"success": False, "feedback_markdown": "No."}
+    url = finished(client, course_id, "fr-one", markdown="F(w) = 2 pi")
+    assert client.get(url).json()["worked_help_available"] is False  # no correction yet
+    client.post(f"{url}/correction", json={"markdown": "F(w) = 1"})
+    view = client.get(url).json()
+    assert view["correction"]["success"] is False
+    assert view["worked_help_available"] is False  # fr-two is its family's last fresh item
+    refused = client.post(f"{url}/help", json={"level": "worked_step"})
+    assert refused.status_code == 404
+    other = client.post(f"/courses/{course_id}/study/attempts", json={"item_id": "fr-two"})
+    other_url = f"/courses/{course_id}/study/attempts/{other.json()['attempt_id']}"
+    client.post(f"{other_url}/answer", data={"idempotency_key": "k", "markdown": "seen"})
+    assert client.get(url).json()["worked_help_available"] is True
+    assert client.post(f"{url}/help", json={"level": "worked_step"}).status_code == 200
+
+
+def test_a_sketch_is_corrected_as_a_verbal_construction(study):
+    from lecturepilot.study_api import grader
+
+    client, course_id, fake = study
+    url = finished(client, course_id, "fr-one", markdown="F(w) = 2 pi")
+    client.post(f"{url}/correction", json={"markdown": "Two overlapping circles A and B."})
+    instructions = correction_call(fake).instructions
+    assert "typed text" in instructions and "in words" in instructions
+    assert "never describe a drawing" in instructions
+    assert "describe in words" in grader.INSTRUCTIONS  # the hint asks for what the box accepts

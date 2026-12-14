@@ -29,6 +29,7 @@
     "self_mark": "string",
     "stage": "string",
     "variant": "string",
+    "worked_help_available": "boolean",
     "worksheet_id": "union"
   },
   "CourseToday": {

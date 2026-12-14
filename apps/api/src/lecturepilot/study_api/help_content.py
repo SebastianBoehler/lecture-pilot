@@ -12,6 +12,7 @@ never spends a family's last fresh item (the planner keeps it for the delayed ch
 from __future__ import annotations
 
 import re
+from typing import TYPE_CHECKING
 
 from lecturepilot.study.math_check import check_expression
 
@@ -19,8 +20,10 @@ from pydantic import BaseModel, ConfigDict
 
 from lecturepilot.llm.provider_json_schema import provider_json_schema
 from lecturepilot.study.items import Item
-from lecturepilot.study_api.attempt_views import CourseData
 from lecturepilot.study_api.model_seam import StudyCall
+
+if TYPE_CHECKING:  # attempt_views asks this module whether worked help exists
+    from lecturepilot.study_api.attempt_views import CourseData
 
 MIN_LINE = 24
 

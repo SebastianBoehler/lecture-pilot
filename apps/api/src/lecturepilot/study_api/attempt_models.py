@@ -108,6 +108,7 @@ class AttemptView(Wire):
     grade: GradeView | None = None
     correction: CorrectionView | None = None
     correction_allowed: bool = False
+    worked_help_available: bool = False  # after a failed correction: worked step/example exist
     assisted: bool
     paper: bool = False
     mock_id: str | None = None

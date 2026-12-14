@@ -34,6 +34,7 @@ from lecturepilot.study_api.attempt_models import (
     RevealView,
     VerdictView,
 )
+from lecturepilot.study_api.help_content import choose_sibling
 from lecturepilot.study_api.item_wire import attempt_item_view, canonical_steps, has_steps
 from lecturepilot.study_api.paths import StudyPaths
 from lecturepilot.study_api.store import StudyStore, now
@@ -282,6 +283,7 @@ def attempt_view(data: CourseData, attempt_id: str) -> AttemptView:
         if meta.correction
         else None,
         correction_allowed=expected and record.revealed,
+        worked_help_available=_worked_help(data, item, meta),
         # Before the commit, help is only in the side record; replay folds it in at commit.
         assisted=record.assisted or any(h.before_commit for h in meta.help),
         paper=meta.paper_set is not None,
@@ -290,3 +292,9 @@ def attempt_view(data: CourseData, attempt_id: str) -> AttemptView:
         issued_at=record.issued_at.isoformat() if record.issued_at else None,
         committed_at=record.committed_at.isoformat() if record.committed_at else None,
     )
+
+
+def _worked_help(data: CourseData, item: Item, meta: AttemptMeta) -> bool:
+    """After a correction that did not succeed: whether post-commit worked help has a sibling."""
+    failed = meta.correction is not None and meta.correction.success is not True
+    return failed and choose_sibling(data, item) is not None

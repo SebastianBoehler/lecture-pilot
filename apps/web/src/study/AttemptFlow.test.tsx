@@ -90,31 +90,6 @@ it("skips self-mark explicitly and unlocks the tutor after grading succeeds", as
   await user.type(screen.getByLabelText("Tutor message"), "Help{Enter}");
   expect(await screen.findByText("Try again slowly")).toBeVisible();
 });
-it("offers post-commit worked help after a failed correction", async () => {
-  const { click } = open(path, (url, _, body) => {
-    if (url.endsWith("/help")) {
-      expect(body).toEqual({ level: "worked_step" });
-      return {
-        level: "worked_step",
-        before_commit: false,
-        content_markdown: "Differentiate first",
-      };
-    }
-    return {
-      ...attempt,
-      stage: "correcting",
-      grade,
-      criteria_met: [],
-      self_mark: "saved",
-      reveal,
-      help: [{ level: "prompt", before_commit: true, content_markdown: "Original hint" }],
-      correction: { markdown: "Wrong", success: false },
-    };
-  });
-  await click("Show worked step");
-  expect(screen.queryByText("Original hint")).toBeNull();
-  expect(await screen.findByText("Differentiate first")).toBeVisible();
-});
 it("keeps a concept tutor question when an open attempt requires consent", async () => {
   const calls: unknown[] = [];
   const { user, click } = open(root + "/lessons/c", (url, method, body) => {

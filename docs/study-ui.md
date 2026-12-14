@@ -169,7 +169,8 @@ criteria_met, grade, correction_allowed, correction`. Nullable values can be abs
   another tab committed it. Attach or clear ink first.
 - Under the attempt, `help` takes `{level}`. The server persists
   `{level,content_markdown,source_item_id?,before_commit,at?}`. Pre-commit help requires
-  consent and counts as assisted. A failed correction offers post-commit worked help.
+  consent and counts as assisted. A failed correction offers post-commit worked help only
+  when `worked_help_available`; otherwise it offers the topic's lesson and the tutor.
 - `answer` takes multipart `idempotency_key` (attempt ID), `markdown`, `could_not_start`,
   optional `choice`, `numeric`, JSON `ordering` and repeated `images[]` (JPEG or PNG).
   Saved answers use API-relative `images` URLs. The ordinary flow goes from `issued` to

@@ -71,6 +71,7 @@ export type Attempt = {
   mock_id?: string | null;
   worksheet_id?: string | null;
   correction_allowed: boolean;
+  worked_help_available?: boolean;
   help_used: string[];
   answer?: Answer | null;
   confidence?: number | null;

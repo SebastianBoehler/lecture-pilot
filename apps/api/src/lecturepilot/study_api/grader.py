@@ -59,7 +59,8 @@ INSTRUCTIONS = """You grade one learner answer against the item's rubric (idea u
 - Criteria already decided by an exact check are listed as context: do not judge them.
 - If any criterion you judge is unmet, name the main error in a few words (named_error), its
   severity (minor slip, major error, conceptual misunderstanding) and ONE concrete instruction
-  to fix the first faulty step (correction_hint, Markdown, no full solution).
+  to fix the first faulty step (correction_hint, Markdown, no full solution). The correction
+  is typed: for a sketch or diagram, ask the learner to describe in words what to draw.
 - uncertain: true when the handwriting is unreadable, the answer is ambiguous, or you are
   between two verdicts on a criterion that matters. Never guess generously.
 - The reference is private grading data: do not reveal more of it than the hint needs.

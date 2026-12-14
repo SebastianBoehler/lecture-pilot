@@ -140,6 +140,7 @@ it.each(["reveal", "help"])("returns to confidence on a stale %s conflict", asyn
           grade,
           self_mark: "saved",
           correction: { markdown: "Wrong", success: false },
+          worked_help_available: true,
         };
   });
   await click(step === "reveal" ? "Reveal solution" : "Show worked step");

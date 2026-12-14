@@ -103,7 +103,7 @@ ItemView, help_used:[level], help:[{level, content_markdown, source_item_id?,
 before_commit, at}], answer?: {markdown, images:[url], choice?, numeric?, ordering?,
 could_not_start}, confidence?, reveal?, criteria_met?, self_mark: pending|saved|skipped|not_needed,
 grade?, correction?: {markdown, choice?, success, feedback_markdown}, correction_allowed,
-assisted, paper, mock_id?, worksheet_id?, issued_at, committed_at?}`.
+worked_help_available, assisted, paper, mock_id?, worksheet_id?, issued_at, committed_at?}`.
   Stages: `issued` → `committed` → `rated` (confidence given, could-not-start, or paper) →
   `revealed` (self-mark outstanding) → `graded` (self-mark done, machine grade pending or
   failed) → `correcting` (one correction expected) → `done`.
@@ -112,6 +112,8 @@ assisted, paper, mock_id?, worksheet_id?, issued_at, committed_at?}`.
   `AttemptView.help`. Before commit it marks the attempt assisted; after commit only
   `sibling_worked_example` and `worked_step` (409 `confidence_required` until rated). 404
   when no spare sibling exists or a first step would give the answer away; 502 model failure.
+  After a correction that did not succeed, `AttemptView.worked_help_available` says whether
+  the post-commit levels have a sibling to show (both need one).
   Prompt and cue are pitched to the learner (notes, prerequisites whose last evidence failed,
   the item's failed facets) and cached per item revision and that context; a sibling worked
   example prefers one whose criteria check the facets the learner failed (on the topic, and

@@ -41,6 +41,7 @@ export function Feedback({
   mark,
   finish,
   helpAllowed,
+  openLesson,
 }: {
   path: string;
   attempt: Attempt;
@@ -48,6 +49,7 @@ export function Feedback({
   mark: (ids?: string[]) => void;
   finish: ReactNode;
   helpAllowed: boolean;
+  openLesson?: () => void;
 }) {
   const c = useCopy();
   const client = useQueryClient();
@@ -134,13 +136,17 @@ export function Feedback({
               </button>
               <Problem error={regrade.error} />
               {/* The self-mark already decides the next step; a failed grade never traps. */}
-              {a.correction_allowed && <Revise path={path} attempt={a} helpAllowed={helpAllowed} />}
+              {a.correction_allowed && (
+                <Revise path={path} attempt={a} helpAllowed={helpAllowed} openLesson={openLesson} />
+              )}
               {(a.correction || !a.correction_allowed) && finish}
             </>
           )}
           {grade?.status === "none" && a.paper && (
             <>
-              {a.correction_allowed && <Revise path={path} attempt={a} helpAllowed={helpAllowed} />}
+              {a.correction_allowed && (
+                <Revise path={path} attempt={a} helpAllowed={helpAllowed} openLesson={openLesson} />
+              )}
               {(a.correction || !a.correction_allowed) && finish}
             </>
           )}
@@ -182,7 +188,7 @@ export function Feedback({
               </fieldset>
               <Problem error={resolution.error} />
               {!grade.disputed && (a.correction_allowed || a.correction) && (
-                <Revise path={path} attempt={a} helpAllowed={helpAllowed} />
+                <Revise path={path} attempt={a} helpAllowed={helpAllowed} openLesson={openLesson} />
               )}
               {!grade.disputed && (a.correction || !a.correction_allowed) && finish}
             </section>

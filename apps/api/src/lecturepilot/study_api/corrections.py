@@ -41,7 +41,10 @@ of feedback in Markdown: what is now right, or the one thing still wrong. Do not
 rest of the answer and do not give the full solution. If the original work is not available,
 judge only whether the revised step is correct against the rubric and reference.
 A criterion marked unclear may have been right but ambiguous: then making it explicit is a
-fix. One marked not shown was missing: then adding it is a fix."""
+fix. One marked not shown was missing: then adding it is a fix.
+The revision is typed text only. When the faulty step is a sketch or diagram, judge the
+construction the learner describes in words (what is drawn, labelled, shaded or where) and
+never describe a drawing you did not see."""
 
 SHOWN = {
     "unclear": " (unclear in the answer, not necessarily wrong)",
