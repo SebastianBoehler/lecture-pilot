@@ -1,9 +1,8 @@
-import json
-
 import pytest
 
 from lecturepilot.study.ingest.paths import KnowledgePaths
 from lecturepilot.study.ingest.service import IngestionService
+from lecturepilot.study.ingest.snapshot_store import read_concept_notes
 
 from ingest_course import (
     REFERENCE_MARK,
@@ -47,7 +46,7 @@ async def test_full_run_builds_a_snapshot(setup):
     assert any(REFERENCE_MARK in (i.private.reference or "") for i in sheet1)
     assert all(i.private.criteria_source == "reference" for i in sheet1)
     assert status.steps["role"].calls == 6 and status.steps["tasks"].input_tokens > 0
-    notes = json.loads(KnowledgePaths(layout, course_id).concepts.read_text())
+    notes = read_concept_notes(KnowledgePaths(layout, course_id))
     assert notes["quarantined_edges"][0]["reason"].startswith("would close cycle")
 
 

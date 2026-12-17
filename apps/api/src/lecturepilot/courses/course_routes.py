@@ -23,6 +23,7 @@ from lecturepilot.courses.materials import (
 from lecturepilot.courses.material_upload import UploadResponse, upload_materials
 from lecturepilot.study.ingest.paths import KnowledgePaths
 from lecturepilot.study.ingest.status_store import mark_stale
+from lecturepilot.study_api.store import evict_snapshot
 
 
 def register_course_routes(app: FastAPI) -> None:
@@ -48,6 +49,7 @@ def register_course_routes(app: FastAPI) -> None:
     @app.delete("/courses/{course_id}", status_code=204)
     def remove(course_id: str, context: LocalContext = Depends(request_context)) -> None:
         delete_course(layout, course_id, context.user_id)
+        evict_snapshot(KnowledgePaths(layout, course_id))
 
     @app.get("/courses/{course_id}/materials")
     def materials(course_id: str) -> Materials:

@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
+from weakref import WeakValueDictionary
 
 from fastapi import HTTPException
 
@@ -34,9 +35,14 @@ from lecturepilot.study.replay import replay
 from lecturepilot.study_api.paths import StudyPaths
 from lecturepilot.study_api.settings import read_settings
 
-_SNAPSHOTS: dict[str, tuple[tuple, KnowledgeSnapshot | None]] = {}
+_SNAPSHOTS: dict[str, tuple[tuple, KnowledgeSnapshot]] = {}
 _SNAPSHOT_GUARD = threading.Lock()
-_COURSE_LOCKS: dict[tuple[str, str], threading.RLock] = {}
+_COURSE_LOCKS: WeakValueDictionary[tuple[Path, str, str], threading.RLock] = WeakValueDictionary()
+
+
+def evict_snapshot(paths: KnowledgePaths) -> None:
+    with _SNAPSHOT_GUARD:
+        _SNAPSHOTS.pop(str(paths.root), None)
 
 
 def now() -> datetime:
@@ -91,8 +97,10 @@ class StudyStore:
     def snapshot(self, course_id: str) -> KnowledgeSnapshot | None:
         paths = self.knowledge_paths(course_id)
         try:
-            info = paths.revision.stat()
-            stamp: tuple = (info.st_mtime_ns, info.st_size)
+            stamp = tuple(
+                (info.st_ino, info.st_mtime_ns, info.st_ctime_ns, info.st_size)
+                for info in (paths.revision.lstat(), paths.materials.lstat())
+            )
         except OSError:
             return None
         with _SNAPSHOT_GUARD:
@@ -100,8 +108,9 @@ class StudyStore:
         if cached is not None and cached[0] == stamp:
             return cached[1]
         snapshot = read_snapshot(paths)
-        with _SNAPSHOT_GUARD:
-            _SNAPSHOTS[str(paths.root)] = (stamp, snapshot)
+        if snapshot is not None:
+            with _SNAPSHOT_GUARD:
+                _SNAPSHOTS[str(paths.root)] = (stamp, snapshot)
         return snapshot
 
     def require_snapshot(self, course_id: str) -> KnowledgeSnapshot:
@@ -161,7 +170,7 @@ class StudyStore:
             raise HTTPException(409, str(error)) from error
 
     def lock(self, course_id: str) -> threading.RLock:
-        key = (self.user_id, course_id)
+        key = (self.layout.root, self.user_id, course_id)
         with _SNAPSHOT_GUARD:
             return _COURSE_LOCKS.setdefault(key, threading.RLock())
 

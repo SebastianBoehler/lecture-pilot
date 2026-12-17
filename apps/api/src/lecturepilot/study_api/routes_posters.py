@@ -91,8 +91,11 @@ def _read(path, root) -> dict:
 def _claim(store: StudyStore, course_id: str, concept_id: str, running: bool, restart=False):
     """The current poster, GENERATING, or the id of a newly claimed generation (atomic)."""
     require_no_exam_conditions(store, course_id, "Posters")
+    teaching = _visibility(store, course_id)[1]
+    if not teaching:
+        raise HTTPException(409, {"code": "no_teaching_page"})
     _, concept, _, key = _inputs(store, course_id, concept_id)
-    if not _eligible(concept, _visibility(store, course_id)[1]):
+    if not _eligible(concept, teaching):
         raise HTTPException(409, {"code": "no_teaching_page"})
     paths = store.paths(course_id)
     path = paths.poster(concept_id)

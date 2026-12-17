@@ -21,18 +21,17 @@ def atomic_write_text(path: Path, value: str) -> None:
     descriptor, temporary = tempfile.mkstemp(prefix=".write-", dir=path.parent)
     temporary_path = Path(temporary)
     try:
-        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-            handle.write(value)
-            handle.flush()
-            os.fsync(handle.fileno())
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8", closefd=False) as handle:
+                handle.write(value)
+                handle.flush()
+                os.fsync(handle.fileno())
+        finally:
+            os.close(descriptor)
         os.chmod(temporary_path, 0o600)
         temporary_path.replace(path)
         fsync_directory(path.parent)
     except BaseException:
-        try:
-            os.close(descriptor)
-        except OSError:
-            pass
         temporary_path.unlink(missing_ok=True)
         raise
 

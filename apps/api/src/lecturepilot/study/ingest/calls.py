@@ -129,7 +129,7 @@ class StepRunner:
             meter.input_tokens += reply.input_tokens
             meter.output_tokens += reply.output_tokens
         output = request.validate(reply.output) if request.validate else reply.output
-        record = await _uncancelled(
+        record = await finish_write(
             asyncio.to_thread(
                 self.store.put, request.step, key, {"output": output, **(extra or {})}
             )
@@ -139,14 +139,13 @@ class StepRunner:
         return record
 
     async def put(self, step: str, key: str, value: dict) -> dict:
-        return await _uncancelled(asyncio.to_thread(self.store.put, step, key, value))
+        return await finish_write(asyncio.to_thread(self.store.put, step, key, value))
 
 
-async def _uncancelled(work: Awaitable[T]) -> T:
-    """Finish saving a paid result before honouring a cancellation (a sibling unit failed).
+async def finish_write(work: Awaitable[T]) -> T:
+    """Finish a queued write before honouring a cancellation.
 
-    Cancelling a plain `to_thread` await also cancels the queued write, so a resumed run
-    would pay for the same call again.
+    Paid results must survive cancellation, and progress writes must finish in order.
     """
     task = asyncio.ensure_future(work)
     try:

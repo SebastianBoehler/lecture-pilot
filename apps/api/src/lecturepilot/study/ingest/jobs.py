@@ -104,4 +104,8 @@ async def bounded(coroutines: list[Coroutine[Any, Any, T]]) -> list[T]:
         while isinstance(first, BaseExceptionGroup):
             first = first.exceptions[0]
         raise first from None
+    finally:
+        # TaskGroup can cancel a wrapper while it is still waiting for the semaphore.
+        for coroutine in coroutines:
+            coroutine.close()
     return [task.result() for task in tasks]

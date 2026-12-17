@@ -1,27 +1,30 @@
-"""Persist and read the versioned knowledge snapshot with atomic file writes.
+"""Atomically publish concepts, item content and metadata together in revision.json.
 
-Write order: items, superseded item revisions, concepts, materials, then `revision.json` last
-as the commit point. Readers follow `revision.json`, so a crash mid-write leaves the previous
-revision readable. Stale item files are removed only after the commit.
+Materials remain independently updatable so a new seal takes effect during a build.
+Version 1 courses keep their separate files, ignored after the first version 2 commit.
 """
 
 from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
+from pathlib import Path
 
-from pydantic import ValidationError
-
-from lecturepilot.core.durable_files import atomic_write_json
-from lecturepilot.study.ingest.paths import KnowledgePaths
+from lecturepilot.core.durable_files import assert_single_link_regular, atomic_write_json
+from lecturepilot.study.ingest.paths import KnowledgePaths, require_item_id
 from lecturepilot.study.ingest.records import MaterialsFile
-from lecturepilot.study.knowledge import Concept, Item, KnowledgeSnapshot
+from lecturepilot.study.knowledge import Item, KnowledgeSnapshot
+
+
+def _read(path: Path) -> bytes:
+    assert_single_link_regular(path)
+    return path.read_bytes()
 
 
 def read_materials(paths: KnowledgePaths) -> MaterialsFile:
     try:
-        return MaterialsFile.model_validate_json(paths.materials.read_bytes())
-    except (OSError, ValidationError):
+        return MaterialsFile.model_validate_json(_read(paths.materials))
+    except (OSError, ValueError):
         return MaterialsFile()
 
 
@@ -36,74 +39,87 @@ def write_snapshot(
     concept_notes: dict,
     versions: dict[str, str],
 ) -> None:
-    for item in snapshot.items:
-        atomic_write_json(paths.item(item.id), item.model_dump(mode="json"))
-    for item in snapshot.item_history:
-        atomic_write_json(paths.item_history(item.id, item.revision), item.model_dump(mode="json"))
-    atomic_write_json(
-        paths.concepts,
-        {
-            "schema_version": 1,
-            "revision": snapshot.revision,
-            "concepts": [c.model_dump(mode="json") for c in snapshot.concepts],
-            **concept_notes,
-        },
-    )
+    _check_identity(paths, snapshot)
     write_materials(paths, materials)
     atomic_write_json(
         paths.revision,
         {
-            "schema_version": 1,
-            "course_id": snapshot.course_id,
-            "revision": snapshot.revision,
+            "schema_version": 2,
             "built_at": datetime.now(UTC).isoformat(),
-            "items": {i.id: i.revision for i in snapshot.items},
-            "history": [[i.id, i.revision] for i in snapshot.item_history],
             "prompt_versions": versions,
+            "concept_notes": concept_notes,
+            **snapshot.model_dump(mode="json", exclude={"materials"}),
         },
     )
-    live = {paths.item(i.id).name for i in snapshot.items}
-    for stale in paths.items_dir.glob("*.json"):
-        if stale.name not in live:
-            stale.unlink(missing_ok=True)
+
+
+def _check_identity(paths: KnowledgePaths, snapshot: KnowledgeSnapshot) -> None:
+    if snapshot.course_id != paths.course_id:
+        raise ValueError("Knowledge belongs to a different course.")
+    for item in [*snapshot.items, *snapshot.item_history]:
+        require_item_id(item.id)
 
 
 def read_snapshot(paths: KnowledgePaths) -> KnowledgeSnapshot | None:
     try:
-        revision = json.loads(paths.revision.read_text(encoding="utf-8"))
-        concepts = json.loads(paths.concepts.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    if concepts.get("revision") != revision["revision"]:
-        return None  # a writer is between its concept and revision commits
-    try:
-        items = [_item(paths, item_id, rev) for item_id, rev in revision["items"].items()]
-        history = [
-            Item.model_validate_json(paths.item_history(item_id, rev).read_bytes())
-            for item_id, rev in revision["history"]
-        ]
-        return KnowledgeSnapshot(
+        revision = json.loads(_read(paths.revision))
+        if revision["schema_version"] == 1:
+            revision = _legacy_revision(paths, revision)
+        elif revision["schema_version"] != 2:
+            return None
+        # Never treat an unreadable material list as an unsealed course.
+        materials = MaterialsFile.model_validate_json(_read(paths.materials))
+        snapshot = KnowledgeSnapshot(
             course_id=revision["course_id"],
             revision=revision["revision"],
-            materials=read_materials(paths).materials,
-            concepts=[Concept.model_validate(c) for c in concepts["concepts"]],
-            items=items,
-            item_history=history,
+            materials=materials.materials,
+            concepts=revision["concepts"],
+            items=revision["items"],
+            item_history=revision["item_history"],
         )
-    except (OSError, ValueError, KeyError):
+        _check_identity(paths, snapshot)
+        return snapshot
+    except (OSError, ValueError, KeyError, TypeError):
         return None
 
 
 def read_concept_notes(paths: KnowledgePaths) -> dict:
     try:
-        notes = json.loads(paths.concepts.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        revision = json.loads(_read(paths.revision))
+        if revision["schema_version"] == 1:
+            notes = _legacy_concepts(paths, revision)
+        elif revision["schema_version"] == 2:
+            notes = revision["concept_notes"]
+        else:
+            return {}
+        return {k: notes[k] for k in ("quarantined_edges", "rejected_anchors") if k in notes}
+    except (OSError, ValueError, KeyError, TypeError):
         return {}
-    return {k: v for k, v in notes.items() if k in {"quarantined_edges", "rejected_anchors"}}
 
 
-def _item(paths: KnowledgePaths, item_id: str, revision: int) -> Item:
-    item = Item.model_validate_json(paths.item(item_id).read_bytes())
-    if item.revision == revision:
+def _legacy_concepts(paths: KnowledgePaths, revision: dict) -> dict:
+    concepts = json.loads(_read(paths.concepts))
+    if concepts["revision"] != revision["revision"]:
+        raise ValueError("Uncommitted concept revision.")
+    return concepts
+
+
+def _legacy_revision(paths: KnowledgePaths, revision: dict) -> dict:
+    def item_at(item_id: str, rev: int, *, historical: bool = False) -> Item:
+        if not historical:
+            item = Item.model_validate_json(_read(paths.item(item_id)))
+            if (item.id, item.revision) == (item_id, rev):
+                return item
+        item = Item.model_validate_json(_read(paths.item_history(item_id, rev)))
+        if (item.id, item.revision) != (item_id, rev):
+            raise ValueError("Item does not match the committed revision.")
         return item
-    return Item.model_validate_json(paths.item_history(item_id, revision).read_bytes())
+
+    if not isinstance(revision["items"], dict):
+        raise ValueError("Invalid item index.")
+    return {
+        **revision,
+        "concepts": _legacy_concepts(paths, revision)["concepts"],
+        "items": [item_at(i, rev) for i, rev in revision["items"].items()],
+        "item_history": [item_at(i, rev, historical=True) for i, rev in revision["history"]],
+    }

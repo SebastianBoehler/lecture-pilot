@@ -29,25 +29,36 @@ def _lock(path: Path) -> threading.Lock:
 
 
 def write_status(paths: KnowledgePaths, status: IngestStatus) -> None:
-    """Snapshot and replace under one per-file lock: a save still running in a worker thread
-    after its task was cancelled can never land an older snapshot over a newer one."""
+    """A material change during a job stays stale through its final progress write."""
     with _lock(paths.status):
+        current = read_status(paths)
+        payload = status.model_dump(mode="json")
+        if status.job_id is not None and status.job_id == current.job_id and current.stale:
+            payload["stale"] = True
+        atomic_write_json(paths.status, payload)
+
+
+def mark_stale(paths: KnowledgePaths) -> IngestStatus:
+    """Flag an existing build without replacing concurrent job progress."""
+    with _lock(paths.status):
+        status = read_status(paths)
+        if paths.status.exists() and not status.stale:
+            status.stale = True
+            atomic_write_json(paths.status, status.model_dump(mode="json"))
+        return status
+
+
+def record_rebuild(paths: KnowledgePaths, revision: str | None, seal_pending: bool) -> None:
+    """Only publish the fields owned by an offline rebuild."""
+    with _lock(paths.status):
+        status = read_status(paths)
+        status.revision = revision or status.revision
+        status.seal_decision_pending = seal_pending
         atomic_write_json(paths.status, status.model_dump(mode="json"))
 
 
-def mark_stale(paths: KnowledgePaths) -> None:
-    """Flag a built course whose materials changed; a never-built course has nothing to flag."""
-    if not paths.status.exists():
-        return
-    status = read_status(paths)
-    if not status.stale:
-        status.stale = True
-        write_status(paths, status)
-
-
 def uploads_fingerprint(paths: KnowledgePaths) -> frozenset[tuple[str, int, int]]:
-    """Cheap change marker for the uploads folder, so a build can tell whether materials
-    changed while it ran (the route's stale flag is overwritten by the job's own status)."""
+    """Also detect changes made outside the upload routes during a build."""
     root = paths.uploads
     if not root.is_dir():
         return frozenset()

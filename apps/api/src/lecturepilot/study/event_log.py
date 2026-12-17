@@ -18,6 +18,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from weakref import WeakValueDictionary
 
 from pydantic import ValidationError
 
@@ -31,7 +32,7 @@ from lecturepilot.study.events import (
     payload_digest,
 )
 
-_PROCESS_LOCKS: dict[Path, threading.Lock] = {}
+_PROCESS_LOCKS: WeakValueDictionary[Path, threading.Lock] = WeakValueDictionary()
 _PROCESS_LOCKS_GUARD = threading.Lock()
 
 
