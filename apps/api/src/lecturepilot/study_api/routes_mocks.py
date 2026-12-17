@@ -25,6 +25,7 @@ from lecturepilot.study_api.set_models import (
     SelfGradeBody,
     SetView,
 )
+from lecturepilot.study_api.set_recovery import poll_set
 from lecturepilot.study_api.set_views import draft_view, mock_images_url, mock_summary, mock_view
 from lecturepilot.study_api.store import StudyStore, now
 
@@ -32,18 +33,6 @@ router = APIRouter(prefix="/courses/{course_id}/study/mocks")
 Store = Annotated[StudyStore, Depends(study_store)]
 Services = Annotated[StudyServices, Depends(services)]
 Format = Annotated[Literal["pdf", "html"], Query(alias="format")]
-
-
-async def _reconcile(study: StudyServices, store: StudyStore, record: MockRecord) -> None:
-    """Schedule every closed attempt's missing or interrupted grade (after a restart too)."""
-    if record.closed:
-        await study.grades.reconcile(store, record.course_id, list(record.attempts.values()))
-
-
-async def _settled(store: StudyStore, study: StudyServices, course_id: str, mock_id: str):
-    record = await run_in_threadpool(mocks.recover, store, course_id, mock_id)
-    await _reconcile(study, store, record)
-    return record
 
 
 def _all(store: StudyStore, course_id: str) -> list[MockRecord]:
@@ -65,8 +54,9 @@ def preview_mock(course_id: str, body: CreateMock, store: Store) -> MockPreview:
 @router.get("")
 async def list_mocks(course_id: str, store: Store, study: Services) -> MockList:
     settled = await run_in_threadpool(_all, store, course_id)
-    for record in settled:
-        await _reconcile(study, store, record)
+    attempts = [aid for r in settled if r.closed for aid in r.attempts.values()]
+    if attempts:
+        await study.grades.reconcile(store, course_id, attempts)
     settled.sort(key=lambda r: (r.closed, -r.created_at.timestamp()))
     reserved = await run_in_threadpool(reserved_paper, store, course_id, settled)
     return MockList(mocks=[mock_summary(r) for r in settled], now=now(), reserved_paper=reserved)
@@ -74,8 +64,8 @@ async def list_mocks(course_id: str, store: Store, study: Services) -> MockList:
 
 @router.get("/{mock_id}")
 async def get(course_id: str, mock_id: str, store: Store, study: Services) -> SetView:
-    record = await _settled(store, study, course_id, mock_id)
-    return await run_in_threadpool(mock_view, store, record)
+    record = await run_in_threadpool(mocks.recover, store, course_id, mock_id)
+    return await poll_set(store, study.grades, lambda: mock_view(store, record))
 
 
 @router.post("/{mock_id}/start")
@@ -103,7 +93,7 @@ async def submit(
 ) -> SetView:
     confidence = body.confidence if body else {}
     record = await run_in_threadpool(mocks.close, store, course_id, mock_id, confidence, "browser")
-    await _reconcile(study, store, record)
+    await study.grades.reconcile(store, course_id, list(record.attempts.values()))
     return await run_in_threadpool(mock_view, store, record)
 
 

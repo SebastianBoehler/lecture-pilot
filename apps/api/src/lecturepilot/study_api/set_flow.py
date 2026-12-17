@@ -69,12 +69,14 @@ def issue_set(
 ) -> None:
     """Issue the set's pre-assigned attempt per (item, variant), idempotently; `entry_modes`
     (item id -> plan entry mode) records what each item was planned as."""
+    # Distinct items are reserved together under the course lock.
+    data = load(store, course_id)
     for item, variant in items:
         attempt_id = record.attempts[item.id]
         entry_mode = (entry_modes or {}).get(item.id)
         lifecycle.issue(
             store, course_id, item, mode, variant, attempt_id=attempt_id, entry_mode=entry_mode,
-            **meta,
+            set_data=data, **meta,
         )  # fmt: skip
 
 
@@ -165,22 +167,17 @@ def close_attempts(
 ) -> None:
     """Commit (idempotent), rate and reveal every attempt of the set, in item order."""
     check_confidence(record, confidence)
+    data = load(store, course_id)
     for item_id in record.item_ids:
         attempt_id = record.attempts[item_id]
         answer = answers.get(item_id) or StoredAnswer()
         if not paper and answer.empty():
             answer = StoredAnswer(could_not_start=True)
         if paper:
-            update_meta(
-                store.paths(course_id), attempt_id, lambda m: setattr(m, "paper_set", set_id)
-            )
-        lifecycle.commit(store, course_id, attempt_id, answer, uploads(answer), validate=False)
-        rating = confidence.get(item_id)
-        data = load(store, course_id)
-        record_ = data.record(attempt_id)
-        if rating is not None and not record_.could_not_start and not record_.revealed:
-            lifecycle.rate(store, course_id, attempt_id, rating)
-        lifecycle.reveal(store, course_id, attempt_id)
+            update_meta(data.paths, attempt_id, lambda m: setattr(m, "paper_set", set_id))
+        lifecycle.close_set_attempt(
+            data, attempt_id, answer, uploads(answer), confidence.get(item_id)
+        )
 
 
 def self_grade(

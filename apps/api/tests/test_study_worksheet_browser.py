@@ -92,3 +92,44 @@ def test_worksheet_items_record_what_the_plan_meant_them_to_be(study):
     for entry in sheet["items"]:
         record = attempts[entry["id"]]
         assert record.mode == "worksheet" and record.entry_mode == planned[entry["id"]]
+
+
+def test_photo_cannot_amend_a_submitted_browser_worksheet_after_grade_failure(study):
+    client, course_id, fake = study
+    fake.handlers.pop("study.grade")
+    sheet = create(client, course_id, delivery="browser")
+    item_id = next(i["id"] for i in sheet["items"] if i["form"] == "free_response")
+    base = f"/study/worksheets/{sheet['worksheet_id']}"
+    assert client.put(f"{base}/answers/{item_id}", data={"markdown": "x"}).is_success
+    assert client.post(base + "/submit").is_success
+    wait_grades(client)
+    item = f"{base}/items/{item_id}"
+    assert client.post(item + "/self-grade", json={"criteria_met": []}).is_success
+    files = [("images[]", ("w.png", PNG, "image/png"))]
+    assert client.post(item + "/photo", files=files).status_code == 409
+    assert not client.get(base).json()["answers"][item_id]["images"]
+    assert len(fake.calls) == 1
+
+
+def test_worksheet_skips_an_item_opened_after_planning(study, monkeypatch):
+    from lecturepilot.study_api import worksheets
+    from lecturepilot.study_api.worksheet_store import all_worksheets
+
+    client, course_id, _ = study
+    plan = worksheets.todays_plan
+    opened = []
+
+    def racing(store, timezone):
+        result, inputs = plan(store, timezone)
+        item_id = next(i for e in result.courses[0].entries for i in e.item_ids)
+        opened.append(item_id)
+        assert client.post(
+            f"/courses/{course_id}/study/attempts", json={"item_id": item_id}
+        ).is_success
+        return result, inputs
+
+    monkeypatch.setattr(worksheets, "todays_plan", racing)
+    response = client.post("/study/today/worksheet", json={"course_id": course_id})
+    assert response.status_code in (201, 409)
+    for sheet in all_worksheets(client.app.state.layout, "local-owner"):
+        assert not sheet.issuing and opened[0] not in sheet.attempts

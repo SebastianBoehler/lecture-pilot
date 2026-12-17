@@ -16,7 +16,7 @@ from fastapi import HTTPException
 from lecturepilot.study.events import HelpOpened
 from lecturepilot.study.plan_models import Plan
 from lecturepilot.study_api.attempts import LEARNER_MODES
-from lecturepilot.study_api.plan_entries import attempted_today, entry_id, todays_plan
+from lecturepilot.study_api.plan_entries import attempted_today, entry_id, plan_inputs, todays_plan
 from lecturepilot.study_api.answers import StoredAnswer, Upload
 from lecturepilot.study_api.set_flow import (
     check_confidence,
@@ -83,9 +83,15 @@ def create(store: StudyStore, body: CreateWorksheet) -> tuple[WorksheetRecord, b
             entries = [e for e in entries if entry_id(e, day) in wanted]
             if len(entries) != len(wanted):
                 raise HTTPException(409, "Some entries are no longer current; reload the plan.")
-        done = attempted_today(inputs, course_id, day, ZoneInfo(plan_.timezone))
-        data = next(c for c in inputs if c.course.id == course_id)
-        busy = done | {a.item_id for a in data.state.open_attempts()}
+        # Another tab may have opened a planned item before we acquired the lock.
+        planned = next(c for c in inputs if c.course.id == course_id)
+        current = plan_inputs(store, now(), [course_id])
+        if not current or current[0].knowledge.revision != planned.knowledge.revision:
+            raise HTTPException(409, "The course changed; reload the plan.")
+        data = current[0]
+        busy = attempted_today(current, course_id, day, ZoneInfo(plan_.timezone))
+        busy.update(a.item_id for a in data.state.open_attempts())
+        busy.update(i.id for i in data.knowledge.items if data.state.is_flagged(i.id, i.revision))
         picked, examples, chosen, modes = [], [], set(), {}
         for entry in entries:
             for item_id in entry.item_ids:
@@ -130,7 +136,7 @@ def _issue(store: StudyStore, record: WorksheetRecord) -> None:
     if record.delivery == "paper":
         ids["paper_set"] = worksheet_id
     issue_set(store, course_id, record, picked, "worksheet", record.entry_modes, **ids)
-    exposed = store.state(course_id).exposed_items
+    exposed = store.state(course_id).exposed_items if record.worked_example_ids else {}
     for example in record.worked_example_ids:
         if example not in exposed:
             item = store.item(course_id, example)

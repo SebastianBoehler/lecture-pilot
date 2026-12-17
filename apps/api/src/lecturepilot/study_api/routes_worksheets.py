@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 
 from lecturepilot.study.workflow import review_pending
 from lecturepilot.study_api import worksheets
 from lecturepilot.study_api.answers import image_bytes, read_uploads
 from lecturepilot.study_api.attempt_models import AnswerView, AttemptView
-from lecturepilot.study_api.attempt_views import attempt_view, load
+from lecturepilot.study_api.attempt_views import CourseData, attempt_view, load
 from lecturepilot.study_api.context import StudyServices, services, study_store
 from lecturepilot.study_api.paper_render import build_sheet, sheet_response
 from lecturepilot.study_api.set_draft_form import DraftForm, draft_form
@@ -24,6 +24,7 @@ from lecturepilot.study_api.set_models import (
     WorksheetList,
     WorksheetSummary,
 )
+from lecturepilot.study_api.set_recovery import poll_set
 from lecturepilot.study_api.set_views import draft_view, worksheet_images_url, worksheet_view
 from lecturepilot.study_api.store import StudyStore
 from lecturepilot.study_api.worksheet_store import (
@@ -46,16 +47,9 @@ def _read(store: StudyStore, worksheet_id: str) -> WorksheetRecord:
     return worksheets.recover(store, worksheet_id)
 
 
-def _awaiting_review(store: StudyStore, record: WorksheetRecord) -> bool:
-    data = load(store, record.course_id)
+def _awaiting_review(data: CourseData, record: WorksheetRecord) -> bool:
     attempts = [data.record(a) for a in record.attempts.values()]
     return any(review_pending(a, data.item_or_none(a)) for a in attempts)
-
-
-def _status(store: StudyStore, record: WorksheetRecord) -> str:
-    if not record.closed:
-        return "open"
-    return "awaiting_review" if _awaiting_review(store, record) else "done"
 
 
 @router.post("/study/today/worksheet")
@@ -75,16 +69,30 @@ async def list_worksheets(
     def rows() -> list[tuple[WorksheetRecord, str]]:
         known = set(store.course_ids())
         found = []
+        courses: dict[str, CourseData] = {}
         for sheet in all_worksheets(store.layout, store.user_id):
-            if sheet.course_id in known:
-                record = worksheets.recover(store, sheet.worksheet_id)
-                found.append((record, _status(store, record)))
-        return [(r, s) for r, s in found if status in ("all", s)]
+            if sheet.course_id not in known or (status == "open" and sheet.closed):
+                continue
+            record = sheet if sheet.closed else worksheets.recover(store, sheet.worksheet_id)
+            state = "open"
+            if record.closed:
+                if status == "open":
+                    continue
+                if record.course_id not in courses or not sheet.closed:
+                    courses[record.course_id] = load(store, record.course_id)
+                pending = _awaiting_review(courses[record.course_id], record)
+                state = "awaiting_review" if pending else "done"
+            if status in ("all", state):
+                found.append((record, state))
+        return found
 
     found = await run_in_threadpool(rows)
+    attempts: dict[str, list[str]] = {}
     for record, state in found:
         if state != "open":
-            await _reconcile(study, store, record)
+            attempts.setdefault(record.course_id, []).extend(record.attempts.values())
+    for course_id, ids in attempts.items():
+        await study.grades.reconcile(store, course_id, ids)
     return WorksheetList(
         worksheets=[
             WorksheetSummary(
@@ -101,16 +109,10 @@ async def list_worksheets(
     )
 
 
-async def _reconcile(study: StudyServices, store: StudyStore, record: WorksheetRecord) -> None:
-    if record.closed:
-        await study.grades.reconcile(store, record.course_id, list(record.attempts.values()))
-
-
 @router.get(BASE)
 async def get(worksheet_id: str, store: Store, study: Services) -> SetView:
     record = await run_in_threadpool(_read, store, worksheet_id)
-    await _reconcile(study, store, record)
-    return await run_in_threadpool(worksheet_view, store, record)
+    return await poll_set(store, study.grades, lambda: worksheet_view(store, record))
 
 
 @router.post(BASE + "/finish")
@@ -141,7 +143,7 @@ async def submit(
     confidence = body.confidence if body else {}
     await run_in_threadpool(_read, store, worksheet_id)
     record = await run_in_threadpool(worksheets.finish, store, worksheet_id, confidence, "browser")
-    await _reconcile(study, store, record)
+    await study.grades.reconcile(store, record.course_id, list(record.attempts.values()))
     return await run_in_threadpool(worksheet_view, store, record)
 
 
@@ -170,8 +172,10 @@ async def photo(
     study: Services,
     images: Annotated[list[UploadFile], File(alias="images[]")] = [],
 ) -> AttemptView:
-    uploads = await run_in_threadpool(read_uploads, images)
     record = await run_in_threadpool(_read, store, worksheet_id)
+    if record.delivery != "paper":
+        raise HTTPException(409, "Photos are for paper worksheets only.")
+    uploads = await run_in_threadpool(read_uploads, images)
     course_id = record.course_id
     attempt_id = await run_in_threadpool(add_photos, store, course_id, record, item_id, uploads)
     await study.grades.request(store, course_id, attempt_id)
