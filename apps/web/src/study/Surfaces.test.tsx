@@ -66,7 +66,7 @@ it("polls a generating lesson and renders prediction, trace, an adjustable plot 
       return reads++
         ? { markdown, sources: [], generated_at: "today" }
         : Response.json({ status: "generating" }, { status: 202 });
-    if (method === "POST") expect(body).toEqual({ mode: "lesson", item_id: "i" });
+    if (method === "POST") expect(body).toEqual({ mode: "lesson", item_id: "i", lesson_id: "c" });
     if (url.includes("/study/attempts")) return { ...attempt, mode: "lesson" };
   });
   expect(await screen.findByText("Generating lesson…")).toBeVisible();
@@ -148,6 +148,11 @@ it("distinguishes observed outcomes from experimental diagnostics", async () => 
     if (url.endsWith("/progress"))
       return {
         ...progress,
+        calibration: [
+          { confidence: 2, rated: 1, verified: 1, unverified: 0, full_credit: 1 },
+          { confidence: 3, rated: 2, verified: 2, unverified: 0, full_credit: 1 },
+          ...progress.calibration,
+        ],
         concepts: [concept],
         error_log: [
           {
@@ -182,11 +187,17 @@ it("distinguishes observed outcomes from experimental diagnostics", async () => 
         predictions: [{ model: "elo", key: "i", p: 0.6, outcome: 1, attempt_id: "a" }],
       };
   });
-  expect(await screen.findByRole("meter", { name: /Practised/ })).toHaveAttribute(
+  await screen.findByText("Exam coverage");
+  expect(screen.getByRole("meter", { name: "Attempted" })).toHaveAttribute("aria-valuenow", "0.6");
+  expect(screen.getByRole("meter", { name: "Solved alone" })).toHaveAttribute(
     "aria-valuenow",
-    "0.6",
+    "0.5",
   );
-  expect(await screen.findByText(/2 of 4 high-confidence/)).toBeVisible();
+  expect(screen.getByRole("meter", { name: "Mastered after delay" })).toHaveAttribute(
+    "aria-valuenow",
+    "0.4",
+  );
+  expect(screen.getByText(/3 of 6 high-confidence/)).toBeVisible();
   expect(screen.getByText(/Total · 5 · Unverified · 3 · Verified · 2/)).toBeVisible();
   expect(screen.getByText(/Sign inversion/)).toHaveTextContent(/Correction open/);
   expect(screen.getByText(/Lost factor/)).toHaveTextContent(/Corrected/);

@@ -1,3 +1,4 @@
+import { highConfidence } from "./Confidence";
 import { Verdicts } from "./Verdicts";
 import { Reference, Checklist } from "./Rubric";
 import { Revise } from "./Correction";
@@ -89,7 +90,9 @@ export function Feedback({
   const r = a.reveal;
   return (
     <>
-      {saved && !withheld && grade?.status === "done" && <GradeSummary grade={grade} />}
+      {saved && !withheld && grade?.status === "done" && (
+        <GradeSummary grade={grade} confidence={a.confidence} />
+      )}
       {r && (
         <section className="reference-panel">
           <Reference
@@ -199,7 +202,13 @@ export function Feedback({
     </>
   );
 }
-export function GradeSummary({ grade: g }: { grade: Extract<Grade, { withheld: false }> }) {
+export function GradeSummary({
+  grade: g,
+  confidence,
+}: {
+  grade: Extract<Grade, { withheld: false }>;
+  confidence?: number | null;
+}) {
   const c = useCopy();
   const severity = {
     minor: c("Minor", "Leicht"),
@@ -228,6 +237,23 @@ export function GradeSummary({ grade: g }: { grade: Extract<Grade, { withheld: f
               )}
         </strong>
       )}
+      {highConfidence(confidence) &&
+        g.verified &&
+        !g.disputed &&
+        !g.uncertain &&
+        g.grader &&
+        (g.outcome === "failed" || g.outcome === "partial") && (
+          <p>
+            {c(
+              "You rated your confidence " +
+                confidence +
+                "/4. What made your answer seem right? Find the first step where your reasoning differs from the solution.",
+              "Du hast deine Sicherheit mit " +
+                confidence +
+                " von 4 bewertet. Warum erschien dir deine Antwort richtig? Finde den ersten Schritt, an dem dein Gedankengang von der Lösung abweicht.",
+            )}
+          </p>
+        )}
       {(g.named_error || g.correction_hint) && (
         <div className="error-note">
           {g.named_error && (

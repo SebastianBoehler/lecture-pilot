@@ -240,6 +240,7 @@ started_at,ends_at,submitted_at,finished_at,now,gating,exam_conditions_until`.
   again before submitting. If the response is lost, it polls for `submitted_at`.
 - The browser shows one question at a time. On phones, sets with more than five questions
   use a question picker with answer status. Switching questions moves focus to the selected heading. Drafts, uploads and saves belong to the exam.
+  Text and numeric edits wait 250 ms for more input. Submission flushes pending edits.
   Browser answers serialize PUTs to `answers/{item_id}` with a fresh key, JSON `keep_images`
   and only new `images[]`. The answer lists retained API-relative URLs first, then new URLs
   in upload order. Local ink uses the answer path until attached. Submission waits for all
@@ -252,6 +253,7 @@ started_at,ends_at,submitted_at,finished_at,now,gating,exam_conditions_until`.
   `delivery:"browser"` and opens the untimed on-screen set (`BrowserExam` with worksheet
   copy, worked examples to study first, then **Worksheet results**). GET `/study/worksheets?status=open` lists `worksheets` by `worksheet_id`,
   `course_id` and `plan_date`. Today combines this list with the plan's set resumes.
+  `review_mock_ids` links to unfinished exam reviews, independently of the next practice.
   GET `/study/worksheets?status=awaiting_review` supplies **Finish reviewing** links for
   finished sheets with outstanding marks or corrections, even on an empty plan.
   GET `/study/worksheets/{wid}` supplies the paper or on-screen view by `delivery`. Return to the course's Today tab.
@@ -274,7 +276,8 @@ started_at,ends_at,submitted_at,finished_at,now,gating,exam_conditions_until`.
   group whole weeks first and keep at least seven individual days before the exam.
   Count topics in `demonstrated_after_delay`, distinct concepts in today's teaching
   entries, and reviews due by today, excluding early reviews. The mock action opens Exams.
-- `progress` supplies `coverage.{touched_weight,demonstrated_weight}` as fractions,
+- `progress` supplies `coverage.{touched_weight,independent_weight,demonstrated_weight}`
+  as fractions, `delayed.{checked,passed,answer_seconds}` for timed individual checks,
   `self_graded.{passes,verified_passes,unverified_passes}`, `calibration[{confidence,rated,
 verified,unverified,full_credit}]` and `offloading.{attempts_committed,assisted_attempts,
 solution_or_worked_step_before_attempt}`. Error rows use `attempt_id,item_id,concept_ids,

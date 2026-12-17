@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends
 
 from lecturepilot.study.shadow_models import ShadowPrediction, shadow_models
 from lecturepilot.study.views import CalibrationRow, Coverage, ErrorLogEntry, OffloadingCounts
-from lecturepilot.study.views import derive_views
+from lecturepilot.study.views import DelayedPerformance, delayed_performance, derive_views
 from lecturepilot.study_api.concept_views import answered_item, concepts_view, self_marked_full
 from lecturepilot.study_api.context import study_store
 from lecturepilot.study_api.item_wire import Wire
@@ -46,6 +46,7 @@ class SelfGraded(Wire):
 
 
 class ProgressView(Wire):
+    delayed: DelayedPerformance
     coverage: CoverageView
     calibration: list[CalibrationRow]
     offloading: OffloadingCounts
@@ -78,9 +79,11 @@ def progress(course_id: str, store: Store) -> ProgressView:
     marked = [a for a in state.committed() if self_marked_full(a, answered_item(snapshot, a))]
     verified = [a for a in marked if a.verified and a.full_credit]
     unverified = [a for a in marked if not a.verified]
-    lessons = {c.id for c in snapshot.concepts if store.paths(course_id).lesson(c.id).is_file()}
+    paths = store.paths(course_id)
+    lessons = {c.id for c in snapshot.concepts if paths.lesson(c.id).is_file()}
     concepts = concepts_view(snapshot, state, course_plan(store, course_id), lessons).concepts
     return ProgressView(
+        delayed=delayed_performance(state),
         coverage=CoverageView(
             detail=views.coverage,
             by_weight=share(views.coverage.weight_with_any_pass),

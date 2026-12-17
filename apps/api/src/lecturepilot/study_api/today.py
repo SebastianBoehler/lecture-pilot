@@ -10,7 +10,8 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException
 
 from lecturepilot.study.plan_models import CoursePlan, PlanEntry, UncoveredTopic
-from lecturepilot.study_api.mock_store import all_mocks
+from lecturepilot.study.workflow import review_pending
+from lecturepilot.study_api.mock_store import MockRecord, all_mocks
 from lecturepilot.study_api.plan_entries import attempted_today, entry_id, todays_plan
 from lecturepilot.study_api.plan_text import entry_note, set_note
 from lecturepilot.study_api.store import StudyStore, now
@@ -23,7 +24,7 @@ from lecturepilot.study_api.today_models import (
     TodayView,
 )
 from lecturepilot.study_api.today_next import next_action, risk_view, waiting
-from lecturepilot.study_api.worksheet_store import all_worksheets
+from lecturepilot.study_api.worksheet_store import WorksheetRecord, all_worksheets
 
 
 class _Numbering:
@@ -80,12 +81,12 @@ def entry_view(
     )
 
 
-def set_entries(store: StudyStore, course_id: str) -> list[EntryView]:
+def set_entries(
+    course_id: str, mocks: list[MockRecord], sheets: list[WorksheetRecord]
+) -> list[EntryView]:
     """One resume entry per open mock or worksheet of the course (never one per item)."""
     views = []
-    sheets = [w for w in all_worksheets(store.layout, store.user_id) if w.course_id == course_id]
-    mocks = [m for m in all_mocks(store.paths(course_id)) if not m.closed]
-    sets = [(m.kind, m.mock_id, None) for m in mocks]
+    sets = [(m.kind, m.mock_id, None) for m in mocks if not m.closed]
     sets += [("worksheet", None, w.worksheet_id) for w in sheets if not w.closed]
     for kind, mock_id, worksheet_id in sets:
         key = mock_id or worksheet_id or ""
@@ -111,22 +112,31 @@ def set_entries(store: StudyStore, course_id: str) -> list[EntryView]:
     return views
 
 
-def open_worksheet(store: StudyStore, course_id: str) -> str | None:
-    sheets = all_worksheets(store.layout, store.user_id)
-    return next((w.worksheet_id for w in sheets if w.course_id == course_id and not w.closed), None)
-
-
 def today_view(store: StudyStore, timezone: str | None) -> TodayView:
     at = now()
     plan_, inputs = todays_plan(store, timezone, at)
     zone = ZoneInfo(plan_.timezone)
     by_id = {c.course.id: c for c in inputs}
     rows = {a.course_id: a for a in plan_.allocations}
+    worksheets = all_worksheets(store.layout, store.user_id)
     courses: list[CourseToday] = []
     for course in plan_.courses:
         data = by_id[course.course_id]
         views = CourseViews(store, course, data, zone)
-        entries = set_entries(store, course.course_id) + [views.of(e) for e in course.entries]
+        mocks = all_mocks(store.paths(course.course_id))
+        sheets = [w for w in worksheets if w.course_id == course.course_id]
+        awaiting = {
+            a.mock_id
+            for a in data.state.attempts
+            if a.mock_id
+            and (
+                a.unverified_reason == "disputed"
+                or review_pending(a, data.knowledge.item_revision(a.item_id, a.item_revision))
+            )
+        }
+        entries = set_entries(course.course_id, mocks, sheets) + [
+            views.of(e) for e in course.entries
+        ]
         pending = [views.of(e) for e in course.pending]
         more = [views.of(e) for e in course.more]
         action = next_action(entries, pending, more)
@@ -160,7 +170,8 @@ def today_view(store: StudyStore, timezone: str | None) -> TodayView:
                 messages=course.messages,
                 reentry=course.reentry,
                 deadline_risk=risk_view(course.deadline_risk, course.course_id, row.minutes),
-                open_worksheet_id=open_worksheet(store, course.course_id),
+                open_worksheet_id=next((w.worksheet_id for w in sheets if not w.closed), None),
+                review_mock_ids=[m.mock_id for m in mocks if m.closed and m.mock_id in awaiting],
             )
         )
     courses += unbuilt_courses(store, {c.course_id for c in courses})

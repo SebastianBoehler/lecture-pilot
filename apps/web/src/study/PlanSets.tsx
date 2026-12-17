@@ -77,6 +77,18 @@ export function PlanSets({
   );
   return (
     <>
+      {courses.map((day) =>
+        day.review_mock_ids?.map((mid, i) => (
+          <button
+            key={mid}
+            onClick={() => go({ view: "mock", courseId: day.course_id, mockId: mid })}
+          >
+            {c("Review mock exam", "Probeklausur nachbereiten")}
+            {day.review_mock_ids!.length > 1 && " " + (i + 1)}
+            {!cid && " · " + day.title}
+          </button>
+        )),
+      )}
       {[...awaiting, ...sheets]
         .filter(([wid]) => !current.has(wid))
         .map(([wid, sheet]) => (

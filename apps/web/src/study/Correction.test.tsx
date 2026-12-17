@@ -64,3 +64,27 @@ it("asks for a sketch correction in words, since the box takes text", async () =
     "For a sketch, describe in words what you would draw.",
   );
 });
+
+it.each([
+  [3, grade, true],
+  [4, { ...grade, outcome: "partial", score: 0.5 }, true],
+  [2, grade, false],
+  [4, { ...grade, verified: false }, false],
+  [4, { ...grade, disputed: true }, false],
+  [4, { ...grade, outcome: "passed", score: 1 }, false],
+] as const)(
+  "prompts reflection only on verified confident misses (%s, %o)",
+  async (confidence, result, reflect) => {
+    open(path, () => ({
+      ...attempt,
+      stage: "correcting",
+      grade: result,
+      self_mark: "saved",
+      reveal,
+      confidence,
+      correction_allowed: true,
+    }));
+    await screen.findByText(/0(\.5)? \/ 1|1 \/ 1/);
+    expect(!!screen.queryByText(/What made your answer seem right/)).toBe(reflect);
+  },
+);

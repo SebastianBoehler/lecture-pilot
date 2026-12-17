@@ -1,3 +1,4 @@
+import { highConfidence } from "./Confidence";
 import { ExamPath } from "./ExamPath";
 import { useI18n } from "../i18n/i18n";
 import { Mastery } from "./Mastery";
@@ -100,18 +101,19 @@ export default function Progress({ cid, go }: { cid: string; go: Go }) {
       </div>
     );
   if (!query.data) return <Loading query={query} />;
-  const { coverage, offloading: o, calibration, error_log, concepts } = query.data;
+  const { coverage, delayed, offloading: o, calibration, error_log, concepts } = query.data;
   const severity: Record<string, string> = {
     minor: c("Minor", "Leicht"),
     major: c("Major", "Schwer"),
     conceptual: c("Conceptual", "Verständnisfehler"),
   };
-  const high = calibration.filter((x) => x.confidence === 4);
+  const high = calibration.filter((x) => highConfidence(x.confidence));
   const full = high.reduce((n, x) => n + x.full_credit, 0);
   const total = high.reduce((n, x) => n + x.verified, 0);
   const bars = [
-    [c("Practised", "Geübt"), coverage.touched_weight],
-    [c("Mastered", "Beherrscht"), coverage.demonstrated_weight],
+    [c("Attempted", "Bearbeitet"), coverage.touched_weight],
+    [c("Solved alone", "Selbstständig gelöst"), coverage.independent_weight],
+    [c("Mastered after delay", "Mit Abstand beherrscht"), coverage.demonstrated_weight],
   ] as const;
   return (
     <>
@@ -121,8 +123,8 @@ export default function Progress({ cid, go }: { cid: string; go: Go }) {
           <h2>{c("Exam coverage", "Prüfungsabdeckung")}</h2>
           <p>
             {c(
-              "Topics count by exam weight. A correct answer today moves you on. Mastered means you recalled the topic without help on two different later days.",
-              "Themen zählen nach Prüfungsgewicht. Eine richtige Antwort heute bringt dich weiter. Als beherrscht zählt ein Thema erst nach selbstständigem Abruf an zwei verschiedenen späteren Tagen.",
+              "Topics count by exam weight. To show mastery, solve two different questions without help at least 24 hours apart. At least one must test application or follow the exam format.",
+              "Themen zählen nach Prüfungsgewicht. Löse zwei verschiedene Aufgaben ohne Hilfe mit mindestens 24 Stunden Abstand. Mindestens eine muss eine Anwendungs- oder Prüfungsaufgabe sein.",
             )}
           </p>
           {bars.map(([label, value]) => (
@@ -132,6 +134,22 @@ export default function Progress({ cid, go }: { cid: string; go: Go }) {
               <meter min={0} max={1} value={value} aria-label={label} aria-valuenow={value} />
             </div>
           ))}
+          {delayed?.checked > 0 && (
+            <p>
+              {c(
+                "Fresh checks after a delay, without help",
+                "Neue Aufgaben mit Abstand, ohne Hilfe",
+              )}
+              {" · "}
+              {delayed.passed}/{delayed.checked} {c("correct", "richtig")}
+              {" · "}
+              {((60 * delayed.passed) / delayed.answer_seconds).toFixed(2)}{" "}
+              {c(
+                "correct per minute of answer time (individual practice only)",
+                "richtige Antworten pro Minute Antwortzeit (nur Einzelübungen)",
+              )}
+            </p>
+          )}
           {o.attempts_committed === 0 && (
             <div className="study line">
               <p>
@@ -218,8 +236,14 @@ export default function Progress({ cid, go }: { cid: string; go: Go }) {
               {total > 0 && (
                 <p>
                   {c(
-                    full + " of " + total + " high-confidence answers earned full credit.",
-                    full + " von " + total + " sehr sicheren Antworten erhielten volle Punkte.",
+                    full +
+                      " of " +
+                      total +
+                      " high-confidence answers (3 or 4 out of 4) earned full credit.",
+                    full +
+                      " von " +
+                      total +
+                      " sicheren Antworten (3 oder 4 von 4) erhielten volle Punkte.",
                   )}
                 </p>
               )}

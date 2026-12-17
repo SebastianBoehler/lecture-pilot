@@ -43,7 +43,7 @@ export const attempt = {
 } satisfies Attempt;
 export const grade = {
   status: "done",
-  outcome: "failure",
+  outcome: "failed",
   verified: true,
   withheld: false,
   grader: "model",
@@ -95,7 +95,13 @@ export const allocation = {
   uncovered: [],
 } satisfies Allocation;
 export const progress = {
-  coverage: { by_weight: 1, touched_weight: 0.6, demonstrated_weight: 0.4 },
+  delayed: { checked: 0, passed: 0, answer_seconds: 0 },
+  coverage: {
+    by_weight: 1,
+    touched_weight: 0.6,
+    independent_weight: 0.5,
+    demonstrated_weight: 0.4,
+  },
   calibration: [{ confidence: 4, rated: 5, verified: 4, unverified: 1, full_credit: 2 }],
   self_graded: { passes: 5, verified_passes: 2, unverified_passes: 3 },
   offloading: {

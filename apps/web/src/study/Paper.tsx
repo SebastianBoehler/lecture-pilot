@@ -1,3 +1,4 @@
+import { useReview } from "./review";
 import { useReviewHeading } from "./QuestionJump";
 import { SetTotal } from "./SetTotal";
 import type { Go } from "../shell/appRoute";
@@ -40,24 +41,26 @@ export function Paper({ paper, path, refresh, error, worksheet, go }: Props) {
   });
   const [selected, select] = useState<number>();
   const editingRef = useRef(false);
-  function jump(to: number) {
-    if (to === index) return;
-    if (
-      editingRef.current &&
-      !window.confirm(
+  function canLeave() {
+    return (
+      !editingRef.current ||
+      window.confirm(
         c(
           "Leave this question and discard unsaved changes?",
           "Aufgabe wechseln und ungespeicherte Änderungen verwerfen?",
         ),
       )
-    )
-      return;
+    );
+  }
+  function jump(to: number) {
+    if (to === index || !canLeave()) return;
     editingRef.current = false;
     select(to);
   }
   const results = paper.results ?? [];
   const next = results.findIndex((a) => a.self_mark !== "saved");
-  const index = selected ?? Math.max(0, next);
+  const review = useReview(results, paper.summary);
+  const index = selected ?? (next >= 0 ? next : review.first);
   const a = results[index];
   const heading = useReviewHeading(index);
   const count = paper.items.length;
@@ -152,6 +155,7 @@ export function Paper({ paper, path, refresh, error, worksheet, go }: Props) {
             )}
             <PaperQuestion
               heading={heading}
+              reviewAction={review.rows[index].action}
               key={a.attempt_id}
               editingRef={editingRef}
               a={a}
@@ -175,10 +179,13 @@ export function Paper({ paper, path, refresh, error, worksheet, go }: Props) {
             )}
           </div>
           <ReviewNavigation
-            unresolved={
-              paper.summary && !paper.summary.withheld
-                ? paper.summary.unresolved_item_ids
-                : undefined
+            review={review}
+            go={
+              worksheet
+                ? undefined
+                : (route) => {
+                    if (canLeave()) go(route);
+                  }
             }
             cid={paper.course_id}
             results={results}

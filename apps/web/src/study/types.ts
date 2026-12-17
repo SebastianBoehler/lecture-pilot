@@ -122,6 +122,7 @@ export type Entry = {
 };
 export type Allocation = {
   open_worksheet_id?: string | null;
+  review_mock_ids?: string[];
   course_id: string;
   title: string;
   ready: boolean;
@@ -238,7 +239,13 @@ export type Ingestion = {
   warnings: string[];
 };
 export type Progress = {
-  coverage: { by_weight: number; demonstrated_weight: number; touched_weight: number };
+  delayed: { checked: number; passed: number; answer_seconds: number };
+  coverage: {
+    by_weight: number;
+    independent_weight: number;
+    demonstrated_weight: number;
+    touched_weight: number;
+  };
   calibration: {
     confidence: number;
     rated: number;

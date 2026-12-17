@@ -51,6 +51,7 @@
     "planned_minutes": "integer",
     "ready": "boolean",
     "reentry": "union",
+    "review_mock_ids": "array",
     "spent_today_minutes": "integer",
     "status": "union",
     "time_available": "integer",

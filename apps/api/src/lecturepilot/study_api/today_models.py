@@ -123,6 +123,7 @@ class CourseToday(Wire):
     reentry: Reentry | None = None
     deadline_risk: DeadlineRiskView | None = None
     open_worksheet_id: str | None = None
+    review_mock_ids: list[str] = []
 
     @model_serializer(mode="wrap")
     def _nullable_keys(self, handler):

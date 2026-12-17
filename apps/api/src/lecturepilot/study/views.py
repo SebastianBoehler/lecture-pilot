@@ -8,14 +8,53 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from lecturepilot.study.evidence import after_sleep
 
 from lecturepilot.study.knowledge import KnowledgeSnapshot
 from lecturepilot.study.learner_state import EvidenceState, LearnerState
 from lecturepilot.study.records import StrictRecord
+from lecturepilot.study.workflow import in_set
 
 OFFLOADING_LEVELS = frozenset({"solution", "worked_step", "sibling_worked_example"})
 INDEPENDENT_STATES = frozenset({"independent_once", "demonstrated_after_delay"})
 ANY_PASS_STATES = frozenset({"supported", *INDEPENDENT_STATES})
+
+
+class DelayedPerformance(StrictRecord):
+    checked: int
+    passed: int
+    answer_seconds: int
+
+
+def delayed_performance(state: LearnerState) -> DelayedPerformance:
+    """Timed, verified fresh checks after a prior observation, once per answer.
+    Sets have a shared timer, so summing their per-item elapsed times would overcount.
+    """
+    tz = ZoneInfo(state.timezone)
+    delayed = set()
+    for track in state.concepts.values():
+        prev = None
+        for obs in track.history:
+            if prev and after_sleep(prev.ts, obs.ts, tz, prev.day, obs.day):
+                delayed.add(obs.attempt_id)
+            prev = obs
+    checks = [
+        a
+        for a in state.attempts
+        if a.attempt_id in delayed
+        and a.fresh
+        and not a.assisted
+        and a.verified
+        and a.elapsed_s
+        and not in_set(a)
+    ]
+    return DelayedPerformance(
+        checked=len(checks),
+        passed=sum(a.full_credit for a in checks),
+        answer_seconds=sum(a.elapsed_s for a in checks),
+    )
 
 
 class CalibrationRow(StrictRecord):

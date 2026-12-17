@@ -39,16 +39,16 @@ renders. The codes are listed in `study-plan-codes.md`. Scheduling rules are in
   `pass_first`. Reviews and mastery checks are never held back.
 
   **Building on prerequisites** (`CourseContext.prerequisites_ready`, heuristic): a new
-  topic waits until each prerequisite is passed, skipped by the learner, or worked through
-  (taught, its solution seen and every step done, a due correction included). A failed or
-  "I don't know" foundation therefore does not stall the day; it still gets its next-day
-  check and no credit. A placement probe that did not test its topic out schedules no
-  check: the topic is taught first, and no placement check probes a topic built on a missed
+  topic waits for a prerequisite pass, an explicit skip or a successful correction on
+  verified taught work. Revealing a solution or selecting “I don’t know” does not unlock
+  dependent work. A missed placement, mock or probe on an untaught topic leads to teaching
+  before a review. Placement avoids topics that depend on a missed
   one until it is known (`plan_placement.placement_misses`). A probe never reuses an item
   answered earlier the same day.
 
   **Exams** (`study/plan_endgame.py`, heuristic). Before the endgame (the last ~20 % of the
-  runway) a short timed progress exam (10–25 min, at most a quarter of the day, at most every
+  runway) a short timed progress exam (10–25 min of timed work, at most a quarter of the time
+  left after due checks, plus review time, at most every
   second day) tests topics worked on before today whose check is not owed today, once there
   are three; the endgame mock (20–90 min, every third day) covers the syllabus. Either is
   planned after the day's due checks, never with a re-entry warm-up, and spends a fresh item
@@ -71,8 +71,10 @@ spent_today_minutes, mixed_share, next_action|null, waiting?, entries:[EntryView
 more_available, pending:[EntryView], displaced:[{entry, reason: PlanNote}],
 uncovered:[{concept_id, title, exam_weight, state, at_risk, reason: PlanNote}],
 needs_another_problem:[{concept_id, family_id, reason: PlanNote}],
-messages:[PlanNote], reentry?, deadline_risk?, open_worksheet_id?}`
+messages:[PlanNote], reentry?, deadline_risk?, open_worksheet_id?, review_mock_ids[]}`
 
+- `review_mock_ids` links to closed exams with unfinished review or disputes. These
+  links leave the next planned action available.
 - `ready: false` = no knowledge base yet (then `next_action` is
   `{kind: "setup", setup: "build_knowledge"}`). `phase`, `days_remaining` and
   `next_action` are always sent (null when unknown or none).

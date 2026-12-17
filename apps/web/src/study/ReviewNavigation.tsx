@@ -1,3 +1,5 @@
+import type { Go } from "../shell/appRoute";
+import type { useReview } from "./review";
 import { QuestionJump } from "./QuestionJump";
 import { useMutation } from "@tanstack/react-query";
 import { useCopy, Problem } from "./ui";
@@ -9,37 +11,39 @@ export function ReviewNavigation({
   index,
   select,
   paper = false,
-  unresolved,
+  review,
+  go,
 }: {
   cid: string;
   results: Attempt[];
   index: number;
   select: (index: number) => void;
   paper?: boolean;
-  unresolved?: string[];
+  review: ReturnType<typeof useReview>;
+  go?: Go;
 }) {
   const c = useCopy();
   const current = results[index];
+  const { rows, open } = review;
+  const next = open.find((i) => i > index) ?? open.find((i) => i < index);
   return (
     <aside className="study study-margin">
       <h3>
         {c("Review", "Nachbesprechung")} {index + 1} {c("of", "von")} {results.length}
       </h3>
+      <p>
+        {c("Needs review", "Zu prüfen")} · {open.length} / {results.length}
+      </p>
+      {next !== undefined && (
+        <button onClick={() => select(next)}>
+          {c("Next answer to review", "Nächste Antwort prüfen")}
+        </button>
+      )}
       <QuestionJump
         label={c("Review questions", "Aufgaben prüfen")}
         index={index}
         select={select}
-        statuses={results.map((a) =>
-          a.self_mark === "pending"
-            ? c("Unmarked", "Offen")
-            : unresolved?.includes(a.item.id)
-              ? c("Needs review", "Prüfen")
-              : a.self_mark === "skipped"
-                ? c("Skipped", "Übersprungen")
-                : a.self_mark === "not_needed"
-                  ? c("Checked", "Geprüft")
-                  : c("Marked", "Bewertet"),
-        )}
+        statuses={rows.map((row) => row.status)}
       />
       {!current.worksheet_id && <Report key={current.item.id} cid={cid} itemId={current.item.id} />}
       {paper && (
@@ -49,6 +53,16 @@ export function ReviewNavigation({
             "Selbstbewertungen benötigen eine unabhängige Bestätigung.",
           )}
         </small>
+      )}
+      {go && (
+        <div className="row">
+          <button onClick={() => go({ view: "course", courseId: cid, tab: "progress" })}>
+            {c("View progress", "Fortschritt ansehen")}
+          </button>
+          <button onClick={() => go({ view: "course", courseId: cid, tab: "today" })}>
+            {c("Back to Today", "Zurück zu Heute")}
+          </button>
+        </div>
       )}
     </aside>
   );

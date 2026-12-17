@@ -16,6 +16,7 @@ export function PaperQuestion({
   editingRef,
   number,
   heading,
+  reviewAction,
   path,
   agree,
   go,
@@ -24,6 +25,7 @@ export function PaperQuestion({
   a: Attempt;
   editingRef: RefObject<boolean>;
   number: number;
+  reviewAction?: string;
   heading: RefObject<HTMLHeadingElement | null>;
   path: string;
   agree?: boolean | null;
@@ -85,16 +87,10 @@ export function PaperQuestion({
       </fieldset>
       {saved && !g?.withheld && (
         <>
-          {a.correction_allowed && (
-            <button onClick={review}>{c("Correct this answer", "Antwort korrigieren")}</button>
-          )}
           {g?.status === "done" ? (
             <>
-              <GradeSummary grade={g} />
+              <GradeSummary grade={g} confidence={a.confidence} />
               <Verdicts grade={g} reveal={r} />
-              {(g.disputed || agree === false) && (
-                <button onClick={review}>{c("Review disagreement", "Abweichung prüfen")}</button>
-              )}
               {agree === false && !g.disputed && g.dispute_allowed && (
                 <p>
                   {c(
@@ -115,14 +111,16 @@ export function PaperQuestion({
               </strong>
             </>
           ) : g?.status === "failed" ? (
-            <>
-              <p role="alert">{g.error ?? c("Grading failed.", "Bewertung fehlgeschlagen.")}</p>
-              <button onClick={review}>
-                {c("Review and retry grading", "Bewertung prüfen und erneut versuchen")}
-              </button>
-            </>
+            <p role="alert">{g.error ?? c("Grading failed.", "Bewertung fehlgeschlagen.")}</p>
           ) : g?.status === "pending" ? (
             <p role="status">{c("Photo sent · grading…", "Foto gesendet · Bewertung läuft…")}</p>
+          ) : null}
+          {g?.status === "done" && (g.disputed || agree === false) ? (
+            <button onClick={review}>{c("Review disagreement", "Abweichung prüfen")}</button>
+          ) : reviewAction ? (
+            <button onClick={review}>{reviewAction}</button>
+          ) : g?.status === "done" && g.dispute_allowed ? (
+            <button onClick={review}>{c("Review grade", "Bewertung prüfen")}</button>
           ) : null}
         </>
       )}

@@ -2,6 +2,8 @@ import { useEffect, useRef } from "react";
 import type { Item } from "./types";
 import { useCopy } from "./ui";
 
+export const highConfidence = (rating?: number | null) => (rating ?? 0) >= 3;
+
 export function useConfidenceLabels() {
   const c = useCopy();
   return [

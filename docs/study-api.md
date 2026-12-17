@@ -89,9 +89,12 @@ Settings, overrides, `GET /study/today` and `POST /study/today/more` are specifi
 
 ## Attempt lifecycle (`/courses/{cid}/study/attempts`)
 
-- `POST /attempts` `{item_id?, mode?, entry_id?, timezone?}` → `AttemptView` (201 new, 200
+- `POST /attempts` `{item_id?, mode?, entry_id?, timezone?, lesson_id?}` → `AttemptView` (201 new, 200
   the open attempt issued the same mode, variant and revision). With `entry_id` the server
   resolves today's entry (same `timezone` as `/study/today`): next item, mode, variant.
+  Inline checks include the concept id in `lesson_id`. The server verifies lesson membership
+  and saves any steps already shown in a faded example for the grader. A changed check
+  returns 409, and an unrelated concept or mode returns 422.
   Modes: `placement|new|review|probe|mixed|lesson` (`lesson`: beside visible teaching, at
   most `supported`; `placement` only with an `entry_id`, else 409). 409 `{code: "attempt_open_elsewhere", attempt_id, mode}` when the
   item is open another way or answered but unfinished (never silently reused), 409
@@ -148,7 +151,8 @@ withheld, dispute_allowed, error?}`. Until the self-mark is saved or skipped (un
   grader); a model `met` needs a quote found in a submitted field (typed answer, final
   answer, chosen option, step order) or a region on an answer image, else it is `unclear`.
 - `POST /attempts/{aid}/regrade` (alias `POST .../grade`) → `GradeView`: the only retry of a
-  failed or missing grade. `POST .../dispute` `{reason?}` → `GradeView` when
+  failed or missing grade. A rejected grading result (409 during recording) ends the job
+  and requires an explicit retry. `POST .../dispute` `{reason?}` → `GradeView` when
   `dispute_allowed` (else 409). A self/model disagreement is already `disputed`.
 - `POST /attempts/{aid}/resolve` `{resolution: upheld|voided}` or `{resolution: overturned,
 criteria_met[]}` → `GradeView`. An overturn (the learner's own verdict) that credits a
@@ -178,6 +182,7 @@ sources:[Anchor], item_ids[]}` or 202 `{status: "generating"}`. GET starts gener
   the check finds a critical problem; a failed check fails the generation.
   409 `{mock_id}` while a mock gates; 409 when no open course page covers the concept.
 - `POST /courses/{cid}/lessons/{concept_id}/regenerate` → 202; the next GET answers 202.
+  A different rewrite request during generation returns 409.
   Optional body `{request?, remember?}`: what was hard to follow (≤ 240 chars), written into
   this version's prompt (a retry after a failure keeps it); `remember` also saves it as a
   course note. Every lesson prompt carries a learner brief after the cached course excerpts:
@@ -260,7 +265,9 @@ offloading:{attempts_committed, unaided_attempts, assisted_attempts,
 solution_or_worked_step_before_attempt, before_commit_by_level, after_commit_by_level},
 error_log:[{attempt_id, item_id, item_revision, concept_ids, ts, named_error,
 error_severity, correction_hint, verified, corrected}], self_graded:{passes,
-verified_passes, unverified_passes, by_concept}, concepts:[ConceptView]}`. Coverage
+verified_passes, unverified_passes, by_concept}, delayed:{checked, passed, answer_seconds}, concepts:[ConceptView]}`.
+  `delayed` counts timed, verified, fresh unaided attempts after an overnight gap, once
+  per answer. Shared exam and worksheet timers are excluded. Coverage
   fractions are shares of exam weight (0..1). `self_graded` counts full self-marks (against
   the rubric revision answered) that no grade refuted: `passes = verified_passes +
 unverified_passes`; unverified ones schedule reviews but earn no mastery credit.

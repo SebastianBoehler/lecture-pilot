@@ -1,3 +1,4 @@
+import { useReview } from "./review";
 import { useReviewHeading } from "./QuestionJump";
 import { SetTotal } from "./SetTotal";
 import { useState } from "react";
@@ -30,12 +31,9 @@ export function Results({
 }) {
   const c = useCopy();
   const [selected, select] = useState<number>();
-  const index =
-    selected ??
-    Math.max(
-      0,
-      results.findIndex((a) => a.self_mark === "pending"),
-    );
+  const review = useReview(results, summary);
+  const index = selected ?? review.first;
+  const action = review.rows[index]?.action;
   const a = results[index];
   const heading = useReviewHeading(index);
   const client = useQueryClient();
@@ -53,7 +51,6 @@ export function Results({
   });
   const withheld =
     summary?.withheld || results.some((a) => a.self_mark === "pending" || a.grade?.withheld);
-  const unresolved = summary && !summary.withheld ? summary.unresolved_item_ids : undefined;
   const incomplete = summary && !summary.withheld && summary.unresolved_items > 0;
   return (
     <>
@@ -99,22 +96,39 @@ export function Results({
               <Problem error={mark.error} />
               {a.self_mark !== "pending" && a.grade?.status === "done" && !a.grade.withheld && (
                 <>
-                  <GradeSummary grade={a.grade} />
+                  <GradeSummary grade={a.grade} confidence={a.confidence} />
                   <Verdicts grade={a.grade} reveal={a.reveal} />
                 </>
               )}
               {a.self_mark !== "pending" && !a.grade?.withheld && a.grade?.status === "failed" && (
-                <p role="alert">{a.grade.error}</p>
+                <p role="alert">
+                  {a.grade.error ?? c("Grading failed.", "Bewertung fehlgeschlagen.")}
+                </p>
               )}
               <button
+                className={action ? "primary-button" : "secondary-button"}
+                disabled={mark.isPending}
                 onClick={() => go({ view: "attempt", courseId: cid, attemptId: a.attempt_id })}
               >
-                {c("Review answer", "Antwort prüfen")}
+                {action ?? c("Review answer", "Antwort prüfen")}
               </button>
+              {a.self_mark !== "pending" &&
+                a.grade?.status === "done" &&
+                !a.grade.withheld &&
+                a.grade.dispute_allowed &&
+                !a.grade.disputed && (
+                  <small>
+                    {c(
+                      "Disagree with the grade? Open the answer and choose “Dispute grade”.",
+                      "Du bist mit der Bewertung nicht einverstanden? Öffne die Antwort und wähle „Bewertung anfechten“.",
+                    )}
+                  </small>
+                )}
             </section>
           </div>
           <ReviewNavigation
-            unresolved={unresolved}
+            review={review}
+            go={a.worksheet_id ? undefined : go}
             cid={cid}
             index={index}
             results={results}
