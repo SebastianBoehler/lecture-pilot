@@ -80,19 +80,26 @@ def summary(data: CourseData, item_ids: list[str], attempts: dict[str, str]) -> 
         grade = machine_grade(data, record.attempt_id) if mine is not None else None
         model = sorted(v.id for v in grade.criteria_verdicts if v.met) if grade else None
         score = 0.0
+        awarded = set()
+        self_only = mine is not None and record.unverified_reason == "self-marked only"
         if record.verified:
+            awarded = set(record.criteria_met)
             score = float(sum(points.get(c, 0.0) for c in record.criteria_met))
             totals["verified"] += score
-        elif mine is not None:
+        elif self_only:
+            awarded = set(mine)
             score = float(sum(points.get(c, 0.0) for c in mine))
             totals["self"] += score
-        graded = record.verified or mine is not None or record.could_not_start
+        graded = record.verified or self_only or record.could_not_start
         totals["graded"] += int(graded)
         if not graded:
             unresolved.append(item_id)
         totals["score"] += score
         totals["max"] += top
         for concept_id in item.concept_ids:
+            tested = [c for c in item.private.criteria if concept_id in item.criterion_concepts(c)]
+            if not tested:
+                continue
             row = concepts.setdefault(
                 concept_id,
                 ConceptResult(
@@ -104,10 +111,11 @@ def summary(data: CourseData, item_ids: list[str], attempts: dict[str, str]) -> 
                     named_errors=[],
                 ),
             )
-            row.score += score
-            row.max_score += top
+            row.score += sum(c.points for c in tested if c.id in awarded)
+            row.max_score += sum(c.points for c in tested)
             row.items += 1
-            if record.named_error and record.named_error not in row.named_errors:
+            missed = any(c.id not in awarded for c in tested)
+            if missed and record.named_error and record.named_error not in row.named_errors:
                 row.named_errors.append(record.named_error)
         rows.append(
             AgreementRow(

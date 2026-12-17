@@ -13,7 +13,7 @@ a crash or after adding files only performs missing calls.
 
 | Step          | Unit                                                                     | Model call                                                                                                                                                                                                                                                                                                                                                          |
 | ------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 extract     | file                                                                     | none: PyMuPDF text (reading order) + PNG ≤110 dpi per page; images as one page; text, code and notebooks as lossless text pages; TeX via the isolated compiler; Office via the converter                                                                                                                                                                            |
+| 1 extract     | file                                                                     | none: PyMuPDF text (reading order) + PNG ≤110 dpi per page; images as one page; text, code and notebooks as lossless text pages; TeX via the isolated compiler; Office via the configured converter service or a bounded local MarkItDown worker                                                                                                                    |
 | 2 role        | file                                                                     | `role`: role, pairing and detected date from path, first pages (page 1 image when text is thin); question lists are exercise sheets, a past exam must present itself as one                                                                                                                                                                                         |
 | 3 seal        | course                                                                   | none: ≥2 past exams seal the most recent (detected date, else filename year, else path order); 1 leaves the decision pending and quarantines that exam as sealed until the owner decides; paired solutions follow their exam                                                                                                                                        |
 | 4a tasks      | page window (≤4 pages, ≤40k chars, 1 page before and 2 after as context) | `tasks`: verbatim, self-contained stems (shared setup such as a corpus copied into each task that uses it; a back-reference to an earlier task gets its referent in square brackets; exam protocols restated as direct questions; prompt `tasks-v4`), subparts, choices, points, form, page span, per-page coverage                                                 |
@@ -108,10 +108,7 @@ content-free reasons.
 courses/<id>/knowledge/
   materials.json            # Material records, seal state, coverage per file and step
   pages/<digest>/{manifest.json, 00001.txt, 00001.png, ...}
-  concepts.json             # concepts + quarantined edges + rejected anchors
-  items/<item-id>.json      # current revision, including private fields
-  items/history/<id>@<rev>.json
-  revision.json             # commit point: revision, item revisions, prompt versions
+  revision.json             # v2 graph, notes, private items, history and prompt versions
   overrides.json            # owner decisions
   ingest/{status.json, report.json, concept-state.json, artifacts/<step>/<key>.json}
 courses/<id>/source/normalized/ingest/   # compiled TeX PDFs
@@ -120,7 +117,14 @@ courses/<id>/source/normalized/ingest/   # compiled TeX PDFs
 `revision.json` is written last, so readers never see half a snapshot. An item's revision
 changes only when what a learner attempts changes (stem, choices, points, reference or
 criteria); tags, family, anchors and status update in place. Superseded and removed revisions
-move to `items/history/` and follow concept merges, so earlier evidence stays resolvable.
+stay in `item_history` and follow concept merges. A build reads v1 separate concept and
+item files and publishes v2 by atomic replacement. The old files remain unused after that.
+Material seals are read separately so new restrictions apply even if a build fails.
+
+For an authentic task tagged with multiple topics, one cached utility call maps rubric
+criteria to topics after grounding. A joint criterion can test all tagged topics. Sealed
+papers use the isolated tagging runner. An invalid map excludes the task and records the
+error. Offline owner edits retain an existing matching rubric without a provider call.
 
 ## Service API
 

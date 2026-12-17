@@ -57,7 +57,7 @@ def rubric(
                 points=float(c["points"]),
                 check=check,
                 facet=facet,
-                concept_id=concept if facet else None,
+                concept_id=concept or c.get("concept_id") if facet else None,
                 required=c.get("required", True) or not any(r.get("required", True) for r in raw),
             )
         )

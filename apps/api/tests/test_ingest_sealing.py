@@ -144,6 +144,10 @@ async def test_sealed_items_never_shape_exam_weights(tmp_path, monkeypatch):
         return {c.title: (c.exam_weight, c.weight_basis) for c in snapshot.concepts}
 
     def every_concept(request):
+        if "Criteria:" in request.prompt:
+            return {
+                "concept_ids": [None] * len(request.prompt.split("Criteria:\n")[1].splitlines())
+            }
         result = tag(request)
         ids = sorted({c for row in result["tags"] for c in row["concept_ids"]})
         ids += re.findall(r"- (c-[\w-]+):", request.context)
@@ -157,3 +161,44 @@ async def test_sealed_items_never_shape_exam_weights(tmp_path, monkeypatch):
     skewed.handlers["sealed-tag"] = every_concept
     skewed.handlers["sealed-tasks"] = heavy
     assert await weights("plain", fake_model()) == await weights("skewed", skewed)
+
+
+async def test_offline_edit_keeps_committed_multitopic_rubric(tmp_path, monkeypatch):
+    import re
+
+    from ingest_course import tag
+    from lecturepilot.study.ingest.artifacts import ArtifactStore
+
+    monkeypatch.setenv("LECTUREPILOT_BOUNDED_PROCESSING", "0")
+    layout, course_id = make_course(tmp_path)
+    write_course(layout, course_id)
+    model = fake_model()
+
+    def tag_two(request):
+        if "Criteria:" in request.prompt:
+            return {"concept_ids": re.findall(r"^(c-[\w-]+):", request.context, re.M)[:2]}
+        ids = re.findall(r"- (c-[\w-]+):", request.context)[:2]
+        return {"tags": [{**row, "concept_ids": ids} for row in tag(request)["tags"]]}
+
+    model.handlers["sealed-tag"] = tag_two
+    service = IngestionService(layout, lambda: model)
+    await service.start_ingestion(course_id)
+    await service.wait(course_id)
+    snapshot = await service.knowledge_snapshot(course_id)
+    paper = next(i for i in snapshot.items if i.status == "sealed")
+    assert len(paper.concept_ids) == 2
+    assert {c.concept_id for c in paper.private.criteria} == set(paper.concept_ids)
+
+    # Simulate a workspace that has the rubric but no separate mapping artifact.
+    get = ArtifactStore.get
+
+    def without_mapping(store, step, key):
+        row = get(store, step, key)
+        if row and "concept_ids" in row.get("output", {}):
+            return None
+        return row
+
+    monkeypatch.setattr(ArtifactStore, "get", without_mapping)
+    await service.rename_concept(course_id, paper.concept_ids[0], "New title")
+    updated = await service.knowledge_snapshot(course_id)
+    assert updated.item(paper.id) == paper

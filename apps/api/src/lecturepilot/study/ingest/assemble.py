@@ -39,7 +39,15 @@ def authentic_items(
             else "active"
         )
         concept_ids = list(dict.fromkeys(remap(c) for c in harvest.tags.get(draft.id, [])))
-        built = authentic_item(draft, harvest.criteria.get(draft.id), concept_ids, status)
+        criteria = harvest.criteria.get(draft.id)
+        if criteria and len(concept_ids) > 1:
+            criteria = {
+                "criteria": [
+                    {**c, "concept_id": remap(c["concept_id"])} if c.get("concept_id") else c
+                    for c in criteria["criteria"]
+                ]
+            }
+        built = authentic_item(draft, criteria, concept_ids, status)
         if isinstance(built, str):
             harvest.report["excluded_items"].append({"item_id": draft.id, "reason": built})
         else:

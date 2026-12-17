@@ -62,7 +62,9 @@ by_concept:[{concept_id, title, score, max_score, items, named_errors[]}],
 agreement:[{item_id, attempt_id, self_criteria?, model_criteria?, agree?, verified}]}`.
   Model criteria appear only after the self-grade. `unresolved_items` (ids in
   `unresolved_item_ids`) are answers with no settled score (no verified grade, no
-  self-grade, not "could not start"): the total is incomplete until they are reviewed.
+  self-grade, not "could not start") or disputed answers. Disputes contribute no points
+  until resolved. Topic scores count only relevant criteria. Joint criteria contribute to
+  each affected topic and count once in the overall score. Photo uploads require paper delivery.
 - Worksheets: `POST /study/today/worksheet` `{course_id?, entry_ids?, timezone?,
 delivery?: paper|browser}` (default `paper`) → 201 `SetView` (200 with today's open
   worksheet, whatever its delivery, looked up before the plan is checked). The delivery is

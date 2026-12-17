@@ -2,6 +2,7 @@
 
 from lecturepilot.study.ingest.candidates import CANDIDATE_PROMPT
 from lecturepilot.study.ingest.criteria import CRITERIA_PROMPT
+from lecturepilot.study.ingest.criterion_tags import MAPPING_PROMPT
 from lecturepilot.study.ingest.edges import EDGES_PROMPT
 from lecturepilot.study.ingest.extract import EXTRACTOR_VERSION
 from lecturepilot.study.ingest.ground import GROUND_PROMPT
@@ -22,6 +23,7 @@ PROMPT_VERSIONS = {
     "merge": MERGE_PROMPT,
     "edges": EDGES_PROMPT,
     "tag": TAG_PROMPT,
+    "criterion-tags": MAPPING_PROMPT,
     "ground": GROUND_PROMPT,
     "gaps": GAP_PROMPT,
     "gap-critic": CRITIC_PROMPT,
