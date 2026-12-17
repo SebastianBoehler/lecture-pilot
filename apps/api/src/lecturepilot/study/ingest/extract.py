@@ -1,24 +1,25 @@
 """Step 1: full per-page extraction of every uploaded file into `knowledge/pages/<digest>/`.
 
 Runs in a worker thread. Never samples: a file is `ready` only when every page was written.
-Office files go through the isolated converter and TeX through the isolated compiler; when
-either service is missing the file fails with an actionable error instead of degraded parsing.
+Office uses the configured converter service or the bounded local MarkItDown worker.
 """
 
 from __future__ import annotations
 
+from functools import partial
 import hashlib
 import os
+from pathlib import Path
 import re
 
 from lecturepilot.core.durable_files import atomic_write_json, atomic_write_text
-from lecturepilot.sources.bounded_processing import run_bounded
+from lecturepilot.sources.bounded_processing import BoundedProcessingError, run_bounded
 from lecturepilot.sources.document_converter_client import (
-    CONVERTER_UNAVAILABLE_MESSAGE,
     DocumentConverterClient,
     DocumentConverterError,
 )
 from lecturepilot.sources.latex_compilation_client import LatexCompilationError, compile_latex_deck
+from lecturepilot.sources.local_office import LocalOfficeConverter
 from lecturepilot.sources.source_index_models import IndexedSourceFile
 from lecturepilot.study.ingest.page_store import read_manifest, write_page_image
 from lecturepilot.study.ingest.pages_render import PAGE_BATCH, document_page_count, render_pages
@@ -86,7 +87,7 @@ def _extract(paths, file, files, source) -> PageManifest:
     if file.kind == "notebook":
         return _write_text_pages(paths, file, text_pages(notebook_text(_read_text(source))))
     if file.kind in OFFICE_KINDS:
-        return _write_text_pages(paths, file, _office_pages(paths, file, source))
+        return _office(paths, file, source)
     raise ValueError(
         f"{file.kind} files are not extracted. Upload slides, a PDF or a transcript instead."
     )
@@ -112,17 +113,25 @@ def _write_text_pages(paths: KnowledgePaths, file, pages: list[str]) -> PageMani
     return _manifest(file, len(pages), len(pages), images=False)
 
 
-def _office_pages(paths: KnowledgePaths, file, source) -> list[str]:
+def _office(paths: KnowledgePaths, file: IndexedSourceFile, source: Path) -> PageManifest:
     url = os.getenv("LECTUREPILOT_DOCUMENT_CONVERTER_URL", "").strip()
-    if not url:
-        raise DocumentConverterError(CONVERTER_UNAVAILABLE_MESSAGE)
-    document = DocumentConverterClient(url).convert(
-        path=source,
-        source_path=file.path,
-        sha256=file.sha256,
-        normalized_root=paths.layout.course_normalized_dir(paths.course_id),
+    client = DocumentConverterClient(url) if url else LocalOfficeConverter()
+    root = paths.layout.course_normalized_dir(paths.course_id)
+    convert = partial(
+        client.convert, path=source, source_path=file.path, sha256=file.sha256, normalized_root=root
     )
-    return normalized_pages(document)
+    try:
+        document = convert() if url else run_bounded(convert)
+    except BoundedProcessingError as exc:
+        if isinstance(exc.__cause__, DocumentConverterError):
+            raise exc.__cause__ from None
+        raise DocumentConverterError(str(exc)) from exc
+    rendered = root / file.sha256 / "rendered.pdf"
+    if file.kind == "presentation" and rendered.is_file() and not rendered.is_symlink():
+        return _render(paths, file, str(rendered))
+    manifest = _write_text_pages(paths, file, normalized_pages(document))
+    manifest.warnings = document.warnings
+    return manifest
 
 
 def _manifest(file, total: int, written: int, *, images: bool) -> PageManifest:

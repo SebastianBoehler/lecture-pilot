@@ -80,10 +80,27 @@ def test_notebook_cells_and_outputs_become_text(course):
     assert "# Fourier" in text and "x = 1" in text and "42" in text
 
 
-def test_office_without_converter_fails_with_actionable_error(course):
+def test_spreadsheet_uses_bounded_local_converter_by_default(course, monkeypatch):
+    from io import BytesIO
+    from openpyxl import Workbook
+
+    monkeypatch.setenv("LECTUREPILOT_BOUNDED_PROCESSING", "1")
+    book = Workbook()
+    book.active.append(["Variable", "Value"])
+    book.active.append(["Probability", 0.42])
+    stream = BytesIO()
+    book.save(stream)
+    add_file(course[0], course[1], "sheet.xlsx", stream.getvalue())
+    manifest = _extract(course, "sheet.xlsx")
+    assert manifest.status == "ready", manifest.error
+    assert "Probability" in read_page_text(course[2], manifest.digest, 1)
+
+
+def test_invalid_office_fails_with_actionable_error(course, monkeypatch):
+    monkeypatch.setenv("LECTUREPILOT_BOUNDED_PROCESSING", "1")
     add_file(course[0], course[1], "sheet.docx", b"PK\x03\x04not-really")
     manifest = _extract(course, "sheet.docx")
-    assert manifest.status == "failed" and "document-converter" in manifest.error
+    assert manifest.status == "failed" and "Office document" in manifest.error
     assert manifest.pages_extracted == 0
 
 
@@ -116,3 +133,20 @@ def test_completed_extraction_is_reused(course, monkeypatch):
         lambda *a: (_ for _ in ()).throw(AssertionError("re-extracted")),
     )
     assert _extract(course, "a.pdf") == first
+
+
+def test_configured_office_converter_error_is_reported_without_local_retry(course, monkeypatch):
+    from lecturepilot.sources.document_converter_client import (
+        DocumentConverterClient,
+        DocumentConverterUnavailable,
+    )
+
+    def unavailable(client, **kwargs):
+        assert client.base_url == "http://converter"
+        raise DocumentConverterUnavailable()
+
+    monkeypatch.setenv("LECTUREPILOT_DOCUMENT_CONVERTER_URL", "http://converter")
+    monkeypatch.setattr(DocumentConverterClient, "convert", unavailable)
+    add_file(course[0], course[1], "sheet.docx", b"PK\x03\x04not-really")
+    manifest = _extract(course, "sheet.docx")
+    assert manifest.status == "failed" and "document-converter" in manifest.error

@@ -4,6 +4,7 @@ from concurrent.futures import ProcessPoolExecutor, TimeoutError as FutureTimeou
 from concurrent.futures.process import BrokenProcessPool
 import os
 import sys
+import threading
 from typing import Any, Callable
 
 
@@ -12,19 +13,25 @@ class BoundedProcessingError(RuntimeError):
 
 
 _executor: ProcessPoolExecutor | None = None
+_pool_lock = threading.Lock()
 
 
 def run_bounded(function: Callable[..., Any], *args: Any) -> Any:
     if not _enabled():
         return function(*args)
+    executor = None
+    future = None
     try:
-        future = _pool().submit(function, *args)
+        executor = _pool()
+        future = executor.submit(function, *args)
         return future.result(timeout=_positive_env("LECTUREPILOT_PROCESSING_TIMEOUT_SECONDS", 30))
     except FutureTimeoutError as exc:
-        future.cancel()
+        if future is not None:
+            future.cancel()
         raise BoundedProcessingError("Course material processing timed out.") from exc
     except BrokenProcessPool as exc:
-        _reset_pool()
+        if executor is not None:
+            _reset_pool(executor)
         raise BoundedProcessingError("Course material processing failed safely.") from exc
     except Exception as exc:
         raise BoundedProcessingError("Course material processing failed safely.") from exc
@@ -32,21 +39,23 @@ def run_bounded(function: Callable[..., Any], *args: Any) -> Any:
 
 def _pool() -> ProcessPoolExecutor:
     global _executor
-    if _executor is None:
-        _executor = ProcessPoolExecutor(
-            max_workers=_positive_env("LECTUREPILOT_PROCESSING_WORKERS", 2),
-            initializer=_apply_worker_limits,
-            max_tasks_per_child=1,
-        )
-    return _executor
+    with _pool_lock:
+        if _executor is None:
+            _executor = ProcessPoolExecutor(
+                max_workers=_positive_env("LECTUREPILOT_PROCESSING_WORKERS", 2),
+                initializer=_apply_worker_limits,
+                max_tasks_per_child=1,
+            )
+        return _executor
 
 
-def _reset_pool() -> None:
+def _reset_pool(executor: ProcessPoolExecutor) -> None:
     global _executor
-    executor = _executor
-    _executor = None
-    if executor is not None:
-        executor.shutdown(wait=False, cancel_futures=True)
+    with _pool_lock:
+        if executor is not _executor:
+            return  # a sibling already replaced this broken pool
+        _executor = None
+    executor.shutdown(wait=False, cancel_futures=True)
 
 
 def _apply_worker_limits() -> None:

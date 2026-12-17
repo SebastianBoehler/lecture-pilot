@@ -113,7 +113,7 @@ async def test_a_run_that_builds_nothing_reports_failure(tmp_path, monkeypatch):
     await service.start_ingestion(course_id)
     status = await service.wait(course_id)
     assert status.state == "failed" and "per-file errors" in status.error
-    assert "document-converter" in status.files["slides.docx"].error
+    assert "Office document" in status.files["slides.docx"].error
     assert await service.knowledge_snapshot(course_id) is None
 
 
