@@ -40,7 +40,7 @@ to model providers; all model calls go through `lecturepilot.llm`.
   process-local. Stored answers are checked against their committed digest before use.
 - TeX compiles only in the bounded local Tectonic worker or the isolated compiler service.
   MarkItDown reads Office documents locally. Whistle dictation assets download on first use.
-- `npm run test:e2e` runs the Playwright smoke test (install Chromium first); it is not part
+- `npm run test:e2e` runs the Playwright home and grading tests (install Chromium first); it is not part
   of `verify:web`.
 
 ## Repository map
@@ -93,7 +93,7 @@ model-usage.jsonl
 courses/<course-id>/
   course.json
   source/{uploads/, normalized/, source-index.json}
-  knowledge/{materials.json, pages/<digest>/, concepts.json, items/<item-id>.json, revision.json,
+  knowledge/{materials.json, pages/<digest>/, revision.json,
              overrides.json, ingest/}
   areas.json
   lessons/<concept-id>.{md,json}
@@ -107,6 +107,9 @@ users/<user-key>/
     mocks/<mock-id>.json, mocks/<mock-id>/images/
     pdf/<sheet-id>/, tutor/<history-id>.json
 ```
+
+`knowledge/revision.json` v2 atomically stores the graph, notes, private items and history.
+The reader also accepts v1 courses with separate concept and item files until the next build.
 
 Never commit `.lecturepilot/`, `local-course-materials/` or any private course material.
 
@@ -196,5 +199,7 @@ npm run verify:web
 npm run verify:full
 ```
 
+For a deterministic, in-memory timing check, run
+`PYTHONPATH=apps/api/src:apps/api/tests python scripts/benchmark_study.py` in the API environment.
 Model quality uses benchmarks, never flaky CI gates. Before finishing, state what was
 verified and what was not.
