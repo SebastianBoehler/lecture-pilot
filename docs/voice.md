@@ -59,7 +59,7 @@ input_tokens, output_tokens, responses}`, `clock {elapsed_seconds, silent_second
   `notice {code}` (a provider error or a failed response, e.g. `insufficient_quota`; the dock
   names it until the next turn), `ended {reason, …clock, …usage}`. Reasons: `hangup, replaced,
 time_limit, silence, connection_lost, exam_conditions, answer_committed,
-attempt_started`.
+attempt_started, shutdown`.
 - `POST {voice_id}/ptt {action}`: `down` and `up` re-check the gate first (409 `{reason}`
   ends the call); `down` (barge-in: `response.cancel` +
   `output_audio_buffer.clear` if a reply runs, then `input_audio_buffer.clear`), `up`
@@ -70,6 +70,7 @@ attempt_started`.
   while following is paused and never acks the same command again on resume.
 - `DELETE {voice_id}` hangs up: 200 `{ended}` once the provider confirmed, 502 while not;
   repeating retries. History, `ended`, the sideband close and the hang-up always run.
+  Server shutdown ends active calls. The browser hangs up a call that connects after cancellation.
 
 ## Canvas commands (text and voice)
 

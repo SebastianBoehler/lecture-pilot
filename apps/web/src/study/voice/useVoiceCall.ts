@@ -97,7 +97,11 @@ export function useVoiceCall({ onCommand, onConnected }: Options) {
       const relay = (event: VoiceEvent) => current() && onEvent(event);
       connect(cid, request, controller.signal, relay, lost).then(
         (open) => {
-          if (controller.signal.aborted || !current()) return open.close();
+          if (controller.signal.aborted || !current()) {
+            open.close();
+            void hangUp(cid, open.voiceId).catch(() => undefined);
+            return;
+          }
           connection.current = open;
           dispatch({
             type: "connected",

@@ -163,3 +163,22 @@ def test_usage_without_a_breakdown_is_priced_at_the_audio_rate():
     )
     expected = (60 * 4.0 + 40 * 32.0 + 10 * 64.0) / 1_000_000
     assert estimate_usd("gpt-realtime-2.1", partial) == pytest.approx(expected)
+
+
+def test_app_shutdown_ends_live_and_untracked_calls(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from lecturepilot.app import create_app
+
+    monkeypatch.setenv("LECTUREPILOT_WORKSPACE_ROOT", str(tmp_path))
+    base = "http://127.0.0.1:5173"
+    with TestClient(
+        create_app(), base_url=base, headers={"Origin": base}, client=("127.0.0.1", 12345)
+    ) as client:
+        course_id = seed(client)
+        use_models(client)
+        fake = use_realtime(client)
+        open_call(client, course_id, concept_id="c-ft")
+        client.app.state.study.voice.created(fake, "untracked")
+    assert fake.sideband.closed
+    assert fake.hung_up == ["rtc_test1", "untracked"]

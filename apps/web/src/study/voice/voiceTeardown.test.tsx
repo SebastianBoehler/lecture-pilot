@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { renderWithI18n } from "../../test/renderWithI18n";
 import { useVoiceCall } from "./useVoiceCall";
 import { VoiceControls } from "./VoiceControls";
@@ -65,4 +65,20 @@ it("takes Space only on the lesson reading surface, not other page text", async 
   expect(track.enabled).toBe(true);
   fireEvent.keyUp(document.body, { key: " " });
   await waitFor(() => expect(posted("/ptt").map((b) => b.action)).toEqual(["down", "up"]));
+});
+
+it("hangs up a late connection after the dock unmounts", async () => {
+  const { unmount } = renderWithI18n(<Harness />);
+  vi.stubGlobal(
+    "EventSource",
+    class extends FakeSource {
+      constructor(url: string) {
+        super(url);
+        queueMicrotask(unmount);
+      }
+    },
+  );
+  await act(async () => fireEvent.click(screen.getByText("Go")));
+  expect(FakeSource.last.close).toHaveBeenCalledTimes(1);
+  expect(deleted()).toEqual([expect.stringMatching(/\/course\/study\/voice\/v1$/)]);
 });

@@ -3,7 +3,7 @@
 // the active study view), only while the call can take a turn, and only then is the key
 // consumed. Problem statements, answers and the rest of the page keep their own Space. Text
 // focus, selections, links, buttons, widgets, dialogs and plots keep their own Space.
-import { useEffect, useRef, type RefObject } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 import type { Phase } from "./voiceReducer";
 
 const READING = "main.course-screen [data-reading]";
@@ -32,7 +32,8 @@ export function usePushToTalkKeys(
 ) {
   const clicked = useRef<Element | null>(null);
   const talkable = TALKABLE.includes(phase) || phase === "talking";
-  useEffect(() => {
+  // Capture the first pointer or Space event as soon as the ready controls appear.
+  useLayoutEffect(() => {
     if (!talkable) return;
     const point = (event: PointerEvent) => {
       clicked.current = event.target instanceof Element ? event.target : null;

@@ -25,7 +25,10 @@ def create_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         await run_in_threadpool(initialize_workspace, root)
-        yield
+        try:
+            yield
+        finally:
+            await app.state.study.voice.end_all("shutdown")
 
     app = FastAPI(
         title="LecturePilot API",
