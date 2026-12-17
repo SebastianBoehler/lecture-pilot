@@ -15,6 +15,7 @@ from lecturepilot.study_api.attempt_models import AttemptView, CorrectionResult,
 from lecturepilot.study_api.attempt_views import attempt_view, load
 from lecturepilot.study_api.context import StudyServices, services, study_store
 from lecturepilot.study_api.corrections import correct
+from lecturepilot.study_api.canvas_lesson import read_lesson
 from lecturepilot.study_api.help import open_help
 from lecturepilot.study_api.mock_store import require_no_exam_conditions
 from lecturepilot.study_api.plan_entries import resolve_start
@@ -35,6 +36,7 @@ class IssueBody(Body):
     item_id: str | None = None
     mode: Literal["placement", "new", "review", "probe", "mixed", "lesson"] | None = None
     entry_id: str | None = None
+    lesson_id: str | None = None
     timezone: str | None = Field(default=None, max_length=64)  # as sent to GET /study/today
 
 
@@ -75,17 +77,27 @@ def start(course_id: str, body: IssueBody, store: Store, response: Response) -> 
     item, mode, variant, entry_id = resolve_start(
         store, course_id, body.item_id, body.mode, body.entry_id, body.timezone
     )
-    attempt_id, created = lifecycle.issue(
-        store, course_id, item, mode, variant, **({"entry_id": entry_id} if entry_id else {})
-    )
+    meta = {"entry_id": entry_id} if entry_id else {}
+    if body.lesson_id is not None:
+        if mode != "lesson" or body.lesson_id not in item.concept_ids:
+            raise HTTPException(422, "The item must belong to the requested lesson.")
+        lesson = read_lesson(store, course_id, body.lesson_id)
+        target = next((t for t in lesson.targets if t.item_id == item.id), None) if lesson else None
+        if target is None:
+            raise HTTPException(409, "Lesson changed. Reopen it before starting this check.")
+        if target.kind == "faded_worked_example":
+            meta["shown_steps"] = target.text
+    attempt_id, created = lifecycle.issue(store, course_id, item, mode, variant, **meta)
     response.status_code = 201 if created else 200
     return _view(store, course_id, attempt_id)
 
 
 @router.get("/{attempt_id}")
 async def get(course_id: str, attempt_id: str, store: Store, study: Services) -> AttemptView:
-    await run_in_threadpool(recover_owner, store, course_id, attempt_id)
-    view = await run_in_threadpool(_view, store, course_id, attempt_id)
+    def read() -> AttemptView:
+        return attempt_view(recover_owner(store, course_id, attempt_id), attempt_id)
+
+    view = await run_in_threadpool(read)
     if view.grade is not None and view.grade.status == "pending":
         await study.grades.resume(store, course_id, attempt_id)
     return view
@@ -163,8 +175,9 @@ async def regrade(course_id: str, attempt_id: str, store: Store, study: Services
     view = await run_in_threadpool(_view, store, course_id, attempt_id)
     if view.grade is None:
         raise HTTPException(409, "The grade starts after the reveal.")
-    if view.grade.status in ("failed", "pending", "none"):
-        await study.grades.regrade(store, course_id, attempt_id)
+    if view.grade.status == "done":
+        return view.grade
+    await study.grades.regrade(store, course_id, attempt_id)
     return (await run_in_threadpool(_view, store, course_id, attempt_id)).grade
 
 

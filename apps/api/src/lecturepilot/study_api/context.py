@@ -13,7 +13,7 @@ from lecturepilot.core.local_owner import LocalContext, request_context
 from lecturepilot.core.storage_layout import StorageLayout
 from lecturepilot.study_api.grade_jobs import GradeJobs
 from lecturepilot.study_api.keyed_jobs import KeyedJobs
-from lecturepilot.study_api.lesson_jobs import LessonJobs
+from lecturepilot.study_api.lesson_jobs import LESSON_CONCURRENCY
 from lecturepilot.study_api.model_seam import StudyModels
 from lecturepilot.study_api.store import StudyStore
 
@@ -24,7 +24,7 @@ class StudyServices:
     models: StudyModels
     grades: GradeJobs
     session_id: str = field(default_factory=lambda: "srv-" + uuid4().hex[:12])
-    lessons: LessonJobs = field(default_factory=LessonJobs)
+    lessons: KeyedJobs = field(default_factory=lambda: KeyedJobs(concurrency=LESSON_CONCURRENCY))
     areas: KeyedJobs = field(default_factory=lambda: KeyedJobs(concurrency=1))
     posters: KeyedJobs = field(default_factory=lambda: KeyedJobs(concurrency=2))
     voice: Any = field(default_factory=lambda: _voice_calls())

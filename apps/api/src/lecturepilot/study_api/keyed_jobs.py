@@ -6,6 +6,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from weakref import WeakValueDictionary
 
 log = logging.getLogger(__name__)
 
@@ -14,7 +15,9 @@ log = logging.getLogger(__name__)
 class KeyedJobs:
     concurrency: int = 2
     tasks: dict[tuple[str, str], asyncio.Task] = field(default_factory=dict)
-    locks: dict[tuple[str, str], asyncio.Lock] = field(default_factory=dict)
+    locks: WeakValueDictionary[tuple[str, str], asyncio.Lock] = field(
+        default_factory=WeakValueDictionary
+    )
     _slots: asyncio.Semaphore | None = None
 
     def lock(self, course_id: str, key: str) -> asyncio.Lock:
@@ -30,8 +33,7 @@ class KeyedJobs:
         if self.running(course_id, key):
             return
         task = asyncio.create_task(self._bounded(work))
-        task.add_done_callback(_log_failure)
-        self.tasks[(course_id, key)] = task
+        track_task(self.tasks, (course_id, key), task)
 
     async def _bounded(self, work: Callable[[], Awaitable[None]]) -> None:
         if self._slots is None:
@@ -45,6 +47,14 @@ class KeyedJobs:
             await asyncio.gather(*pending, return_exceptions=True)
 
 
-def _log_failure(task: asyncio.Task) -> None:
-    if not task.cancelled() and task.exception() is not None:
-        log.error("background generation failed", exc_info=task.exception())
+def track_task(tasks: dict, key: tuple[str, ...], task: asyncio.Task) -> None:
+    """Keep a strong reference only until completion. A retry can precede this callback."""
+    tasks[key] = task
+
+    def finished(done: asyncio.Task) -> None:
+        if tasks.get(key) is done:
+            del tasks[key]
+        if not done.cancelled() and done.exception() is not None:
+            log.error("background generation failed", exc_info=done.exception())
+
+    task.add_done_callback(finished)

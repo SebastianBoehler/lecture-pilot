@@ -34,6 +34,7 @@ class LessonTarget:
     kind: str  # "section" or the component type
     title: str
     text: str  # visible text, Markdown
+    item_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -88,7 +89,9 @@ def _component(raw: str) -> LessonTarget | None:
         parts.append(str(data.get("expression") or ""))
     title = block.get("title") or block.get("prompt") or block.get("type") or "component"
     text = "\n".join(p for p in parts if p)
-    return LessonTarget(block["id"], str(block.get("type")), str(title)[:80], text)
+    return LessonTarget(
+        block["id"], str(block.get("type")), str(title)[:80], text, data.get("item_id")
+    )
 
 
 def parse_lesson(concept_id: str, revision: str, markdown: str) -> OpenLesson:

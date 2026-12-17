@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from lecturepilot.study_api.context import StudyServices, services, study_store
 from lecturepilot.study_api.item_wire import AnchorView
 from lecturepilot.study_api.learner_brief import NOTE_MAX, remember
-from lecturepilot.study_api.lesson_jobs import is_current, mark_generating, read_status
+from lecturepilot.study_api.lesson_jobs import generate, is_current, mark_generating, read_status
 from lecturepilot.study_api.lesson_models import LessonView
 from lecturepilot.study_api.mock_store import require_no_exam_conditions
 from lecturepilot.study_api.safe_files import LinkedPath, read_bytes
@@ -61,18 +61,26 @@ def _read(store: StudyStore, course_id: str, concept_id: str, running: bool):
                 ],
                 item_ids=meta["item_ids"],
             )
-    mark_generating(store, course_id, concept_id)
+    if meta is None or meta.get("status") != "generating":
+        mark_generating(store, course_id, concept_id)
     return None
+
+
+def _start(study: StudyServices, store: StudyStore, course_id: str, concept_id: str) -> None:
+    study.lessons.start(
+        course_id, concept_id, lambda: generate(study.models, store, course_id, concept_id)
+    )
 
 
 @router.get("", response_model=None)
 async def lesson(course_id: str, concept_id: str, store: Store, study: Services):
-    running = study.lessons.running(course_id, concept_id)
-    found = await run_in_threadpool(_read, store, course_id, concept_id, running)
-    if isinstance(found, LessonView):
-        return found
-    if found is None:
-        study.lessons.start(study.models, store, course_id, concept_id)
+    async with study.lessons.lock(course_id, concept_id):
+        running = study.lessons.running(course_id, concept_id)
+        found = await run_in_threadpool(_read, store, course_id, concept_id, running)
+        if isinstance(found, LessonView):
+            return found
+        if found is None:
+            _start(study, store, course_id, concept_id)
     return JSONResponse(GENERATING, status_code=202)
 
 
@@ -85,13 +93,21 @@ class RegenerateBody(BaseModel):
     remember: bool = False
 
 
-def _restart(store: StudyStore, course_id: str, concept_id: str, body: RegenerateBody) -> None:
+def _restart(
+    store: StudyStore, course_id: str, concept_id: str, body: RegenerateBody, running: bool
+) -> None:
     require_no_exam_conditions(store, course_id, "Lessons")
     request = " ".join(body.request.split())
     previous = read_status(store, course_id, concept_id) or {}
     if not request and previous.get("status") == "failed":
         request = str(previous.get("request") or "")  # a retry keeps the learner's wish
-    mark_generating(store, course_id, concept_id, request)
+    if running:
+        if request and request != previous.get("request"):
+            raise HTTPException(
+                409, "Another lesson rewrite is running. Wait before requesting a different one."
+            )
+    else:
+        mark_generating(store, course_id, concept_id, request)
     if request and body.remember:
         try:
             remember(store, course_id, request, f"lesson:{concept_id}")
@@ -107,7 +123,11 @@ async def regenerate(
     study: Services,
     body: RegenerateBody | None = None,
 ) -> dict:
-    if not study.lessons.running(course_id, concept_id):
-        await run_in_threadpool(_restart, store, course_id, concept_id, body or RegenerateBody())
-        study.lessons.start(study.models, store, course_id, concept_id)
+    async with study.lessons.lock(course_id, concept_id):
+        running = study.lessons.running(course_id, concept_id)
+        await run_in_threadpool(
+            _restart, store, course_id, concept_id, body or RegenerateBody(), running
+        )
+        if not running:
+            _start(study, store, course_id, concept_id)
     return GENERATING

@@ -58,6 +58,7 @@ def issue(
     *,
     attempt_id: str | None = None,
     entry_mode: str | None = None,
+    set_data: CourseData | None = None,
     **meta,
 ) -> tuple[str, bool]:
     """Issue `item`, or return the open attempt on it when it was issued the same way. An
@@ -69,7 +70,7 @@ def issue(
         variant = "standard"
     want = meta.get("mock_id") or meta.get("worksheet_id")
     with store.lock(course_id):
-        data = load(store, course_id)
+        data = set_data or load(store, course_id)
         if attempt_id is not None and any(a.attempt_id == attempt_id for a in data.state.attempts):
             return attempt_id, False
         existing = open_attempt_on(data, item.id)
@@ -133,44 +134,52 @@ def commit(
     attempt_id: str,
     answer: StoredAnswer,
     uploads: list[Upload],
-    *,
-    validate: bool = True,
 ) -> None:
-    """Commit once (an identical retry is a no-op). Sets commit with `validate=False`:
-    paper answers live on paper and exam drafts are committed as they stand."""
     with store.lock(course_id):
-        data = load(store, course_id)
-        record = data.record(attempt_id)
-        item = data.item_of(record)
-        directory = data.paths.answer_dir(attempt_id)
-        if record.committed_at is not None:
-            if answer.digest() == record.answer_sha256:
-                return  # identical retry
-            raise Conflict(
-                "This attempt was already committed with another answer.",
-                code="answer_committed_elsewhere",
-            )
-        if validate:
-            check_answer(answer, item, attempt_id, record.variant)
-        store_images(directory, uploads, data.paths.root)
-        write_json(directory / "answer.json", answer.model_dump(mode="json"))
-        at = now()
-        elapsed = int((at - record.issued_at).total_seconds()) if record.issued_at else 0
-        zone = store.timezone()
-        event = store.event(
-            AnswerCommitted,
-            course_id,
-            item,
-            ts=at,
-            attempt_id=attempt_id,
-            answer_ref=f"answers/{attempt_id}/answer.json",
-            answer_sha256=answer.digest(),
-            could_not_start=answer.could_not_start,
-            elapsed_s=max(0, elapsed),
-            study_day=at.astimezone(ZoneInfo(zone)).date(),
-            study_timezone=zone,
+        _commit(load(store, course_id), attempt_id, answer, uploads, validate=True)
+
+
+def _commit(
+    data: CourseData,
+    attempt_id: str,
+    answer: StoredAnswer,
+    uploads: list[Upload],
+    *,
+    validate: bool,
+) -> None:
+    """Commit once. A set commits its frozen draft or paper placeholder as it stands."""
+    store, course_id = data.store, data.course_id
+    record = data.record(attempt_id)
+    item = data.item_of(record)
+    directory = data.paths.answer_dir(attempt_id)
+    if record.committed_at is not None:
+        if answer.digest() == record.answer_sha256:
+            return  # identical retry
+        raise Conflict(
+            "This attempt was already committed with another answer.",
+            code="answer_committed_elsewhere",
         )
-        store.append(course_id, event)
+    if validate:
+        check_answer(answer, item, attempt_id, record.variant)
+    store_images(directory, uploads, data.paths.root)
+    write_json(directory / "answer.json", answer.model_dump(mode="json"))
+    at = now()
+    elapsed = int((at - record.issued_at).total_seconds()) if record.issued_at else 0
+    zone = store.timezone()
+    event = store.event(
+        AnswerCommitted,
+        course_id,
+        item,
+        ts=at,
+        attempt_id=attempt_id,
+        answer_ref=f"answers/{attempt_id}/answer.json",
+        answer_sha256=answer.digest(),
+        could_not_start=answer.could_not_start,
+        elapsed_s=max(0, elapsed),
+        study_day=at.astimezone(ZoneInfo(zone)).date(),
+        study_timezone=zone,
+    )
+    store.append(course_id, event)
 
 
 def feedback_started(data: CourseData, attempt_id: str) -> bool:
@@ -187,19 +196,22 @@ def rate(store: StudyStore, course_id: str, attempt_id: str, confidence: int) ->
             raise HTTPException(409, "Commit an answer before rating your confidence.")
         if record.could_not_start:
             raise HTTPException(409, "There is no answer to rate.")
-        if record.confidence is not None:
-            if record.confidence == confidence:
-                return
-            raise HTTPException(409, "Confidence was already rated.")
-        if feedback_started(data, attempt_id):
-            raise HTTPException(409, "Confidence must be rated before any feedback.")
-        item = data.item_of(record)
-        store.append(
-            course_id,
-            store.event(
-                ConfidenceRated, course_id, item, attempt_id=attempt_id, confidence=confidence
-            ),
-        )
+        _rate(data, record, confidence)
+
+
+def _rate(data: CourseData, record: AttemptRecord, confidence: int) -> None:
+    store, course_id, attempt_id = data.store, data.course_id, record.attempt_id
+    if record.confidence is not None:
+        if record.confidence == confidence:
+            return
+        raise HTTPException(409, "Confidence was already rated.")
+    if feedback_started(data, attempt_id):
+        raise HTTPException(409, "Confidence must be rated before any feedback.")
+    item = data.item_of(record)
+    store.append(
+        course_id,
+        store.event(ConfidenceRated, course_id, item, attempt_id=attempt_id, confidence=confidence),
+    )
 
 
 def require_confidence(record: AttemptRecord) -> None:
@@ -218,13 +230,30 @@ def reveal(store: StudyStore, course_id: str, attempt_id: str) -> None:
         record = data.record(attempt_id)
         if record.committed_at is None:
             raise HTTPException(409, "Commit an answer before the reference is shown.")
-        if record.revealed:
-            return
-        require_confidence(record)
-        item = data.item_of(record)
-        store.append(
-            course_id, store.event(ReferenceRevealed, course_id, item, attempt_id=attempt_id)
-        )
+        _reveal(data, record)
+
+
+def _reveal(data: CourseData, record: AttemptRecord) -> None:
+    store, course_id, attempt_id = data.store, data.course_id, record.attempt_id
+    if record.revealed:
+        return
+    require_confidence(record)
+    item = data.item_of(record)
+    store.append(course_id, store.event(ReferenceRevealed, course_id, item, attempt_id=attempt_id))
+
+
+def close_set_attempt(
+    data: CourseData, aid: str, answer: StoredAnswer, uploads: list[Upload], rating: int | None
+) -> None:
+    """The caller holds the course lock. Only the frozen answer and pre-close state
+    determine which writes remain after an interrupted close."""
+    record = data.record(aid)
+    if not in_set(record):
+        raise HTTPException(409, "This attempt does not belong to a set.")
+    _commit(data, aid, answer, uploads, validate=False)
+    if rating is not None and not answer.could_not_start and not record.revealed:
+        _rate(data, record, rating)
+    _reveal(data, record)
 
 
 def self_mark(

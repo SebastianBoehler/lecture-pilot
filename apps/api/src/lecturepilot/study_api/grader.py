@@ -106,6 +106,7 @@ def grade_call(
     settled: Settlement | None = None,
     ordered: list[str] | None = None,
     teaching: str = "",
+    shown_steps: str = "",
 ) -> StudyCall:
     """`printed`: a paper attempt's step numbers as printed on its sheet (the photo may show
     only numbers); `ordered`: a browser attempt's steps in the learner's order. These and
@@ -132,6 +133,8 @@ def grade_call(
         return result
 
     parts = []
+    if shown_steps:
+        parts.append("Already shown by the lesson (not the learner's answer):\n" + shown_steps)
     if answer.choice:
         parts.append(f"Chosen option: {answer.choice}" + (f": {chosen}" if chosen else ""))
     if answer.numeric:
@@ -151,7 +154,13 @@ def grade_call(
     parts.append("Judge exactly: " + ", ".join(sorted(ids)))
     return StudyCall(
         stage="study.grade",
-        instructions=INSTRUCTIONS,
+        instructions=INSTRUCTIONS
+        + (
+            "\nThe learner completes only the missing step. Mark criteria already supplied by "
+            "the lesson not_elicited. Never credit shown steps as learner work."
+            if shown_steps
+            else ""
+        ),
         context=grade_context(item, teaching),
         prompt="Learner answer:\n\n" + ("\n\n".join(parts) or "(empty)"),
         schema=provider_json_schema(GradeOut),

@@ -15,9 +15,7 @@ ran is not saved; the next read starts again.
 
 from __future__ import annotations
 
-import asyncio
 import logging
-from dataclasses import dataclass, field
 
 from fastapi.concurrency import run_in_threadpool
 
@@ -68,55 +66,20 @@ def mark_generating(store: StudyStore, course_id: str, concept_id: str, request:
     write_json(store.paths(course_id).lesson_meta(concept_id), meta)
 
 
-@dataclass
-class LessonJobs:
-    tasks: dict[tuple[str, str], asyncio.Task] = field(default_factory=dict)
-    _slots: asyncio.Semaphore | None = None
-
-    def running(self, course_id: str, concept_id: str) -> bool:
-        task = self.tasks.get((course_id, concept_id))
-        return task is not None and not task.done()
-
-    def start(
-        self, models: StudyModels, store: StudyStore, course_id: str, concept_id: str
-    ) -> None:
-        if self.running(course_id, concept_id):
-            return
-        task = asyncio.create_task(self._generate(models, store, course_id, concept_id))
-        self.tasks[(course_id, concept_id)] = task
-
-    async def wait(self) -> None:
-        pending = [t for t in self.tasks.values() if not t.done()]
-        if pending:
-            await asyncio.gather(*pending, return_exceptions=True)
-
-    async def _generate(
-        self, models: StudyModels, store: StudyStore, course_id: str, concept_id: str
-    ) -> None:
-        if self._slots is None:
-            self._slots = asyncio.Semaphore(LESSON_CONCURRENCY)
-        paths = await run_in_threadpool(store.paths, course_id)
-        meta_path = paths.lesson_meta(concept_id)
-        async with self._slots:
-            try:
-                marked = await run_in_threadpool(read_status, store, course_id, concept_id)
-                request = str((marked or {}).get("request") or "")
-                inputs = await run_in_threadpool(
-                    lesson_inputs, store, course_id, concept_id, request
-                )
-                reply = await models.structured.complete(lesson_call(inputs))
-                written = reply.output["markdown"]
-                review = await models.structured.complete(review_call(inputs, written))
-                problems = review.output["problems"]
-                if problems:
-                    reply = await models.structured.complete(repair_call(inputs, written, problems))
-            except Exception as error:  # surfaced to the reader as a failed generation
-                log.warning("lesson %s/%s failed: %s", course_id, concept_id, error)
-                failed = {"status": "failed", "error": str(error)[:300] or "Generation failed."}
-                if request:
-                    failed["request"] = request  # a retry still honours it
-                await run_in_threadpool(write_json, meta_path, failed)
-                return
+async def generate(models: StudyModels, store: StudyStore, course_id: str, concept_id: str) -> None:
+    paths = await run_in_threadpool(store.paths, course_id)
+    meta_path = paths.lesson_meta(concept_id)
+    request = ""
+    try:
+        marked = await run_in_threadpool(read_status, store, course_id, concept_id)
+        request = str((marked or {}).get("request") or "")
+        inputs = await run_in_threadpool(lesson_inputs, store, course_id, concept_id, request)
+        reply = await models.structured.complete(lesson_call(inputs))
+        written = reply.output["markdown"]
+        review = await models.structured.complete(review_call(inputs, written))
+        problems = review.output["problems"]
+        if problems:
+            reply = await models.structured.complete(repair_call(inputs, written, problems))
         output = reply.output
         meta = {
             "status": "ready",
@@ -138,9 +101,21 @@ class LessonJobs:
             },
             **({"request": request} if request else {}),
         }
-        if not await run_in_threadpool(is_current, store, course_id, meta):
-            log.info("lesson %s/%s: inputs changed during generation", course_id, concept_id)
-            return  # status stays `generating` without a task: the next read starts again
-        lesson_path = paths.lesson(concept_id)
-        await run_in_threadpool(atomic_write_text, lesson_path, output["markdown"])
-        await run_in_threadpool(write_json, meta_path, meta)
+
+        def publish() -> None:
+            with store.lock(course_id):
+                if not is_current(store, course_id, meta):
+                    log.info(
+                        "lesson %s/%s: inputs changed during generation", course_id, concept_id
+                    )
+                    return  # leave the request marked for regeneration on the next read
+                atomic_write_text(paths.lesson(concept_id), output["markdown"])
+                write_json(meta_path, meta)
+
+        await run_in_threadpool(publish)
+    except Exception as error:  # surfaced to the reader as a failed generation
+        log.warning("lesson %s/%s failed: %s", course_id, concept_id, error)
+        failed = {"status": "failed", "error": str(error)[:300] or "Generation failed."}
+        if request:
+            failed["request"] = request  # a retry still honours it
+        await run_in_threadpool(write_json, meta_path, failed)

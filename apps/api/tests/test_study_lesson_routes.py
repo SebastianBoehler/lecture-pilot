@@ -229,3 +229,27 @@ def test_a_dropped_component_still_guards_its_items_answer(study):
     )
     failed = generate(client, course_id)
     assert failed.status_code == 502 and failed.json()["detail"]["code"] == "lesson_failed"
+
+
+def test_grade_identifies_steps_already_shown_in_a_faded_example(study):
+    from study_api_support import grade_all, wait_grades
+
+    client, course_id, fake = study
+    fake.handlers["study.grade"] = grade_all(met=True)
+    fake.handlers["study.lesson"] = lambda call: lesson_output(
+        call, type="faded_worked_example", steps=[{"title": "First", "text": "Collect like terms"}]
+    )
+    lesson = generate(client, course_id).json()
+    item_id = lesson["item_ids"][0]
+    url = f"/courses/{course_id}/study/attempts"
+    issued = client.post(url, json={"item_id": item_id, "mode": "lesson", "lesson_id": "c-ft"})
+    assert issued.status_code == 201
+    aid = issued.json()["attempt_id"]
+    path = f"{url}/{aid}"
+    client.post(f"{path}/answer", data={"markdown": "Only the last step", "idempotency_key": "one"})
+    client.post(f"{path}/confidence", json={"confidence": 3})
+    client.post(f"{path}/reveal")
+    wait_grades(client)
+    call = next(c for c in fake.calls if c.stage == "study.grade")
+    assert "Collect like terms" in call.prompt
+    assert "not_elicited" in call.instructions

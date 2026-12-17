@@ -149,7 +149,7 @@ function DocumentBody({ cid, conceptId, go, markdown, activity }: Props & { mark
 
   const issue = useMutation({
     mutationFn: ({ item_id }: { item_id: string; blockId: string }) =>
-      write<Attempt>(study(cid) + "/attempts", { item_id, mode: "lesson" }),
+      write<Attempt>(study(cid) + "/attempts", { item_id, mode: "lesson", lesson_id: conceptId }),
     onSuccess: (a, { blockId }) =>
       go(
         {

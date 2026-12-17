@@ -44,6 +44,7 @@ class CorrectionRecord(Meta):
 
 
 class AttemptMeta(Meta):
+    shown_steps: str = ""
     help: list[ServedHelp] = Field(default_factory=list)
     self_mark_skipped_at: str | None = None
     self_points: float | None = None
