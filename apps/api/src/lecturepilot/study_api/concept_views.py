@@ -8,7 +8,7 @@ the earliest due date the planner's family schedules give the concept.
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import date
 
 from lecturepilot.study.credit import UNKNOWN
@@ -81,12 +81,12 @@ def concept_view(
     state: LearnerState,
     due: dict[str, date],
     has_lesson: bool,
+    total: float,
+    records: list[AttemptRecord],
+    item_count: int,
 ) -> ConceptView:
-    total = sum(c.exam_weight for c in snapshot.concepts)
-    records = [a for a in state.committed() if concept.id in a.concept_ids]
     track = state.concepts.get(concept.id)
     last = max((a.committed_at for a in records if a.committed_at), default=None)
-    visible = [i for i in snapshot.items if concept.id in i.concept_ids and i.status == "active"]
     return ConceptView(
         id=concept.id,
         title=concept.title,
@@ -108,7 +108,7 @@ def concept_view(
         ),
         last_attempt_at=last.isoformat() if last else None,
         next_due_at=due.get(concept.id),
-        item_count=len(visible),
+        item_count=item_count,
         has_lesson=has_lesson,
         owner_flags=OwnerFlags(
             not_examined="not_examined" in concept.owner_flags,
@@ -126,8 +126,14 @@ def concepts_view(
     lessons: set[str],
 ) -> ConceptsView:
     due = next_due(course_plan)
+    total = sum(c.exam_weight for c in snapshot.concepts)
+    records = defaultdict(list)
+    for a in state.committed():
+        for cid in a.concept_ids:
+            records[cid].append(a)
+    counts = Counter(cid for i in snapshot.items if i.status == "active" for cid in i.concept_ids)
     concepts = [
-        concept_view(c, snapshot, state, due, c.id in lessons)
+        concept_view(c, snapshot, state, due, c.id in lessons, total, records[c.id], counts[c.id])
         for c in sorted(snapshot.concepts, key=lambda c: (-c.exam_weight, c.title))
     ]
     edges: list[EdgeView] = []

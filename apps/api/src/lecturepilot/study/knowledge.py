@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, time
+from functools import cached_property
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -143,11 +144,17 @@ class KnowledgeSnapshot(StrictRecord):
     def item(self, item_id: str) -> Item | None:
         return next((i for i in self.items if i.id == item_id), None)
 
+    @cached_property
+    def _revisions(self) -> dict[tuple[str, int], Item]:
+        return {(i.id, i.revision): i for group in (self.items, self.item_history) for i in group}
+
+    def model_copy(self, *, update=None, deep=False) -> KnowledgeSnapshot:
+        copy = super().model_copy(update=update, deep=deep)
+        copy.__dict__.pop("_revisions", None)
+        return copy
+
     def item_revision(self, item_id: str, revision: int) -> Item | None:
-        for candidate in [*self.items, *self.item_history]:
-            if candidate.id == item_id and candidate.revision == revision:
-                return candidate
-        return None
+        return self._revisions.get((item_id, revision))
 
     def confusable(self, concept_id: str) -> frozenset[str]:
         """Symmetric closure of `confusable_with` for one concept."""

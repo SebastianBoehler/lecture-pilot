@@ -102,11 +102,15 @@ def search_pages(store: StudyStore, course_id: str, query: str, limit: int = 8) 
     if not terms:
         raise HTTPException(422, "Search for at least one word.")
     scored: list[tuple[float, SearchHit]] = []
-    for material in open_materials(store, course_id):
+    materials = store.materials(course_id)
+    paths = store.knowledge_paths(course_id)
+    for material in materials.materials:
+        if material.sealed or material.role in PRIVATE_ROLES or material.status != "ready":
+            continue
         for page in range(1, material.pages_extracted + 1):
             try:
-                text = read_visible(store, course_id, material.digest, page)
-            except HTTPException:
+                text = visible_page_text(paths, materials, material.digest, page)
+            except (HiddenMaterial, OSError, ValueError):
                 continue
             lowered = text.casefold()
             found = [t for t in terms if t in lowered]

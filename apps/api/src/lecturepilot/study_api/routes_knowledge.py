@@ -11,7 +11,6 @@ from fastapi.concurrency import run_in_threadpool
 from lecturepilot.study.events import ItemFlagged
 from lecturepilot.study.ingest.paths import KnowledgePaths
 from lecturepilot.study.ingest.service import IngestionService
-from lecturepilot.study.ingest.snapshot_store import read_snapshot
 from lecturepilot.study.ingest.status_store import read_status
 from lecturepilot.study_api.concept_views import bank, concepts_view
 from lecturepilot.study_api.area_store import assignment, read_areas
@@ -51,7 +50,7 @@ def _view(request: Request, store: StudyStore, course_id: str) -> IngestionView:
     cost = ingest_cost(request.app.state.model_usage.path, course_id)
     live = request.app.state.ingestion.has_live_job(course_id)
     return ingestion_view(
-        read_status(paths), store.materials(course_id), read_snapshot(paths), cost, live=live
+        read_status(paths), store.materials(course_id), store.snapshot(course_id), cost, live=live
     )
 
 
@@ -112,7 +111,8 @@ async def patch_material(
 def _concepts(store: StudyStore, course_id: str) -> ConceptsView:
     snapshot = store.require_snapshot(course_id)
     state = store.state(course_id)
-    lessons = {c.id for c in snapshot.concepts if store.paths(course_id).lesson(c.id).is_file()}
+    paths = store.paths(course_id)
+    lessons = {c.id for c in snapshot.concepts if paths.lesson(c.id).is_file()}
     view = concepts_view(snapshot, state, course_plan(store, course_id), lessons)
     areas = assignment(read_areas(store, course_id))
     for concept in view.concepts:
@@ -121,7 +121,9 @@ def _concepts(store: StudyStore, course_id: str) -> ConceptsView:
 
 
 def concept_weights(store: StudyStore, course_id: str) -> dict[str, float]:
-    return {c.id: c.exam_weight for c in _concepts(store, course_id).concepts}
+    concepts = store.require_snapshot(course_id).concepts
+    total = sum(c.exam_weight for c in concepts)
+    return {c.id: c.exam_weight / total if total else 0.0 for c in concepts}
 
 
 def _concept(store: StudyStore, course_id: str, concept_id: str) -> ConceptView:
