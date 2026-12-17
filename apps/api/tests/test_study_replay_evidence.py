@@ -55,7 +55,7 @@ def test_assisted_pass_is_supported_only() -> None:
     ("items", "gap", "expected"),
     [
         (("p1", "p2", "p3"), 24 * 60, "demonstrated_after_delay"),  # learn, day 1, day 2
-        (("p1", "p2", "p3"), 23 * 60, "demonstrated_after_delay"),  # next mornings, 23 h
+        (("p1", "p2", "p3"), 23 * 60, "independent_once"),  # next mornings, 23 h
         (("p1", "p2", "p3"), 11 * 60, "independent_once"),  # less than one sleep apart
         (("p1", "p2"), 3 * 24 * 60, "independent_once"),  # one later day is not mastery
         (("p1", "p1", "p1"), 3 * 24 * 60, "independent_once"),  # repeats: no new credit

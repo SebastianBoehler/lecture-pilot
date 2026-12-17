@@ -29,7 +29,12 @@ class ProbePlan:
 
 def _covered(ctx: CourseContext, concept_id: str) -> bool:
     track = ctx.state.concepts[concept_id]
-    start = ctx.streak_start(track)
+    start = None
+    for obs in track.history:
+        if obs.passed:
+            start = None
+        elif not obs.assisted and start is None:
+            start = obs.ts
     prerequisites = set(ctx.concepts[concept_id].prerequisites)
     return start is not None and any(
         a.plan_mode == "probe" and a.committed_at >= start and prerequisites & set(a.concept_ids)

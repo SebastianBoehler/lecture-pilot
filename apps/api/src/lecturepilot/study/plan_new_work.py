@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 
 from lecturepilot.study.items import Item
-from lecturepilot.study.plan_context import LESSON_MINUTES, TAUGHT_MODES, CourseContext
+from lecturepilot.study.plan_context import LESSON_MINUTES, CourseContext
 from lecturepilot.study.plan_core import core_concepts
 from lecturepilot.study.plan_models import NeedsProblem, PlanEntry, note
 from lecturepilot.study.plan_reserve import choose_example
@@ -45,13 +45,7 @@ def unseen_concepts(ctx: CourseContext) -> list[str]:
     """Concepts not yet taught or tested out, in priority order. Taught: an attempt (any
     revision) planned as teaching or later work. Tested out: a fresh, unaided, verified
     full-credit answer; an assisted or repeated pass still gets the lesson."""
-    attempted = {
-        cid
-        for record in ctx.evidence_attempts
-        if record.plan_mode in TAUGHT_MODES or record.tested_out
-        for cid in record.concept_ids
-    }
-    pending = [c for c in ctx.concepts if c not in attempted and ctx.active(c)]
+    pending = [c for c in ctx.concepts if c not in ctx.acquired and ctx.active(c)]
     core = core_concepts(ctx)  # pass first: the core before everything else, in course order
     return sorted(
         pending,
@@ -125,7 +119,7 @@ def _learn_entry(
     )
     target = candidates[0]
     example = choose_example(ctx, concept_id, target, exclude)
-    if len(ctx.family_items(target.family_id)) < 2:
+    if len(candidates) < 2:
         needs.append(
             NeedsProblem(
                 concept_id=concept_id,

@@ -13,7 +13,6 @@ from lecturepilot.study.learner_state import (
     EVIDENCE_VALUE,
     WEAK_STATES,
     AttemptRecord,
-    EvidenceTrack,
 )
 from lecturepilot.study.plan_calendar import CourseCalendar
 from lecturepilot.study.plan_models import CoursePlanInput
@@ -74,7 +73,32 @@ class CourseContext:
         self.evidence_attempts = [a for a in committed if a.unverified_reason != "item flagged"]
         self._weights = self._effective_weights()
         self._rank: dict[str, int] | None = None
-        self._worked: set[str] | None = None
+        self.attempted_families = {a.family_id for a in self.evidence_attempts}
+        self.worked_topics = {c for a in self.evidence_attempts for c in a.concept_ids}
+        self.finish_rate = finish_pace(self.state, self.cal.tz)
+        self.acquired = {
+            c for a in self.evidence_attempts if a.plan_mode in TAUGHT_MODES for c in a.concept_ids
+        } | {
+            c
+            for c, track in self.state.concepts.items()
+            if any(o.passed and o.fresh and not o.assisted for o in track.history)
+        }
+        latest = {c: a for a in self.evidence_attempts for c in a.concept_ids}
+        self.corrected = {
+            c
+            for c, a in latest.items()
+            if a.correction_success
+            and not a.could_not_start
+            and a.verified
+            and a.plan_mode in TAUGHT_MODES
+        }
+        self._by_concept: dict[str, list[Item]] = {}
+        self._by_family: dict[str, list[Item]] = {}
+        for i in sorted(self.items.values(), key=lambda i: i.id):
+            if self.usable(i):
+                self._by_family.setdefault(i.family_id, []).append(i)
+                for c in i.concept_ids:
+                    self._by_concept.setdefault(c, []).append(i)
 
     # -- time ------------------------------------------------------------------------------
     def est(self, item: Item) -> int:
@@ -98,7 +122,7 @@ class CourseContext:
                 SECURE_STATES]  # fmt: skip
         if not left:
             return 0
-        rate = finish_pace(self.state, self.cal.tz)
+        rate = self.finish_rate
         if rate:
             return math.ceil(len(left) / rate)
         need = sum(self.learn_cost(c) for c in left)
@@ -132,16 +156,10 @@ class CourseContext:
         return records[-1].committed_at if records else None
 
     def concept_items(self, concept_id: str) -> list[Item]:
-        return sorted(
-            (i for i in self.items.values() if concept_id in i.concept_ids and self.usable(i)),
-            key=lambda i: i.id,
-        )
+        return self._by_concept.get(concept_id, [])
 
     def family_items(self, family_id: str) -> list[Item]:
-        return sorted(
-            (i for i in self.items.values() if i.family_id == family_id and self.usable(i)),
-            key=lambda i: i.id,
-        )
+        return self._by_family.get(family_id, [])
 
     def sealed_items(self) -> list[Item]:
         return sorted((i for i in self.items.values() if i.status == "sealed"), key=lambda i: i.id)
@@ -179,16 +197,6 @@ class CourseContext:
             if queue and self.cal.local_date(record.committed_at) >= start:
                 out[queue] += self.committed_minutes(record)
         return out
-
-    def streak_start(self, track: EvidenceTrack) -> datetime | None:
-        """Commit time of the first failure since the last pass on a track."""
-        start = None
-        for obs in track.history:
-            if obs.passed:
-                start = None
-            elif start is None:
-                start = obs.ts
-        return start
 
     def mode_committed(self, mode: str) -> list[AttemptRecord]:
         return [a for a in self.state.committed() if a.plan_mode == mode]
@@ -242,22 +250,11 @@ class CourseContext:
         return all(self.known(p) for p in self.concepts[concept_id].prerequisites)
 
     def known(self, concept_id: str) -> bool:
-        """Passed, skipped, or worked through (taught, solution seen, every step done): the
-        learner can build on it today (heuristic); a failure still gets its next-day check."""
-        if self._worked is None:
-            self._worked = {
-                c
-                for a in self.evidence_attempts
-                if a.plan_mode in TAUGHT_MODES
-                and a.revealed
-                and workflow_stage(a, self.knowledge.item_revision(a.item_id, a.item_revision))
-                is None
-                for c in a.concept_ids
-            }
+        """A revealed solution alone is insufficient evidence of prerequisite readiness."""
         return (
             self.concept_state(concept_id) in READY_STATES
+            or concept_id in self.corrected
             or self.state.relevance.get(concept_id) == "skip"
-            or concept_id in self._worked
         )
 
     def _effective_weights(self) -> dict[str, float]:

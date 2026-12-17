@@ -16,6 +16,7 @@ import math
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
+from lecturepilot.study.evidence import MASTERY_INTERVAL
 from lecturepilot.study.plan_calendar import round_half_up
 from lecturepilot.study.plan_context import CourseContext
 from lecturepilot.study.plan_pace import next_sleep
@@ -43,7 +44,16 @@ def success(ctx: CourseContext, concept_ids: list[str], day: date) -> Success:
         step = min(t.delayed_passes for t in learning) + 1
         gap = 2 if step == 2 and multiplier >= LONG_SECOND_STEP else 1
         steps = [t.step_at for t in learning if t.step_at]
-        earliest = max(next_sleep(m, ctx.cal.tz) for m in steps) if steps else None
+        earliest = max(
+            (
+                max(next_sleep(t.step_at, ctx.cal.tz), t.step_at + MASTERY_INTERVAL)
+                if t.delayed_passes
+                else next_sleep(t.step_at, ctx.cal.tz)
+                for t in learning
+                if t.step_at
+            ),
+            default=None,
+        )
         start = max(ctx.cal.local_date(m) for m in steps) if steps else day
         opens = f"; counts from {_local(ctx, earliest)}" if earliest else ""
         return Success(

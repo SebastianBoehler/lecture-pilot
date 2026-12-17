@@ -7,10 +7,14 @@ so far. The browser never sees or changes any of it.
 
 from __future__ import annotations
 
+from lecturepilot.study_api.teaching import IMPASSE
+
 from lecturepilot.llm.realtime import TRANSCRIBE_MODEL
 from lecturepilot.study_api.voice_gate import VoiceScope
 
-VOICE_POLICY = """You are the learner's voice tutor for one course. You lead a spoken study session.
+VOICE_POLICY = (
+    IMPASSE
+    + """You are the learner's voice tutor for one course. You lead a spoken study session.
 - Keep every spoken turn short: one to three sentences, then ask exactly one question and wait.
 - Make the learner do the thinking: ask them to explain ideas in their own words, build on what
   they say, and correct mistakes precisely and kindly. Do not lecture.
@@ -32,6 +36,7 @@ VOICE_POLICY = """You are the learner's voice tutor for one course. You lead a s
 - Open the session: greet in one short sentence, then ask one first question. Start where the
   learner needs it: a shaky prerequisite, else their latest mistake, else the first idea of the
   topic. You choose where to start; never ask the learner what to do first."""
+)
 
 LANGUAGE_NAMES = {"de": "German", "en": "English"}
 

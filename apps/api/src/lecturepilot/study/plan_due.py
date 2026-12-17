@@ -40,6 +40,8 @@ def family_schedules(ctx: CourseContext) -> list[FamilySchedule]:
     for record in ctx.evidence_attempts:
         if record.plan_mode == "placement" and not record.tested_out:
             continue  # a placement miss means "teach this": the lesson comes, not a re-test
+        if not ctx.acquired.issuperset(record.concept_ids):
+            continue  # an untaught mock or probe miss belongs in acquisition
         usable = ctx.family_items(record.family_id) if record.family_id else []
         usable = usable or [i for c in record.concept_ids for i in ctx.concept_items(c)]
         if record.family_id and usable:

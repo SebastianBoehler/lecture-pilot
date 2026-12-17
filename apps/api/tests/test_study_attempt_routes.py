@@ -189,7 +189,9 @@ def test_help_before_commit_is_persisted_and_marks_assistance(study):
     client.post(url(course_id, aid, "confidence"), json={"confidence": 2})
     sibling = {"level": "sibling_worked_example"}
     reserved = client.post(url(course_id, aid, "help"), json=sibling)
-    assert reserved.status_code == 404  # fr-two is its family's last fresh item
+    # Two other fresh problems, including an applied check, remain on this topic.
+    assert reserved.status_code == 200
+    assert reserved.json()["source_item_id"] == "fr-two"
     other = start(client, course_id, "fr-two")["attempt_id"]
     answer(client, course_id, other, markdown="seen now")
     example = client.post(url(course_id, aid, "help"), json=sibling)

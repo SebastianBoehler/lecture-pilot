@@ -7,7 +7,8 @@ Mastery (`demonstrated_after_delay`) needs fresh unaided passes on distinct item
 two different later study days, each at least one sleep after the previous step: the first
 after the learning moment (the track's first observation, or the unaided failure that
 reopened it), the second after the first. One sleep = a later local calendar day AND at least
-`MIN_SLEEP` (12 h, a heuristic) of elapsed time. Same-day passes never count toward mastery;
+`MIN_SLEEP` (12 h, a heuristic) of elapsed time. The two qualifying passes must be at least 24 hours apart.
+Same-day passes never count toward mastery;
 they reach `independent_once`, which stops same-day drilling. Where the track requires an
 applied task, at least one of the two delayed passes is applied. The local day of an
 observation is the study day recorded at commit (`EvidenceObservation.day`); only legacy
@@ -27,6 +28,7 @@ from lecturepilot.study.learner_state import (
 )
 
 MIN_SLEEP = timedelta(hours=12)
+MASTERY_INTERVAL = timedelta(hours=24)
 _INDEPENDENT = frozenset({"independent_once", "demonstrated_after_delay", "relearning"})
 
 
@@ -60,7 +62,12 @@ def mastery_steps(
     for b in passes:
         for a in first:
             applied = a.applied or b.applied or not require_applied
-            if b.item_id != a.item_id and applied and after_sleep(a.ts, b.ts, tz, a.day, b.day):
+            if (
+                b.item_id != a.item_id
+                and applied
+                and b.ts - a.ts >= MASTERY_INTERVAL
+                and after_sleep(a.ts, b.ts, tz, a.day, b.day)
+            ):
                 return 2, b.ts
     return 1, first[0].ts
 
@@ -85,7 +92,7 @@ def evaluate_track(
         if obs.passed:
             last_pass = obs.ts
             failures_since_pass = 0
-        else:
+        elif not obs.assisted:
             last_failure = obs.ts
             failures_since_pass += 1
         if not obs.assisted and not obs.passed:

@@ -15,7 +15,6 @@ from lecturepilot.study.plan_models import (
     UncoveredTopic,
     note,
 )
-from lecturepilot.study.plan_pace import finish_pace
 from lecturepilot.study.plan_core import PASS_SHARE, core_concepts, core_secured, pass_first
 from lecturepilot.study.plan_new_work import learn_entries, new_work_priority
 from lecturepilot.study.plan_placement import alternate, placement_entries, placement_misses
@@ -118,7 +117,8 @@ def plan_course(ctx: CourseContext, minutes: int, paused: bool = False) -> Cours
     early = pull_forward(ctx, schedules, queue_taken, busy)
     placement = placement_entries(ctx, queue_taken) if sealed is None else []
     probed = {c for e in placement for c in e.concept_ids}
-    learn, blocked = learn_entries(ctx, needs, queue_taken, probed)
+    scheduled = probed | {c for e in due for c in e.concept_ids}
+    learn, blocked = learn_entries(ctx, needs, queue_taken, scheduled)
     learn, later = _pass_first(ctx, minutes, learn, messages)
     busy |= {c for e in early for c in e.concept_ids}
     mixed = mixed_entries(ctx, queue_taken, busy)
@@ -225,7 +225,7 @@ class _Builder:
             uncovered = _uncovered(ctx, entries, list(blocked), minutes, schedules)
         at_risk = [u for u in uncovered if u.at_risk]
         if at_risk:
-            basis = "observed_pace" if finish_pace(ctx.state, ctx.cal.tz) else "estimate"
+            basis = "observed_pace" if ctx.finish_rate else "estimate"
             self.messages.append(
                 note("topics_at_risk", count=len(at_risk), basis=basis,
                      titles=[u.title for u in at_risk], concept_ids=[u.concept_id for u in

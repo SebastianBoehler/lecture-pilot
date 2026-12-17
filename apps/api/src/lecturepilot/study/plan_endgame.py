@@ -28,7 +28,7 @@ PROGRESS_MAX_MINUTES = 25
 PROGRESS_MIN_MINUTES = 10
 PROGRESS_SPACING_DAYS = 2
 PROGRESS_MIN_TOPICS = 3
-PROGRESS_DAY_SHARE = 0.25  # at most this share of the day's minutes, review included
+PROGRESS_DAY_SHARE = 0.25  # timed work as a share of minutes left after checks
 ERROR_REVIEW_ITEMS = 3
 ERROR_REVIEW_MINUTES = 2
 

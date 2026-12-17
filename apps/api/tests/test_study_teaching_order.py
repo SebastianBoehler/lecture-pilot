@@ -137,12 +137,12 @@ def test_a_corrected_failure_lets_the_learner_build_on_it_today() -> None:
     assert ["b"] not in learned
 
 
-def test_after_i_dont_know_and_the_solution_the_next_topic_opens_today() -> None:
+def test_after_i_dont_know_the_next_topic_waits_for_evidence() -> None:
     later = T0 + timedelta(hours=1)
     s = started()
     s.attempt("a1", "a1", T0, met=None, unmet=("k1",), could_not_start=True)
     result = plan_one(s, chain_kb(), course(EXAM), later)
-    assert ["b"] in [e.concept_ids for e in result.entries]
+    assert ["b"] not in [e.concept_ids for e in result.entries]
     tomorrow = plan_one(s, chain_kb(), course(EXAM), T0 + DAY)
     assert any(e.kind == "review" and e.concept_ids == ["a"] for e in tomorrow.entries)
 

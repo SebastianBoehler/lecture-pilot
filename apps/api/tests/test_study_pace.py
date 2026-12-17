@@ -81,11 +81,11 @@ def test_same_day_passes_never_master_and_stop_same_day_drilling() -> None:
     assert {t.state for t in state.concepts.values()} == {"independent_once"}
 
 
-def test_next_morning_check_23_hours_later_counts() -> None:
+def test_first_check_after_23_hours_then_second_after_24() -> None:
     snapshot, s = kb(chain=False), skip(Stream())
     s.attempt("l", "p1", T0)  # 9:00
     s.attempt("c1", "p3", T0 + timedelta(hours=23))  # 8:00 next morning
-    s.attempt("c2", "p2", T0 + timedelta(hours=46))  # 7:00 the morning after
+    s.attempt("c2", "p2", T0 + timedelta(hours=47))  # 8:00 the morning after
     state = plan_input(s, snapshot, course(None), T0 + 3 * DAY).state
     assert state.concepts["p"].state == "demonstrated_after_delay"
 
@@ -107,7 +107,7 @@ def test_mastery_check_is_pulled_forward_when_the_multiplier_stretches_it() -> N
     for n, c in enumerate("pqrs"):
         s.attempt(f"l{c}", f"{c}1", T0 + n * timedelta(minutes=10))
         s.attempt(f"k{c}", f"{c}3", T0 + DAY + n * timedelta(minutes=10))  # confident check 1
-    result = today(s, snapshot, T0 + 2 * DAY)
+    result = today(s, snapshot, T0 + 2 * DAY + timedelta(hours=1))
     sched = next(x for x in result.schedule if x.family_id == "fp2")
     assert (sched.multiplier, sched.mastery_step, sched.intended_gap_days) == (2.0, 2, 2)
     pulled = [e for e in result.entries if e.pulled_forward]

@@ -6,7 +6,7 @@ checked so that no reference line, numeric answer or MCQ key text leaks. A worke
 the commit is only a distinct first step of a solution with at least three steps that names no
 answer; otherwise it is refused. A sibling worked example prefers an authentic item of the
 same family that shows the skills the learner missed, whose solution is already exposed, and
-never spends a family's last fresh item (the planner keeps it for the delayed check).
+protects fresh problems for delayed checks.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict
 
 from lecturepilot.llm.provider_json_schema import provider_json_schema
 from lecturepilot.study.items import Item
+from lecturepilot.study.plan_reserve import spare_for_teaching
 from lecturepilot.study_api.model_seam import StudyCall
 
 if TYPE_CHECKING:  # attempt_views asks this module whether worked help exists
@@ -168,8 +169,7 @@ def worked_example_markdown(item: Item, heading: str) -> str:
 
 
 def choose_sibling(data: CourseData, item: Item, weak: frozenset[str] = frozenset()) -> Item | None:
-    """Same rule as the planner's `spare_fresh`: a fresh sibling is shown only when its family
-    keeps another fresh item; the open target and items open elsewhere are not fresh. Among
+    """Keep fresh checks by family or topic. Open items are not fresh. Among
     equally close authentic siblings, one that demonstrates more of the `weak` facets (skills
     the learner missed) comes first."""
     open_items = {a.item_id for a in data.state.open_attempts()}
@@ -181,11 +181,12 @@ def choose_sibling(data: CourseData, item: Item, weak: frozenset[str] = frozense
     def fresh(other: Item) -> bool:
         return other.id not in seen and other.id not in open_items and other.id != item.id
 
+    pool = [i for i in data.snapshot.items if usable(i) and fresh(i)]
+
     def spare(other: Item) -> bool:
         return any(
-            i.id != other.id and i.family_id == other.family_id and usable(i) and fresh(i)
-            for i in data.snapshot.items
-        )
+            i.id != other.id and i.family_id == other.family_id for i in pool
+        ) or spare_for_teaching(other, pool)
 
     candidates = [
         other

@@ -29,7 +29,9 @@ def _studied(*concepts: str) -> Stream:
     s = Stream()
     for c in concepts:
         s.attempt(f"l{c}", f"{c}1", T0 - 2 * DAY)
-        s.attempt(f"k{c}", f"{c}3", T0 - DAY)  # another family: a real delayed check
+        s.attempt(
+            f"k{c}", f"{c}3", T0 - DAY - timedelta(minutes=10)
+        )  # another family: a real delayed check
     return s
 
 

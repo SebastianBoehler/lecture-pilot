@@ -2,12 +2,12 @@
 
 - Items already planned today (`taken`) and items with an open attempt are never reused.
 - A family's last fresh item is reserved for that family's delayed check: only a learn target
-  or a review may spend it. Worked examples never take it; mixed work and exams take it only
+  or a review may spend it. Mixed work and exams take it only
   from a family nobody has attempted while each of its concepts keeps another fresh item
   (`spare_for_practice`).
 - Worked examples prefer items whose solution was already exposed (showing it again costs no
-  freshness); otherwise a fresh item whose family keeps another fresh one; otherwise none
-  (the lesson page comes first).
+  freshness); otherwise a fresh item whose family keeps another fresh one, or one leaving
+  enough checks across families. Otherwise the lesson comes first.
 - A review must cover the concepts it was scheduled for. Among equally authentic items it
   prefers one that checks the learner's weak facets and failed criteria. It prefers a fresh
   sibling, then a
@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+from lecturepilot.study.credit import applied_concepts
 from lecturepilot.study.items import Item
 from lecturepilot.study.plan_context import CourseContext
 from lecturepilot.study.plan_models import FamilySchedule
@@ -40,19 +41,29 @@ def spare_for_practice(ctx: CourseContext, item: Item, taken: set[str]) -> bool:
     """Mixed work or an exam may spend this fresh item: its family keeps a spare or nobody has
     attempted it, and each of its concepts keeps fresh items for its own checks (two before
     the learner has worked on it, one after; heuristic)."""
-    attempted = {a.family_id for a in ctx.evidence_attempts}
-    if not spare_fresh(ctx, item, taken) and item.family_id in attempted:
+    if not spare_fresh(ctx, item, taken) and item.family_id in ctx.attempted_families:
         return False
-    worked = {c for a in ctx.evidence_attempts for c in ctx.items[a.item_id].concept_ids
-              if a.item_id in ctx.items}  # fmt: skip
     return all(
         sum(
             i.id != item.id and available(ctx, i, taken) and ctx.fresh(i.id)
             for i in ctx.concept_items(c)
         )
-        >= (1 if c in worked else 2)
+        >= (1 if c in ctx.worked_topics else 2)
         for c in item.concept_ids
     )
+
+
+def spare_for_teaching(item: Item, others: list[Item], *, before_attempt: bool = False) -> bool:
+    """A distinct exercise can teach a topic even if it has no textual near-duplicate.
+
+    Keep two unseen checks, including an applied one, per topic. In a lesson without an
+    issued target also reserve the first attempt. The caller excludes busy and seen items.
+    """
+    for c in item.concept_ids:
+        pool = [i for i in others if i.id != item.id and c in i.concept_ids]
+        if len(pool) < 2 + int(before_attempt) or not any(c in applied_concepts(i) for i in pool):
+            return False
+    return True
 
 
 def choose_example(
@@ -70,7 +81,14 @@ def choose_example(
         exposed.sort(key=lambda i: (not i.authentic, i.family_id != target.family_id, i.id))
         return exposed[0]
     spent = taken | {target.id}
-    fresh = [i for i in options if spare_fresh(ctx, i, spent)]
+    fresh = [
+        i
+        for i in options
+        if spare_fresh(ctx, i, spent)
+        or spare_for_teaching(
+            i, [j for j in ctx.concept_items(concept_id) if j.id not in spent and ctx.fresh(j.id)]
+        )
+    ]
     fresh.sort(key=lambda i: (i.family_id != target.family_id, not i.authentic, i.id))
     return fresh[0] if fresh else None
 
@@ -110,9 +128,12 @@ def choose_review(
     if fresh_same:
         return fresh_same[0], True
     fresh_other = [i for i in others if ctx.fresh(i.id)]
-    attempted = {a.family_id for a in ctx.evidence_attempts}
     spendable = sorted(
-        (i for i in fresh_other if spare_fresh(ctx, i, taken) or i.family_id not in attempted),
+        (
+            i
+            for i in fresh_other
+            if spare_fresh(ctx, i, taken) or i.family_id not in ctx.attempted_families
+        ),
         key=lambda i: (not spare_fresh(ctx, i, taken), *rank(i)),
     )
     if spendable:

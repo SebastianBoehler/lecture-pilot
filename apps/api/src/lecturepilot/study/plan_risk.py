@@ -17,7 +17,6 @@ import math
 
 from lecturepilot.study.plan_context import CourseContext
 from lecturepilot.study.plan_models import DeadlineRisk, RiskProposal
-from lecturepilot.study.plan_pace import finish_pace
 
 UNCOVERED_STATES = frozenset({"untested", "needs_work", "relearning"})
 MAX_EXTRA_PER_DAY = 60
@@ -29,11 +28,11 @@ def open_concepts(ctx: CourseContext) -> list[str]:
     pending = [
         c for c in ctx.concepts if ctx.active(c) and ctx.concept_state(c) in UNCOVERED_STATES
     ]
-    return sorted(pending, key=lambda c: (-ctx.weight(c), c))
+    return sorted(pending, key=lambda c: (-ctx.weight(c), ctx.rank(c)))
 
 
 def concept_minutes(ctx: CourseContext, concept_id: str, minutes: int) -> int:
-    rate = finish_pace(ctx.state, ctx.cal.tz)
+    rate = ctx.finish_rate
     if rate and minutes:
         return math.ceil(minutes / rate)
     return ctx.learn_cost(concept_id)
@@ -45,7 +44,13 @@ def deadline_risk(ctx: CourseContext, minutes: int) -> DeadlineRisk | None:
         return None
     pending = open_concepts(ctx)
     costs = {c: concept_minutes(ctx, c, minutes) for c in pending}
-    needed = sum(costs.values())
+    # Topics already started still consume time for outstanding delayed checks.
+    outstanding = 0
+    for c, track in ctx.state.concepts.items():
+        if c in ctx.concepts and ctx.active(c) and track.state in ("supported", "independent_once"):
+            one = min((ctx.attempt_minutes(i) for i in ctx.concept_items(c)), default=0)
+            outstanding += (2 - track.delayed_passes) * one
+    needed = sum(costs.values()) + outstanding
     capacity = minutes * days
     if needed <= capacity:
         return None
@@ -56,9 +61,14 @@ def deadline_risk(ctx: CourseContext, minutes: int) -> DeadlineRisk | None:
         return DeadlineRisk(needed_minutes=needed, capacity_minutes=capacity, proposal=proposal)
     dropped: list[str] = []
     freed = 0
+    protected = {
+        p for c in ctx.concepts if ctx.active(c) and c not in costs for p in ctx.ancestors(c)
+    }
     for concept_id in reversed(pending[1:]):  # the top topic is never set aside
         if freed >= short:
             break
+        if concept_id in protected:
+            continue
         dropped.append(concept_id)
         freed += costs[concept_id]
     if dropped:

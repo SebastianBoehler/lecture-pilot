@@ -15,9 +15,7 @@ proposals (GPT-6.3, Opus), their cross-reviews and the 2026-12-13 research notes
     knowledge/
       materials.json                     # per file: digest, role, pairs_with, sealed, page_count, coverage, status
       pages/<digest>/<n>.{txt,png}       # FULL per-page extraction (no sampling)
-      concepts.json                      # concept graph (versioned)
-      items/<item-id>.json               # visible stem + PRIVATE reference/criteria/worked solution
-      revision.json
+      revision.json                      # graph, private items, history and prompt versions
     lessons/<concept-id>.md              # learner-owned canvas Markdown, generated on demand
   users/<user-key>/courses/<course-id>/study/
     events.jsonl                         # append-only, the single source of learner truth
@@ -78,14 +76,11 @@ Per criterion and per concept, evidence states (the ONLY source of mastery label
 (two one-sleep mastery steps, below) → `relearning` after a later verified unaided failure
 (prior successes preserved in history).
 
-One-sleep rule (`evidence.after_sleep`): a step counts only on a later study day **and** at
-least 12 h after the previous step. Each commit records its study day and zone
-(`answer_committed.study_day`), so a later zone change never moves past work; plans use the
-settings zone only, so a 23 h next-morning pass
-counts and same-day repeats never do. The epoch starts at the first observation or the last
-unaided failure. Step 1 is a fresh unaided pass one sleep after that start; step 2 is a pass on
-a distinct item one sleep after step 1, with at least one of the two applied/exam-style
-(`demonstrated_after_delay`). `delayed_passes` (0..2) and `step_at` are kept per track.
+The first fresh unaided pass must come on a later study day and at least 12 h after the
+first observation or most recent unaided failure. The second needs a different fresh item,
+a later study day and **at least 24 h** since the first pass. At least one pass must be
+applied or exam-style. Each commit records its study day and zone so later zone changes
+never move past work. Tracks retain `delayed_passes` (0..2) and `step_at`.
 
 Credit only what was tested (`credit.py`): each criterion credits its mapped concept (else all
 the item's concepts) under its facet (`recall, explain, apply, transfer, discriminate`). A
@@ -153,9 +148,9 @@ error log (named errors with links), coverage by exam weight (observed, no readi
   week of committed work; overdue days age a review's priority); include correction time in
   estimates; surface displaced work and uncovered topics explicitly (triage message).
 - Item reservation (one policy for every queue): items planned today and items with an open
-  attempt are never reused; a family's last fresh item is kept for its delayed check, so worked
-  examples, mixed work and mocks never take it. Worked examples prefer an already exposed
-  solution, else a fresh item whose family keeps another, else the lesson page comes first.
+  attempt are never reused. Worked examples prefer an exposed solution, then a fresh item
+  with a spare in its family or two fresh checks per topic, including one applied. Inline
+  lessons also reserve an initial attempt when using the topic rule.
   Reviews must cover the concepts they were scheduled for (falling back to a fresh item of
   another family of the same concepts), and a same-day rehearsal accepts only a fresh item.
   Attempts on withdrawn (flagged) items carry no evidence: a concept with only withdrawn
@@ -196,7 +191,7 @@ error log (named errors with links), coverage by exam weight (observed, no readi
   and ends once other work was committed on an earlier day. Only a fresh, unaided, verified
   pass tests a topic out; an assisted or repeated pass, or any miss, still gets its lesson.
   Teaching counts as done after an attempt planned as `new`, `lesson`, `review` or `mixed`
-  (`plan_new_work.TAUGHT_MODES`); worksheet items answer as the entry they were planned for.
+  (`plan_context.TAUGHT_MODES`); worksheet items answer as the entry they were planned for.
 - Pace (`plan_pace.py`, `plan_gaps.py`; heuristics, labelled as such). Every date is a
   latest-by date; a check may be pulled forward into spare minutes once its earliest moment
   (one sleep, `next_sleep`) holds, and is held with a message before that.
@@ -274,7 +269,7 @@ trace. Free-form sandboxed explorables later, never graded.
 
 One structured call without tools sees the concept, up to six open pages anchoring it (never
 sealed, solution or past-exam pages) and the public fields of up to six candidate checks:
-active, non-past-exam items of the concept, generated first, never a family's last unseen item.
+active, non-past-exam items of the concept, generated first, subject to the teaching reserves.
 The backend rejects components with the wrong item form, a check used twice, sources that were
 not supplied, fences, HTML or external links in prose, and any copied reference line (or, for
 embedded checks, the numeric answer or MCQ key text). A saved lesson is current only while the

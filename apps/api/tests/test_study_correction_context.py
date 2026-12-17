@@ -120,9 +120,9 @@ def test_a_failed_correction_says_whether_worked_help_exists(study):
     client.post(f"{url}/correction", json={"markdown": "F(w) = 1"})
     view = client.get(url).json()
     assert view["correction"]["success"] is False
-    assert view["worked_help_available"] is False  # fr-two is its family's last fresh item
-    refused = client.post(f"{url}/help", json={"level": "worked_step"})
-    assert refused.status_code == 404
+    assert view["worked_help_available"] is True  # two checks remain on the topic
+    shown = client.post(f"{url}/help", json={"level": "worked_step"})
+    assert shown.status_code == 200
     other = client.post(f"/courses/{course_id}/study/attempts", json={"item_id": "fr-two"})
     other_url = f"/courses/{course_id}/study/attempts/{other.json()['attempt_id']}"
     client.post(f"{other_url}/answer", data={"idempotency_key": "k", "markdown": "seen"})

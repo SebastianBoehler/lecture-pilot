@@ -9,6 +9,8 @@ actually read. The tools are the shared registry in `tutor_tools.py`.
 
 from __future__ import annotations
 
+from lecturepilot.study_api.teaching import IMPASSE
+
 import json
 import logging
 from typing import Annotated
@@ -32,7 +34,9 @@ router = APIRouter(prefix="/courses/{course_id}/study/tutor")
 Store = Annotated[StudyStore, Depends(study_store)]
 Services = Annotated[StudyServices, Depends(services)]
 
-INSTRUCTIONS = """You are the learner's tutor for one course.
+INSTRUCTIONS = (
+    IMPASSE
+    + """You are the learner's tutor for one course.
 - Ground explanations in the course pages: search_pages finds pages, read_page reads one.
   Cite only pages you read; never link outside the app.
 - You can show things on the learner's screen: focus or highlight a passage of the lesson
@@ -52,6 +56,7 @@ INSTRUCTIONS = """You are the learner's tutor for one course.
   their background or how they want explanations, save it with remember_learner in one
   sentence, then teach the missing basics step by step. Say that later lessons will use it and
   that "Explain differently" under a lesson rewrites it for them."""
+)
 
 
 class TutorBody(BaseModel):
