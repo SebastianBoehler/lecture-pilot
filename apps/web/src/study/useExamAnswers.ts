@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { emptyDraft, hasAnswer } from "./AnswerEditor";
 import { hasInk } from "./drafts";
@@ -14,6 +14,12 @@ type Work = {
   error?: Error;
 };
 type Change = { key: string; work: Work };
+type Waiting = { timer: number; send: () => void };
+
+function flush(waiting: Map<string, Waiting>) {
+  for (const { send } of waiting.values()) send();
+}
+
 export function useExamAnswers(path: string, mock: ExamSet) {
   const c = useCopy();
   const url = (key: string) => path + "/answers/" + id(key);
@@ -34,6 +40,11 @@ export function useExamAnswers(path: string, mock: ExamSet) {
       }),
     ),
   );
+  const waiting = useRef(new Map<string, Waiting>());
+  useEffect(() => {
+    const edits = waiting.current;
+    return () => flush(edits);
+  }, []);
   const pending = useRef(new Map<string, Promise<void>>());
   const uploaded = useRef(new WeakMap<File, string>());
   const latest = useRef(new Map<string, Work>());
@@ -45,10 +56,6 @@ export function useExamAnswers(path: string, mock: ExamSet) {
     mutationFn: async ({ key, work }: Change) => {
       if (latest.current.get(key) !== work) return;
       const { draft, keep } = work;
-      if (draft.markdown !== undefined || draft.numeric !== undefined) {
-        await new Promise((resolve) => setTimeout(resolve, 250));
-        if (latest.current.get(key) !== work) return;
-      }
       const refs = [...keep],
         images: File[] = [];
       for (const file of draft.images) {
@@ -76,11 +83,23 @@ export function useExamAnswers(path: string, mock: ExamSet) {
     const work: Work = { ...all[key], draft, keep, status: "saving", error: undefined };
     latest.current.set(key, work);
     patch(key, { draft, keep, status: "saving", error: undefined });
-    const promise = save.mutateAsync({ key, work });
-    void promise.catch(() => {});
-    pending.current.set(key, promise);
+    const edits = waiting.current;
+    const previous = edits.get(key);
+    if (previous) window.clearTimeout(previous.timer);
+    function send() {
+      window.clearTimeout(edits.get(key)?.timer);
+      edits.delete(key);
+      const promise = save.mutateAsync({ key, work });
+      void promise.catch(() => {});
+      pending.current.set(key, promise);
+    }
+    const last = all[key].draft;
+    if (draft.markdown !== last.markdown || draft.numeric !== last.numeric)
+      edits.set(key, { timer: window.setTimeout(send, 250), send });
+    else send();
   }
   async function settle() {
+    flush(waiting.current);
     const results = await Promise.allSettled(
       mock.items.map((item) => pending.current.get(item.id)),
     );

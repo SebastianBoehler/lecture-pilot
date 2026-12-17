@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { apiRequest } from "../shared/apiRequest";
+import { apiRequest, hasApiCode } from "../shared/apiRequest";
 import { course, id } from "./api";
 import type { Entry } from "./types";
 
@@ -22,7 +22,10 @@ export function useWarmLessons(cid: string, entries: Entry[]) {
       const path = course(cid) + "/lessons/" + id(concept);
       if (asked.has(path)) continue;
       asked.add(path);
-      apiRequest(path, "HTTP").catch(() => asked.delete(path));
+      apiRequest(path, "HTTP").catch((error) => {
+        // A failed generation needs an explicit regenerate, not another background GET.
+        if (!hasApiCode(error, 502, "lesson_failed")) asked.delete(path);
+      });
     }
   }, [cid, key]);
 }

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { knowledge } from "./api";
 import { useJob } from "./query";
@@ -17,10 +17,14 @@ export function useAreas(cid: string, enabled = true) {
   const job = useJob<Areas>(path + "/areas", (v) => "status" in v, enabled);
   const areas =
     enabled && !job.error && job.data && "areas" in job.data ? job.data.areas : undefined;
-  const ready = !!areas?.length;
+  const generating = useRef<string | null>(null);
   useEffect(() => {
-    if (ready) void client.invalidateQueries({ queryKey: [path + "/concepts"] });
-  }, [ready, path, client]);
+    if (enabled && job.data && "status" in job.data) generating.current = path;
+    else if (areas && generating.current === path) {
+      generating.current = null;
+      void client.invalidateQueries({ queryKey: [path + "/concepts"] });
+    }
+  }, [areas, enabled, job.data, path, client]);
   return areas ?? [];
 }
 

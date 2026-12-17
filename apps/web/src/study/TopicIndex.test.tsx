@@ -29,7 +29,7 @@ it("records how likely an area and a topic are examined", async () => {
     { ...concept, area_id: "ar" },
     { ...concept, id: "b", title: "Functions", area_id: "ar" },
   ];
-  const { click, user } = open(root + "/map", (url, method, body) => {
+  const { click, user, fetch } = open(root + "/map", (url, method, body) => {
     if (url === "/knowledge/concepts") return { concepts: members, edges: [] };
     if (url === "/knowledge/areas") return { areas: [area] };
     if (url === "/study/overrides" && method === "POST") {
@@ -39,6 +39,7 @@ it("records how likely an area and a topic are examined", async () => {
     return { items: [] };
   });
   await click(/Calculus/);
+  expect(fetch.mock.calls.filter(([url]) => url.endsWith("/knowledge/concepts"))).toHaveLength(1);
   const areaGroup = await screen.findByRole("group", {
     name: "How likely is this area in the exam?",
   });
