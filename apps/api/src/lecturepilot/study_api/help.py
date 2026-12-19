@@ -76,21 +76,30 @@ def _missed(data, record, item: Item) -> frozenset[str]:
     return frozenset(weak)
 
 
-def _hint_path(store: StudyStore, course_id: str, item: Item) -> tuple:
+def _hint_inputs(store: StudyStore, course_id: str, item: Item) -> tuple:
     learner = hint_brief(store, course_id, item)
     variant = hashlib.sha256(learner.encode()).hexdigest()[:16] if learner else ""
-    return learner, store.paths(course_id).hint_cache(item.id, item.revision, variant)
+    snapshot = store.require_snapshot(course_id)
+    summaries = tuple(
+        topic.summary.strip()
+        for cid in item.concept_ids
+        if (topic := snapshot.concept(cid)) and topic.summary.strip()
+    )
+    call = hint_call(item, learner, summaries)
+    return call, store.paths(course_id).hint_cache(item.id, item.revision, variant)
 
 
 async def _hints(store: StudyStore, models: StudyModels, course_id: str, item: Item) -> dict:
     """Prompt and cue, cached per item revision and learner context (notes, shaky
     prerequisites, failed skills): a changed context writes new hints."""
-    learner, path = await run_in_threadpool(_hint_path, store, course_id, item)
+    call, path = await run_in_threadpool(_hint_inputs, store, course_id, item)
+    context_key = hashlib.sha256("\0".join(call.texts()).encode()).hexdigest()
     cached = await run_in_threadpool(read_json, path)
-    if isinstance(cached, dict) and {"prompt", "cue"} <= set(cached):
-        return cached
-    reply = await models.structured.complete(hint_call(item, learner))
-    await run_in_threadpool(write_json, path, reply.output)
+    if isinstance(cached, dict) and cached.get("context_key") == context_key:
+        if {"prompt", "cue"} <= cached.keys():
+            return {level: cached[level] for level in ("prompt", "cue")}
+    reply = await models.structured.complete(call)
+    await run_in_threadpool(write_json, path, {"context_key": context_key, **reply.output})
     return reply.output
 
 
