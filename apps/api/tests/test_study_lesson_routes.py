@@ -19,10 +19,7 @@ def lesson_output(call, *, prose="The transform maps a signal to its spectrum.",
         "prompt": None,
         "item_id": item_ids[0] if item_ids else None,
         "reveal": None,
-        "expression": None,
-        "a": None,
-        "b": None,
-        "c": None,
+        "explainer": None,
         "steps": [],
     }
     predict = {**check, "type": "predict_reveal", "item_id": None, "title": "Predict"}
@@ -150,29 +147,70 @@ def test_lessons_are_closed_under_exam_conditions(study):
     assert client.get(url(course_id, "missing")).status_code == 409
 
 
-def test_function_plot_sends_a_parsed_tree_and_only_used_parameters(study):
+def _explainer(curve: str) -> dict:
+    return {
+        "x_label": "x",
+        "y_label": "f(x)",
+        "x_min": 0.0,
+        "x_max": 5.0,
+        "y_min": None,
+        "y_max": None,
+        "parameters": [
+            {"name": "lam", "label": "λ (rate)", "min": 0.5, "max": 3.0, "step": 0.5, "value": 1.0}
+        ],
+        "layers": [
+            {
+                "kind": "curve",
+                "label": "density",
+                "expression": curve,
+                "lower": None,
+                "upper": None,
+                "count": None,
+                "batch": None,
+            },
+        ],  # fmt: skip
+        "readouts": [{"label": "E[X]", "expression": "1/lam"}],
+    }
+
+
+def test_explainer_sends_parsed_trees_and_never_expression_text(study):
     client, course_id, fake = study
-    plot = {"type": "function_plot", "item_id": None, "title": "ReLU", "a": 2.0, "b": 9.0}
+    component = {"type": "explainer", "item_id": None, "title": "Rate", "prompt": "Raise λ."}
+    component["reveal"] = "The density gets steeper."
     fake.handlers["study.lesson"] = lambda call: lesson_output(
-        call, **plot, expression="a*max(0, x)"
+        call, **component, explainer=_explainer("lam*exp(-lam*x)")
     )
     ready = generate(client, course_id)
     assert ready.status_code == 200, ready.text
     block = fences(ready.json()["markdown"])[0]
-    assert block["data"] == {
-        "expression": "a*max(0, x)",
-        "tree": ["*", "a", ["max", 0.0, "x"]],
-        "parameters": {"a": 2.0},
-    }
+    assert block["type"] == "explainer" and block["data"]["insight"] == component["reveal"]
+    spec = block["data"]["explainer"]
+    assert spec["layers"][0]["tree"] == ["*", "lam", ["exp", ["*", ["neg", "lam"], "x"]]]
+    assert spec["readouts"] == [{"label": "E[X]", "tree": ["/", 1.0, "lam"]}]
+    assert "lam*exp" not in ready.text
 
     fake.handlers["study.lesson"] = lambda call: lesson_output(
-        call, **plot, expression="__import__('os')"
+        call, **component, explainer=_explainer("__import__('os')")
     )
     client.post(url(course_id, tail="regenerate"))
     client.portal.call(client.app.state.study.lessons.wait)
-    unsafe = client.get(url(course_id))  # an unparsable plot is left out, never sent
+    unsafe = client.get(url(course_id))  # an unparsable explainer is left out, never sent
     assert unsafe.status_code == 200 and "__import__" not in unsafe.text
-    assert all(f["type"] != "function_plot" for f in fences(unsafe.json()["markdown"]))
+    assert all(f["type"] != "explainer" for f in fences(unsafe.json()["markdown"]))
+
+
+def test_a_malformed_explainer_is_sent_back_once_before_it_is_left_out(study):
+    client, course_id, fake = study
+    component = {"type": "explainer", "item_id": None, "title": "Rate", "prompt": "Raise λ."}
+    spec = _explainer("lam*exp(-lam*x)")
+    spec["parameters"][0]["name"] = "u"  # reserved for random draws
+    fake.handlers["study.lesson"] = lambda call: lesson_output(
+        call, **component, reveal="Steeper.", explainer=spec
+    )
+    ready = generate(client, course_id)
+    assert ready.status_code == 200, ready.text
+    assert all(f["type"] != "explainer" for f in fences(ready.json()["markdown"]))
+    assert len(fake.rejections) == 1 and "reserved" in fake.rejections[0]
 
 
 def test_a_lesson_in_an_older_format_regenerates(study):

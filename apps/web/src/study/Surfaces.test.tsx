@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import {
   mock as baseMock,
   submitted,
@@ -36,7 +36,7 @@ it("edits a concept and issues the chosen item", async () => {
   await click(/Practice ·/);
   expect(await screen.findByRole("radio", { name: "Increasing" })).toBeEnabled();
 });
-it("polls a generating lesson and renders prediction, trace, an adjustable plot and an inline check", async () => {
+it("polls a generating lesson and renders prediction, trace, an explainer and an inline check", async () => {
   let reads = 0;
   function component(type: string, data: object) {
     return ":::component\n" + JSON.stringify({ id: type, type, version: 1, data }) + "\n:::";
@@ -50,11 +50,36 @@ it("polls a generating lesson and renders prediction, trace, an adjustable plot 
         { title: "Second", text: "End here" },
       ],
     }),
-    component("function_plot", {
-      expression: "a*max(0, x)",
-      tree: ["*", "a", ["max", 0, "x"]],
-      parameters: { a: 1 },
-    }),
+    ":::component\n" +
+      JSON.stringify({
+        id: "c-rate",
+        type: "explainer",
+        version: 1,
+        title: "Rate and mean",
+        prompt: "Raise the rate.",
+        data: {
+          insight: "The mean shrinks as 1/a.",
+          explainer: {
+            x_label: "x",
+            y_label: "density",
+            x_min: 0,
+            x_max: 5,
+            y_min: null,
+            y_max: null,
+            parameters: [{ name: "a", label: "a (rate)", min: 0.5, max: 3, step: 0.5, value: 1 }],
+            layers: [
+              {
+                kind: "curve",
+                label: "density",
+                tree: ["*", "a", ["exp", ["*", ["neg", "a"], "x"]]],
+              },
+              { kind: "marker", label: "mean", tree: ["/", 1, "a"] },
+            ],
+            readouts: [{ label: "E[X]", tree: ["/", 1, "a"] }],
+          },
+        },
+      }) +
+      "\n:::",
     component("mcq_check", { item_id: "i" }),
     component("faded_worked_example", {
       item_id: "i",
@@ -77,10 +102,15 @@ it("polls a generating lesson and renders prediction, trace, an adjustable plot 
   expect(screen.getByText("It rises")).toBeVisible();
   await click(/2 Second/);
   expect(screen.getByText("End here")).toBeVisible();
-  const param = await screen.findByRole("spinbutton", { name: "a" });
-  expect(param).toHaveValue(1);
-  expect(screen.getByText(/f\(x\) = a\*max\(0, x\)/)).toBeVisible();
-  expect(screen.queryByRole("spinbutton", { name: "b" })).toBeNull();
+  const rate = await screen.findByRole("slider", { name: /a \(rate\)/ });
+  expect(rate).toHaveValue("1");
+  expect(screen.getByRole("heading", { name: "Rate and mean" })).toBeVisible();
+  expect(screen.getByText("E[X]").nextSibling).toHaveTextContent("1");
+  fireEvent.change(rate, { target: { value: "2" } });
+  expect(screen.getByText("E[X]").nextSibling).toHaveTextContent("0.5");
+  expect(screen.queryByText("The mean shrinks as 1/a.")).toBeNull();
+  await click("What to notice");
+  expect(screen.getByText("The mean shrinks as 1/a.")).toBeVisible();
   await click("Try this item");
   expect(await screen.findByRole("button", { name: "Commit answer" })).toBeDisabled();
   expect(screen.getByText(/Supported practice/)).toBeVisible();

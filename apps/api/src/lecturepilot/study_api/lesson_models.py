@@ -4,19 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
 from lecturepilot.study.items import Item
+from lecturepilot.study_api.explainer import ExplainerOut, explainer_payload
 from lecturepilot.study_api.item_wire import AnchorView, Wire
-from lecturepilot.study_api.plot_expression import (
-    PlotExpressionError,
-    parameters_used,
-    parse_plot_expression,
-)
 
 ITEM_FORMS = {
     "mcq_check": {"mcq"},
@@ -32,7 +27,7 @@ ComponentType = Literal[
     "ordering",
     "faded_worked_example",
     "predict_reveal",
-    "function_plot",
+    "explainer",
     "step_trace",
 ]
 
@@ -57,11 +52,8 @@ class ComponentOut(_Out):
     title: str | None
     prompt: str | None
     item_id: str | None
-    reveal: str | None
-    expression: str | None  # function_plot: y = f(x) in the plot grammar
-    a: float | None
-    b: float | None
-    c: float | None
+    reveal: str | None  # predict_reveal: the explanation; explainer: what to notice
+    explainer: ExplainerOut | None
     steps: list[StepOut]
 
 
@@ -103,20 +95,10 @@ def component_payload(component: ComponentOut, items: dict[str, Item]) -> dict:
         if not component.reveal or not component.prompt:
             raise ValueError("predict_reveal needs a prompt and a reveal")
         data = {"reveal": component.reveal}
-    elif kind == "function_plot":
-        try:
-            tree = parse_plot_expression(component.expression or "")
-        except PlotExpressionError as error:
-            raise ValueError(f"function_plot expression: {error}") from error
-        values = {"a": component.a, "b": component.b, "c": component.c}
-        used = parameters_used(tree)
-        if not all(values[p] is not None and math.isfinite(values[p]) for p in used):
-            raise ValueError(f"function_plot needs finite values for {', '.join(used)}")
-        data = {
-            "expression": component.expression.strip(),
-            "tree": tree,
-            "parameters": {p: values[p] for p in used},
-        }
+    elif kind == "explainer":
+        if not component.title or not component.prompt or not component.reveal:
+            raise ValueError("explainer needs a title, a prompt (what to try) and a reveal")
+        data = {"explainer": explainer_payload(component.explainer), "insight": component.reveal}
     else:
         if not component.steps:
             raise ValueError("step_trace needs steps")

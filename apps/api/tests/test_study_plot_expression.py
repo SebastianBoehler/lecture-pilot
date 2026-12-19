@@ -15,6 +15,7 @@ from lecturepilot.study_api.plot_expression import (
         ("max(0, x)", ["max", 0.0, "x"]),
         ("-x^2", ["neg", ["^", "x", 2.0]]),
         ("2^-x", ["^", 2.0, ["neg", "x"]]),
+        ("(-1)^x", ["^", ["neg", 1.0], "x"]),
         ("a / (1 + exp(-b*x))", ["/", "a", ["+", 1.0, ["exp", ["*", ["neg", "b"], "x"]]]]),
         ("ln(x) - 1", ["-", ["log", "x"], 1.0]),
         ("x - 1 - 2", ["-", ["-", "x", 1.0], 2.0]),
@@ -42,6 +43,7 @@ def test_parses_to_a_tree(text, tree):
         "x" * 200,
         "sin x",
         "x +",
+        "-1^x",  # ambiguous: (-1)^x or -(1^x)
     ],
 )
 def test_rejects_anything_outside_the_grammar(text):

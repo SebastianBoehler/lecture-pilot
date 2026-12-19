@@ -17,7 +17,7 @@ import { LessonRewrite } from "./LessonRewrite";
 import type { Go } from "../shell/appRoute";
 import type { Lesson as Content } from "./types";
 import type { Attempt } from "./attemptTypes";
-const FunctionPlot = lazy(() => import("./FunctionPlot"));
+const Explainer = lazy(() => import("./explainer/Explainer"));
 type Props = {
   cid: string;
   conceptId: string;
@@ -216,18 +216,24 @@ function DocumentBody({ cid, conceptId, go, markdown, activity }: Props & { mark
             </section>
           );
         }
+        if ("explainer" in data)
+          return (
+            <div ref={registerTarget("block", block.id)} key={i}>
+              <Suspense>
+                <Explainer
+                  id={block.id}
+                  spec={data.explainer}
+                  title={title}
+                  prompt={prompt}
+                  insight={data.insight}
+                />
+              </Suspense>
+            </div>
+          );
         if ("reveal" in data)
           return (
             <div ref={registerTarget("block", block.id)} key={i}>
               <Prediction prompt={prompt ?? title ?? ""} reveal={data.reveal} />
-            </div>
-          );
-        if ("tree" in data)
-          return (
-            <div ref={registerTarget("block", block.id)} key={i}>
-              <Suspense>
-                <FunctionPlot spec={data} title={title} />
-              </Suspense>
             </div>
           );
         return (

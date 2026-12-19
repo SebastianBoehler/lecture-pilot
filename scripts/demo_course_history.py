@@ -161,7 +161,7 @@ def write_lessons(store: StudyStore, course_id: str, now: datetime) -> None:
             components.append(ComponentOut(
                 after_section=c["after_section"], type=c["type"], title=c.get("title"),
                 prompt=c.get("prompt"), item_id=item_id, reveal=c.get("reveal"),
-                expression=c.get("expression"), a=c.get("a"), b=None, c=None,
+                explainer=c.get("explainer"),
                 steps=[StepOut(title=t, text=x) for t, x in c.get("steps", [])]))  # fmt: skip
         parsed = LessonOut(
             sections=[SectionOut(heading=h, markdown=m) for h, m in spec["sections"]],

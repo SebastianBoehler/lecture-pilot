@@ -1,0 +1,283 @@
+.explainer {
+  --ex-1: #2059d5;
+  --ex-2: #d8591e;
+  --ex-3: #178a62;
+  --ex-ink: var(--color-text-primary);
+  --ex-muted: var(--color-text-secondary);
+  --ex-rule: var(--color-border-primary);
+  --ex-paper: var(--paper);
+  --ex-tint: color-mix(in oklab, var(--sky) 45%, var(--paper));
+  --ex-dots: color-mix(in oklab, var(--color-border-primary) 70%, transparent);
+  container-type: inline-size;
+  margin: 0;
+  background: var(--ex-paper);
+  border: var(--line);
+  border-radius: var(--control-radius);
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-theme="dark"] .explainer {
+  --ex-1: #86abff;
+  --ex-2: #ff985a;
+  --ex-3: #3ccf98;
+  --ex-tint: var(--sky);
+}
+.ex-title {
+  margin: 0;
+  padding: 16px 18px 0;
+  font-size: 1.2rem;
+}
+.ex-prompt {
+  padding: 4px 18px 0;
+  color: var(--ex-muted);
+}
+.ex-prompt .reading > :first-child {
+  margin-top: 0.4em;
+}
+.ex-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+@container (min-width: 700px) {
+  .ex-workbench {
+    grid-template-columns: minmax(0, 1fr) 14rem;
+  }
+  .ex-controls {
+    border-left: 1px solid var(--ex-rule);
+    align-content: center;
+  }
+}
+.ex-canvas {
+  min-width: 0;
+  padding: 10px 14px 12px;
+  background: radial-gradient(circle, var(--ex-dots) 0.8px, transparent 1px) center / 14px 14px;
+}
+.ex-plot,
+.ex-plot svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.ex-text,
+.ex-text-strong {
+  fill: var(--ex-muted);
+  font-size: 11px;
+  font-family: var(--interface);
+}
+.ex-text-strong {
+  fill: var(--ex-ink);
+  font-size: 12px;
+  font-weight: 650;
+}
+.ex-halo {
+  paint-order: stroke;
+  stroke: var(--ex-paper);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.ex-axis {
+  stroke: var(--color-border-strong);
+}
+.ex-grid {
+  stroke: var(--ex-rule);
+  stroke-opacity: 0.6;
+}
+.ex-rule {
+  stroke: var(--ex-ink);
+  stroke-width: 1.25;
+  stroke-dasharray: 5 4;
+}
+.ex-line {
+  fill: none;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ex-thin {
+  stroke-width: 1.1;
+  stroke-opacity: 0.75;
+}
+.ex-batch {
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
+.ex-dot {
+  stroke: var(--ex-paper);
+  stroke-width: 1.5;
+}
+.ex-wash {
+  fill-opacity: 0.3;
+}
+.ex-wash-strong {
+  fill-opacity: 0.22;
+}
+.ex-stroke-1 {
+  stroke: var(--ex-1);
+}
+.ex-stroke-2 {
+  stroke: var(--ex-2);
+}
+.ex-stroke-3 {
+  stroke: var(--ex-3);
+}
+.ex-stroke-muted {
+  stroke: var(--ex-muted);
+}
+.ex-fill-1,
+.ex-bg-1 {
+  fill: var(--ex-1);
+  background: var(--ex-1);
+}
+.ex-fill-2,
+.ex-bg-2 {
+  fill: var(--ex-2);
+  background: var(--ex-2);
+}
+.ex-fill-3,
+.ex-bg-3 {
+  fill: var(--ex-3);
+  background: var(--ex-3);
+}
+.ex-fill-muted {
+  fill: var(--ex-muted);
+}
+.ex-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ex-muted);
+  font-size: 0.85rem;
+}
+.ex-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ex-legend strong {
+  color: var(--ex-ink);
+}
+.ex-swatch {
+  width: 14px;
+  height: 4px;
+  border-radius: 2px;
+}
+.ex-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 6px 18px;
+  padding: 10px 18px 14px;
+}
+.ex-slider {
+  display: grid;
+  font-size: 0.88rem;
+  color: var(--ex-muted);
+  font-weight: 600;
+}
+.ex-slider span {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ex-slider output {
+  color: var(--ex-1);
+  font-weight: 700;
+}
+.ex-slider input[type="range"] {
+  appearance: none;
+  width: 100%;
+  height: 32px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: linear-gradient(to right, var(--ex-1) var(--fill), var(--ex-rule) var(--fill))
+    center / 100% 4px no-repeat;
+  cursor: pointer;
+}
+.ex-slider input::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ex-paper);
+  border: 4px solid var(--ex-1);
+}
+.ex-slider input::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--ex-paper);
+  border: 4px solid var(--ex-1);
+}
+.ex-slider input:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
+}
+.ex-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.explainer button {
+  min-height: 34px;
+  padding: 4px 14px;
+  color: var(--ex-ink);
+  background: transparent;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--pill);
+  font-size: 0.86rem;
+  font-weight: 650;
+}
+.explainer button:hover {
+  border-color: var(--color-border-focus);
+  background: var(--ex-paper);
+}
+.ex-result {
+  display: grid;
+  gap: 10px;
+  padding: 12px 18px 14px;
+  background: var(--ex-tint);
+  border-top: 1px solid var(--ex-rule);
+}
+.ex-readouts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin: 0;
+}
+.ex-readouts div {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.ex-readouts dt {
+  color: var(--ex-muted);
+  font-size: 0.88rem;
+}
+.ex-readouts dd {
+  margin: 0;
+  font-weight: 750;
+  font-size: 1.05rem;
+}
+.ex-insight .reading > :first-child {
+  margin-top: 0;
+}
+.ex-insight .reading > :last-child {
+  margin-bottom: 0;
+}
+@media (forced-colors: active) {
+  .ex-line,
+  .ex-rule,
+  .ex-axis {
+    stroke: CanvasText;
+  }
+  .ex-slider input[type="range"] {
+    appearance: auto;
+  }
+}

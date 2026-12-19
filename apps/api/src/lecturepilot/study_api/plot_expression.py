@@ -10,8 +10,11 @@ text. Grammar (no implicit multiplication, `^` binds tighter than unary minus):
     power := atom ['^' unary]
     atom  := number | name | function '(' expr (',' expr)* ')' | '(' expr ')'
 
-Tree nodes are a number, a name (`x`, `a`, `b`, `c`, `pi`, `e`) or `[op, *children]` where
-`op` is `+ - * / ^ neg` or an allowlisted function.
+`-2^x` is rejected as ambiguous (it would mean `-(2^x)`); write `(-2)^x` or `-(2^x)`.
+
+Tree nodes are a number, a name (`x`, `a`, `b`, `c`, `pi`, `e`, or the names a caller
+allows, such as an explainer's parameters) or `[op, *children]` where `op` is `+ - * / ^ neg`
+or an allowlisted function. `plot_math.py` and the browser's `plotMath.ts` evaluate trees.
 """
 
 from __future__ import annotations
@@ -19,17 +22,21 @@ from __future__ import annotations
 import math
 import re
 
-MAX_CHARS = 160
+MAX_CHARS = 240
 MAX_NODES = 80
 MAX_DEPTH = 10
 FUNCTIONS = {
     "sin": 1, "cos": 1, "tan": 1, "tanh": 1, "exp": 1, "log": 1, "sqrt": 1, "abs": 1,
-    "max": 2, "min": 2,
+    "max": 2, "min": 2, "floor": 1, "ceil": 1, "round": 1, "sign": 1, "step": 1,
+    "gamma": 1, "lgamma": 1, "fact": 1, "choose": 2, "erf": 1,
+    "norm_cdf": 1, "norm_inv": 1, "t_cdf": 2, "t_inv": 2,
 }  # fmt: skip
 ALIASES = {"ln": "log"}
 NAMES = frozenset({"x", "a", "b", "c", "pi", "e"})
 PARAMETERS = ("a", "b", "c")
-_TOKEN = re.compile(r"\s*(?:(?P<num>\d+(?:\.\d+)?|\.\d+)|(?P<name>[a-z]+)|(?P<op>[-+*/^(),]))")
+_TOKEN = re.compile(
+    r"\s*(?:(?P<num>\d+(?:\.\d+)?|\.\d+)|(?P<name>[a-z][a-z0-9_]*)|(?P<op>[-+*/^(),]))"
+)
 
 Node = float | str | list
 
@@ -38,10 +45,16 @@ class PlotExpressionError(ValueError):
     pass
 
 
-def parse_plot_expression(text: str) -> Node:
+def parse_plot_expression(
+    text: str, names: frozenset[str] = NAMES, require: tuple[str, ...] = ("x",)
+) -> Node:
+    """`names`: the variables allowed; `require`: one of them must occur (empty: none)."""
     if not text or len(text) > MAX_CHARS:
         raise PlotExpressionError(f"expression must have 1 to {MAX_CHARS} characters")
-    return _Parser(_tokens(text)).parse()
+    node = _Parser(_tokens(text), names).parse()
+    if require and not set(require) & names_used(node):
+        raise PlotExpressionError(f"expression must use {' or '.join(require)}")
+    return node
 
 
 def parameters_used(node: Node) -> list[str]:
@@ -72,15 +85,14 @@ def _tokens(text: str) -> list[tuple[str, str]]:
 
 
 class _Parser:
-    def __init__(self, tokens: list[tuple[str, str]]) -> None:
+    def __init__(self, tokens: list[tuple[str, str]], names: frozenset[str]) -> None:
         self.tokens, self.pos, self.nodes, self.depth = tokens, 0, 0, 0
+        self.names = names
 
     def parse(self) -> Node:
         node = self.expr()
         if self.pos != len(self.tokens):
             raise PlotExpressionError(f"unexpected {self.tokens[self.pos][1]!r}")
-        if "x" not in _names(node):
-            raise PlotExpressionError("expression must use x")
         return node
 
     def peek(self) -> str | None:
@@ -116,7 +128,11 @@ class _Parser:
     def unary(self) -> Node:
         if self.peek() == "-":
             self.take()
-            return self.node(["neg", self.unary()])
+            operand = self.unary()
+            if isinstance(operand, list) and operand[0] == "^" and isinstance(operand[1], float):
+                # -1^x means -(1^x) here; models usually mean (-1)^x.
+                raise PlotExpressionError("ambiguous -n^x: write (-n)^x or -(n^x)")
+            return self.node(["neg", operand])
         return self.power()
 
     def power(self) -> Node:
@@ -141,7 +157,7 @@ class _Parser:
         if name in FUNCTIONS:
             self.take("(")
             return self.nested(lambda: self.call(name), close=False)
-        if name not in NAMES:
+        if name not in self.names:
             raise PlotExpressionError(f"unknown name {value!r}")
         return self.node(name)
 
@@ -166,9 +182,9 @@ class _Parser:
         return node
 
 
-def _names(node: Node) -> set[str]:
+def names_used(node: Node) -> set[str]:
     if isinstance(node, str):
         return {node}
     if isinstance(node, list):
-        return set().union(*(_names(child) for child in node[1:]))
+        return set().union(*(names_used(child) for child in node[1:]))
     return set()

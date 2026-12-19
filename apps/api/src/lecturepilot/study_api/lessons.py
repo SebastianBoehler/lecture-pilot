@@ -23,6 +23,7 @@ from fastapi import HTTPException
 from lecturepilot.llm.provider_json_schema import provider_json_schema
 from lecturepilot.study.items import Item
 from lecturepilot.study.knowledge import Concept
+from lecturepilot.study_api.explainer import explainer_text
 from lecturepilot.study_api.help_content import leaks, private_lines
 from lecturepilot.study_api.learner_brief import learner_brief
 from lecturepilot.study_api.lesson_models import ITEM_FORMS, ComponentOut, LessonOut
@@ -168,7 +169,7 @@ def _context(inputs: LessonInputs) -> str:
         lines += [f"({s.label}) {s.stem}" for s in item.subparts]
         lines += [f"[{c.id}] {c.text}" for c in item.choices]
     if not inputs.candidates:
-        lines.append("(none: use predict_reveal, function_plot or step_trace only)")
+        lines.append("(none: use predict_reveal, explainer or step_trace only)")
     return "\n".join(lines)
 
 
@@ -190,8 +191,9 @@ def _excerpt(digest: str, page: int, excerpts: list[Excerpt]) -> tuple[str, int]
     return (found[0].material_digest, page) if found else None
 
 
-def assemble(parsed: LessonOut, inputs: LessonInputs) -> dict:
-    """Validate a model output and return {markdown, sources, item_ids} (ValueError if bad)."""
+def assemble(parsed: LessonOut, inputs: LessonInputs, strict: bool = False) -> dict:
+    """Validate a model output and return {markdown, sources, item_ids} (ValueError if bad).
+    `strict` (the first attempt) rejects a malformed explainer so the model can fix it."""
     if not 1 <= len(parsed.sections) <= 8 or len(parsed.components) > 8:
         raise ValueError("write 1 to 8 sections and at most 8 components")
     resolved = (_excerpt(s.material_digest, s.page, inputs.excerpts) for s in parsed.sources)
@@ -213,7 +215,11 @@ def assemble(parsed: LessonOut, inputs: LessonInputs) -> dict:
             continue
         try:
             payload = component_payload(component, inputs.candidates)
-        except ValueError:
+        except ValueError as error:
+            if strict and component.type == "explainer":
+                raise ValueError(
+                    f"explainer {component.title!r}: {error}. Fix it or leave it out."
+                ) from error
             continue
         item_id = payload["data"].get("item_id")
         if item_id in used:
@@ -225,7 +231,11 @@ def assemble(parsed: LessonOut, inputs: LessonInputs) -> dict:
     if dropped:
         log.info("lesson %s: left out %d malformed component(s)", inputs.concept.id, dropped)
     parsed = parsed.model_copy(update={"components": [c for c, _ in kept]})
-    text = " ".join(_visible_text(parsed).split())
+    shown = [_visible_text(parsed)]
+    for _, payload in kept:
+        if "explainer" in payload["data"]:
+            shown += explainer_text(payload["data"]["explainer"])
+    text = " ".join(" ".join(shown).split())
     for item in inputs.guarded:
         if item.id in named and leaks(text, item):
             raise ValueError(f"the lesson reveals the answer to check {item.id}")
@@ -264,8 +274,11 @@ def _prompt(inputs: LessonInputs) -> str:
 
 
 def lesson_call(inputs: LessonInputs) -> StudyCall:
+    attempts: list[None] = []
+
     def check(output: dict) -> dict:
-        return assemble(LessonOut.model_validate(output), inputs)
+        attempts.append(None)  # a retry keeps a lesson whose explainer is still malformed
+        return assemble(LessonOut.model_validate(output), inputs, strict=len(attempts) == 1)
 
     return StudyCall(
         stage="study.lesson",

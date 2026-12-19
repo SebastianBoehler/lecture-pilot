@@ -28,8 +28,9 @@ from lecturepilot.study_api.store import StudyStore, now, read_json, write_json
 
 log = logging.getLogger(__name__)
 LESSON_CONCURRENCY = 3
-LESSON_FORMAT = 3  # bump when the stored lesson shape changes; older lessons regenerate
+LESSON_FORMAT = 4  # bump when the stored lesson shape changes; older lessons regenerate
 # 3: every lesson is checked (and repaired once) before it is served
+# 4: interactive explainers replace function plots
 
 
 def read_status(store: StudyStore, course_id: str, concept_id: str) -> dict | None:

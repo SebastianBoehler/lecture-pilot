@@ -1,6 +1,5 @@
 import type { CanvasComponentData } from "../canvas/canvasTypes";
-import type { PlotSpec } from "./FunctionPlot";
-import { isPlotNode } from "./plotTree";
+import { isExplainer, type ExplainerSpec } from "./explainer/spec";
 type Block = {
   type: string;
   id: string;
@@ -9,18 +8,9 @@ type Block = {
   data:
     | { item_id: string; steps?: { title: string; text: string }[] }
     | { reveal: string }
-    | PlotSpec
+    | { explainer: ExplainerSpec; insight: string }
     | CanvasComponentData;
 };
-function validParameters(parameters: unknown) {
-  return (
-    !!parameters &&
-    typeof parameters === "object" &&
-    Object.entries(parameters).every(
-      ([key, value]) => ["a", "b", "c"].includes(key) && Number.isFinite(value),
-    )
-  );
-}
 function validSteps(steps: unknown) {
   return (
     Array.isArray(steps) &&
@@ -56,11 +46,10 @@ export function parseBlock(text: string): Block | null {
         return typeof data.item_id === "string" && data.item_id ? b : null;
       case "predict_reveal":
         return !("item_id" in data) && typeof data.reveal === "string" ? b : null;
-      case "function_plot":
+      case "explainer":
         return !("item_id" in data || "reveal" in data) &&
-          typeof data.expression === "string" &&
-          isPlotNode(data.tree) &&
-          validParameters(data.parameters)
+          typeof data.insight === "string" &&
+          isExplainer(data.explainer)
           ? b
           : null;
       case "step_trace":

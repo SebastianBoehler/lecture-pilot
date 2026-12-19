@@ -27,6 +27,20 @@ HISTORY = [
                   "Right: $c_0$ is the mean over one period, including the height of the pulse.")}),
 ]  # fmt: skip
 
+def _curve(x_label: str, y_label: str, expression: str, parameter: tuple[str, str]) -> dict:
+    """An explainer with one curve and one slider over [-5, 5]."""
+    name, label = parameter
+    return {
+        "x_label": x_label, "y_label": y_label, "x_min": -5.0, "x_max": 5.0,
+        "y_min": 0.0, "y_max": 1.1,
+        "parameters": [{"name": name, "label": label, "min": 0.2, "max": 3.0, "step": 0.1,
+                        "value": 1.0}],
+        "layers": [{"kind": "curve", "label": y_label, "expression": expression,
+                    "lower": None, "upper": None, "count": None, "batch": None}],
+        "readouts": [],
+    }  # fmt: skip
+
+
 # Lessons: sections (heading, markdown) and components. A component with `form` embeds the
 # first listed check of that form the app offers for the topic (left out when none is).
 LESSONS = {
@@ -42,9 +56,10 @@ LESSONS = {
              "ratio of their periods is rational; its period is then the least common multiple."),
         ],
         "components": [
-            {"type": "function_plot", "after_section": 1, "title": "A two-sided exponential",
-             "prompt": "Change the decay rate a. The curve stays even: it mirrors at t = 0.",
-             "expression": "exp(-a*abs(x))", "a": 1.0},
+            {"type": "explainer", "after_section": 1, "title": "A two-sided exponential",
+             "prompt": "Change the decay rate a. Does the curve stay even?",
+             "reveal": "Yes: it mirrors at t = 0 for every a, and a larger a shortens it.",
+             "explainer": _curve("t", "x(t)", "exp(-a*abs(x))", ("a", "a (decay rate)"))},
             {"type": "predict_reveal", "after_section": 1,
              "prompt": "Is $\\cos(t) + \\cos(\\pi t)$ periodic?",
              "reveal": "No. The periods $2\\pi$ and $2$ have an irrational ratio, so no common "
@@ -89,10 +104,11 @@ LESSONS = {
              "pulses have wide spectra: a pulse of width $T$ has spectral zeros every $1/T$."),
         ],
         "components": [
-            {"type": "function_plot", "after_section": 1, "title": "Short pulse, wide spectrum",
+            {"type": "explainer", "after_section": 1, "title": "Short pulse, wide spectrum",
              "prompt": "The spectrum of a Gaussian pulse is again a Gaussian. Increase a, the "
-                       "inverse pulse width, and watch the spectrum widen.",
-             "expression": "exp(-x^2 / a^2)", "a": 1.0},
+                       "inverse pulse width: what happens to the spectrum?",
+             "reveal": "It widens: a shorter pulse needs more frequencies.",
+             "explainer": _curve("ω", "|X(jω)|", "exp(-x^2 / a^2)", ("a", "a (1 / width)"))},
             {"type": "mcq_check", "after_section": 1, "form": "mcq"},
         ],
     },

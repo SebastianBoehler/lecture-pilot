@@ -163,6 +163,7 @@ class FakeStructured:
     def __init__(self, handlers: dict[str, Callable[[StudyCall], dict]] | None = None):
         self.handlers = {"study.lesson-review": lambda call: {"problems": []}, **(handlers or {})}
         self.calls: list[StudyCall] = []
+        self.rejections: list[str] = []  # validation errors sent back to the "model"
 
     async def complete(self, call: StudyCall) -> StudyReply:
         self.calls.append(call)
@@ -170,11 +171,14 @@ class FakeStructured:
         if handler is None:
             raise RuntimeError(f"no fake handler for {call.stage}")
         output = handler(call)
-        if call.validate is not None:
-            try:  # the native path retries, then fails the call the same way
+        for attempt in range(3 if call.validate is not None else 0):
+            try:  # like the native path's two retries, with a model repeating its output
                 output = call.validate(output)
+                break
             except ValueError as error:
-                raise ModelExecutionError(f"{call.stage} returned invalid output") from error
+                self.rejections.append(str(error))
+                if attempt == 2:
+                    raise ModelExecutionError(f"{call.stage} returned invalid output") from error
         return StudyReply(output=output, model="fake-model")
 
 
